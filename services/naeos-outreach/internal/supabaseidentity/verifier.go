@@ -46,10 +46,10 @@ type Config struct {
 }
 
 type Verifier struct {
-	cfg     Config
-	mu      sync.Mutex
-	keys    map[string]*ecdsa.PublicKey
-	expires time.Time
+	cfg        Config
+	mu         sync.Mutex
+	keys       map[string]*ecdsa.PublicKey
+	expires    time.Time
 	lastRefresh time.Time
 }
 
@@ -62,12 +62,12 @@ type jwtHeader struct {
 }
 
 type jwtClaims struct {
-	Iss string `json:"iss"`
-	Sub string `json:"sub"`
+	Iss string          `json:"iss"`
+	Sub string          `json:"sub"`
 	Aud json.RawMessage `json:"aud"`
-	Exp *int64 `json:"exp"`
-	Nbf *int64 `json:"nbf,omitempty"`
-	Iat *int64 `json:"iat,omitempty"`
+	Exp *int64          `json:"exp"`
+	Nbf *int64          `json:"nbf,omitempty"`
+	Iat *int64          `json:"iat,omitempty"`
 }
 
 type jwksDocument struct {
