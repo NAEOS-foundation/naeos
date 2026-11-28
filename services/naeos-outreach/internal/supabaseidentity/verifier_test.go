@@ -121,7 +121,6 @@ func TestJWKSUnavailableFailsClosed(t *testing.T) {
 	}
 }
 
-
 func TestCustomHTTPClientRedirectIsNotFollowed(t *testing.T) {
 	redirectTargetCalls := 0
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { redirectTargetCalls++; _, _ = w.Write([]byte(`{"keys":[]}`)) }))
@@ -130,54 +129,91 @@ func TestCustomHTTPClientRedirectIsNotFollowed(t *testing.T) {
 	defer redirect.Close()
 	custom := &http.Client{Timeout: 20 * time.Second}
 	v, err := New(Config{Issuer: "iss", JWKSURL: redirect.URL, Audience: "aud", HTTPClient: custom})
-	if err != nil { t.Fatal(err) }
-	if v.cfg.HTTPClient == custom { t.Fatal("verifier did not copy caller HTTP client") }
-	if err := v.refresh(context.Background()); err == nil { t.Fatal("redirect response should be rejected") }
-	if redirectTargetCalls != 0 { t.Fatal("redirect target was contacted") }
-	if custom.Timeout != 20*time.Second { t.Fatal("caller client was mutated") }
-	if v.cfg.HTTPClient.Timeout > 5*time.Second { t.Fatal("verifier timeout exceeds five seconds") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.cfg.HTTPClient == custom {
+		t.Fatal("verifier did not copy caller HTTP client")
+	}
+	if err := v.refresh(context.Background()); err == nil {
+		t.Fatal("redirect response should be rejected")
+	}
+	if redirectTargetCalls != 0 {
+		t.Fatal("redirect target was contacted")
+	}
+	if custom.Timeout != 20*time.Second {
+		t.Fatal("caller client was mutated")
+	}
+	if v.cfg.HTTPClient.Timeout > 5*time.Second {
+		t.Fatal("verifier timeout exceeds five seconds")
+	}
 }
 
 func TestJWKSSizeAndDuplicateKidRejected(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	oversized := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(strings.Repeat(" ", 1024*1024+1))) }))
 	defer oversized.Close()
 	v, err := New(Config{Issuer: "iss", JWKSURL: oversized.URL, Audience: "aud"})
-	if err != nil { t.Fatal(err) }
-	if err := v.refresh(context.Background()); err == nil { t.Fatal("oversized JWKS accepted") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.refresh(context.Background()); err == nil {
+		t.Fatal("oversized JWKS accepted")
+	}
 	duplicate := makeJWKS(key, "dup")
 	var doc jwksDocument
-	if err := json.Unmarshal(duplicate, &doc); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(duplicate, &doc); err != nil {
+		t.Fatal(err)
+	}
 	doc.Keys = append(doc.Keys, doc.Keys[0])
 	duplicateBytes, _ := json.Marshal(doc)
 	dupServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(duplicateBytes) }))
 	defer dupServer.Close()
 	v2, err := New(Config{Issuer: "iss", JWKSURL: dupServer.URL, Audience: "aud"})
-	if err != nil { t.Fatal(err) }
-	if err := v2.refresh(context.Background()); err == nil { t.Fatal("duplicate kid accepted") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v2.refresh(context.Background()); err == nil {
+		t.Fatal("duplicate kid accepted")
+	}
 }
 
 func TestTokenSizeLimit(t *testing.T) {
 	v, err := New(Config{Issuer: "iss", JWKSURL: "https://example.test/jwks", Audience: "aud"})
-	if err != nil { t.Fatal(err) }
-	if _, err := v.VerifyAccessToken(context.Background(), strings.Repeat("a", 16*1024+1)); !errors.Is(err, ErrInvalidToken) { t.Fatalf("expected size rejection, got %v", err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.VerifyAccessToken(context.Background(), strings.Repeat("a", 16*1024+1)); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("expected size rejection, got %v", err)
+	}
 }
-
 
 func TestUnknownKidRefreshThrottled(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	fetches := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fetches++; _, _ = w.Write(makeJWKS(key, "known")) }))
 	defer server.Close()
 	v, err := New(Config{Issuer: "iss", JWKSURL: server.URL, Audience: "aud"})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	good := signTestToken(t, key, "known", map[string]any{"iss":"iss", "sub":"s", "aud":"aud", "exp":time.Now().Add(time.Minute).Unix(), "iat":time.Now().Unix()})
-	if _, err := v.VerifyAccessToken(context.Background(), good); err != nil { t.Fatal(err) }
+	if _, err := v.VerifyAccessToken(context.Background(), good); err != nil {
+		t.Fatal(err)
+	}
 	unknown := signTestToken(t, key, "unknown", map[string]any{"iss":"iss", "sub":"s", "aud":"aud", "exp":time.Now().Add(time.Minute).Unix(), "iat":time.Now().Unix()})
-	for i := 0; i < 3; i++ { if _, err := v.VerifyAccessToken(context.Background(), unknown); err == nil { t.Fatal("unknown kid accepted") } }
-	if fetches != 1 { t.Fatalf("unexpected JWKS fetch count under refresh throttle: %d", fetches) }
+	for i := 0; i < 3; i++ { if _, err := v.VerifyAccessToken(context.Background(), unknown); err == nil {
+		t.Fatal("unknown kid accepted")
+	} }
+	if fetches != 1 {
+		t.Fatalf("unexpected JWKS fetch count under refresh throttle: %d", fetches)
+	}
 }
 
 func TestRejectCriticalJWTHeaderExtensions(t *testing.T) {
@@ -185,12 +221,18 @@ func TestRejectCriticalJWTHeaderExtensions(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fetches++; _, _ = w.Write([]byte(`{"keys":[]}`)) }))
 	defer server.Close()
 	v, err := New(Config{Issuer:"iss", JWKSURL:server.URL, Audience:"aud"})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	header, _ := json.Marshal(map[string]any{"alg":"ES256", "kid":"k", "crit":[]string{"custom"}})
 	payload, _ := json.Marshal(map[string]any{"iss":"iss", "sub":"s", "aud":"aud", "exp":time.Now().Add(time.Minute).Unix(), "iat":time.Now().Unix()})
 	token := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(make([]byte,64))
-	if _, err := v.VerifyAccessToken(context.Background(), token); !errors.Is(err, ErrInvalidToken) { t.Fatalf("critical header should be rejected, got %v", err) }
-	if fetches != 0 { t.Fatal("critical-header token triggered JWKS fetch") }
+	if _, err := v.VerifyAccessToken(context.Background(), token); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("critical header should be rejected, got %v", err)
+	}
+	if fetches != 0 {
+		t.Fatal("critical-header token triggered JWKS fetch")
+	}
 }
 
 func makeJWKS(key *ecdsa.PrivateKey, kid string) []byte {
