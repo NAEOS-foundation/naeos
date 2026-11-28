@@ -99,9 +99,18 @@ func New(cfg Config) (*Verifier, error) {
 	if cfg.CacheTTL <= 0 {
 		cfg.CacheTTL = 5 * time.Minute
 	}
-	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+	client := cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{}
 	}
+	// Copy caller-provided client so verifier enforces its own timeout and
+	// redirect policy without mutating a shared client.
+	safeClient := *client
+	safeClient.CheckRedirect = func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }
+	if safeClient.Timeout <= 0 || safeClient.Timeout > 5*time.Second {
+		safeClient.Timeout = 5 * time.Second
+	}
+	cfg.HTTPClient = &safeClient
 	return &Verifier{cfg: cfg, keys: map[string]*ecdsa.PublicKey{}}, nil
 }
 
@@ -151,7 +160,7 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 	if json.Unmarshal(payload, &claims) != nil {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
-	if claims.Iss != v.cfg.Issuer || claims.Sub == "" || strings.TrimSpace(claims.Sub) != claims.Sub || claims.Exp == nil {
+	if claims.Iss != v.cfg.Issuer || claims.Sub == "" || strings.TrimSpace(claims.Sub) != claims.Sub || claims.Exp == nil || claims.Iat == nil {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	if !audienceContains(claims.Aud, v.cfg.Audience) {
@@ -165,7 +174,7 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 	if claims.Nbf != nil && now.Add(skew).Before(time.Unix(*claims.Nbf, 0)) {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
-	if claims.Iat != nil && now.Add(skew).Before(time.Unix(*claims.Iat, 0)) {
+	if now.Add(skew).Before(time.Unix(*claims.Iat, 0)) {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 
@@ -223,9 +232,14 @@ func (v *Verifier) refresh(ctx context.Context) error {
 		return fmt.Errorf("JWKS HTTP status %d", resp.StatusCode)
 	}
 
+	const maxJWKSBytes = 1024 * 1024
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxJWKSBytes+1))
+	if err != nil || len(body) > maxJWKSBytes {
+		return errors.New("JWKS document exceeds size limit")
+	}
 	var doc jwksDocument
-	if json.NewDecoder(io.LimitReader(resp.Body, 1024*1024)).Decode(&doc) != nil {
-		return errors.New("invalid JWKS document")
+	if json.Unmarshal(body, &doc) != nil || len(doc.Keys) > 100 {
+		return errors.New("invalid or oversized JWKS key set")
 	}
 	keys := make(map[string]*ecdsa.PublicKey)
 	for _, item := range doc.Keys {
@@ -237,12 +251,15 @@ func (v *Verifier) refresh(ctx context.Context) error {
 		}
 		x, ex := base64.RawURLEncoding.DecodeString(item.X)
 		y, ey := base64.RawURLEncoding.DecodeString(item.Y)
-		if ex != nil || ey != nil {
+		if ex != nil || ey != nil || len(x) != 32 || len(y) != 32 || item.Kid == "" {
 			continue
 		}
 		pub := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
 		if !pub.Curve.IsOnCurve(pub.X, pub.Y) {
 			continue
+		}
+		if _, exists := keys[item.Kid]; exists {
+			return errors.New("JWKS contains duplicate key id")
 		}
 		keys[item.Kid] = pub
 	}
