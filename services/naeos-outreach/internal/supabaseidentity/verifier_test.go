@@ -235,6 +235,25 @@ func TestRejectCriticalJWTHeaderExtensions(t *testing.T) {
 	}
 }
 
+func TestRejectDuplicateJSONKeysInJWT(t *testing.T) {
+	fetches := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fetches++; _, _ = w.Write([]byte(`{"keys":[]}`)) }))
+	defer server.Close()
+	v, err := New(Config{Issuer:"iss", JWKSURL:server.URL, Audience:"aud"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k"}`))
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"iss","sub":"first","sub":"second","aud":"aud","exp":9999999999,"iat":1}`))
+	token := header + "." + payload + "." + base64.RawURLEncoding.EncodeToString(make([]byte,64))
+	if _, err := v.VerifyAccessToken(context.Background(), token); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("duplicate claim should be rejected, got %v", err)
+	}
+	if fetches != 0 {
+		t.Fatal("duplicate-claim token triggered JWKS fetch")
+	}
+}
+
 func makeJWKS(key *ecdsa.PrivateKey, kid string) []byte {
 	doc := jwksDocument{Keys: []jwk{{Kty: "EC", Crv: "P-256", Alg: "ES256", Kid: kid, Use: "sig", KeyOps: []string{"verify"}, X: encodeCoordinate(key.X), Y: encodeCoordinate(key.Y)}}}
 	out, _ := json.Marshal(doc)
