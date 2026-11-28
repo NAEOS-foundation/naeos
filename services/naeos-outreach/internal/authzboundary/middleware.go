@@ -8,6 +8,7 @@ package authzboundary
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/NAEOS-foundation/naeos/services/naeos-outreach/internal/authorization"
 	"github.com/NAEOS-foundation/naeos/services/naeos-outreach/internal/identitycontract"
@@ -40,7 +41,7 @@ func RequireAuthorization(engine authorization.Engine, resolver MembershipResolv
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if resolver == nil || policy.OrganizationID == "" || policy.Capability == "" {
+		if resolver == nil || next == nil || strings.TrimSpace(policy.OrganizationID) == "" || policy.OrganizationID != strings.TrimSpace(policy.OrganizationID) || strings.TrimSpace(policy.Capability) == "" || policy.Capability != strings.TrimSpace(policy.Capability) || (policy.WorkspaceID != "" && policy.WorkspaceID != strings.TrimSpace(policy.WorkspaceID)) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
