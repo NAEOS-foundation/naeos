@@ -50,6 +50,7 @@ type Verifier struct {
 	mu      sync.Mutex
 	keys    map[string]*ecdsa.PublicKey
 	expires time.Time
+	lastRefresh time.Time
 }
 
 type jwtHeader struct {
@@ -129,7 +130,7 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	var h jwtHeader
-	if json.Unmarshal(headerBytes, &h) != nil || h.Alg != ExpectedAlgorithm || h.Kid == "" {
+	if json.Unmarshal(headerBytes, &h) != nil || h.Alg != ExpectedAlgorithm || h.Kid == "" || len(h.Crit) != 0 || (h.B64 != nil && !*h.B64) {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	key, err := v.keyFor(ctx, h.Kid)
@@ -204,8 +205,12 @@ func audienceContains(raw json.RawMessage, expected string) bool {
 func (v *Verifier) keyFor(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if key, ok := v.keys[kid]; ok && time.Now().Before(v.expires) {
+	now := time.Now()
+	if key, ok := v.keys[kid]; ok && now.Before(v.expires) {
 		return key, nil
+	}
+	if now.Before(v.expires) && now.Sub(v.lastRefresh) < 30*time.Second {
+		return nil, ErrInvalidToken
 	}
 	if err := v.refresh(ctx); err != nil {
 		return nil, ErrUnavailable
@@ -267,7 +272,8 @@ func (v *Verifier) refresh(ctx context.Context) error {
 		return errors.New("JWKS has no usable ES256 P-256 signing keys")
 	}
 	v.keys = keys
-	v.expires = time.Now().Add(v.cfg.CacheTTL)
+	v.lastRefresh = time.Now()
+	v.expires = v.lastRefresh.Add(v.cfg.CacheTTL)
 	return nil
 }
 
