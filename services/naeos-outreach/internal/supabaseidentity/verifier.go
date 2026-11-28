@@ -46,10 +46,10 @@ type Config struct {
 }
 
 type Verifier struct {
-	cfg        Config
-	mu         sync.Mutex
-	keys       map[string]*ecdsa.PublicKey
-	expires    time.Time
+	cfg         Config
+	mu          sync.Mutex
+	keys        map[string]*ecdsa.PublicKey
+	expires     time.Time
 	lastRefresh time.Time
 }
 
@@ -188,21 +188,28 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 	return p, nil
 }
 
-
 // hasDuplicateJSONKeys rejects duplicate object keys recursively so different
 // JSON parsers cannot interpret security claims or JWK fields inconsistently.
 func hasDuplicateJSONKeys(raw []byte) bool {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	if duplicateJSONValue(dec) { return true }
-	if _, err := dec.Token(); err == nil { return true }
+	if duplicateJSONValue(dec) {
+		return true
+	}
+	if _, err := dec.Token(); err == nil {
+		return true
+	}
 	return false
 }
 
 func duplicateJSONValue(dec *json.Decoder) bool {
 	tok, err := dec.Token()
-	if err != nil { return true }
+	if err != nil {
+		return true
+	}
 	delim, ok := tok.(json.Delim)
-	if !ok { return false }
+	if !ok {
+		return false
+	}
 	switch delim {
 	case '{':
 		seen := map[string]struct{}{}
@@ -210,15 +217,25 @@ func duplicateJSONValue(dec *json.Decoder) bool {
 			keyToken, err := dec.Token()
 			if err != nil { return true }
 			key, ok := keyToken.(string)
-			if !ok { return true }
-			if _, exists := seen[key]; exists { return true }
+			if !ok {
+		return true
+	}
+			if _, exists := seen[key]; exists {
+				return true
+			}
 			seen[key] = struct{}{}
-			if duplicateJSONValue(dec) { return true }
+			if duplicateJSONValue(dec) {
+				return true
+			}
 		}
 		end, err := dec.Token()
 		return err != nil || end != json.Delim('}')
 	case '[':
-		for dec.More() { if duplicateJSONValue(dec) { return true } }
+		for dec.More() {
+			if duplicateJSONValue(dec) {
+				return true
+			}
+		}
 		end, err := dec.Token()
 		return err != nil || end != json.Delim(']')
 	default:
