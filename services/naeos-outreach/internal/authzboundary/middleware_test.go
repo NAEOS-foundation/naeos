@@ -15,11 +15,11 @@ import (
 )
 
 type resolverStub struct {
-	membership authorization.Membership
-	err error
-	calls int
-	principal identitycontract.Principal
-	orgID string
+	membership  authorization.Membership
+	err         error
+	calls       int
+	principal   identitycontract.Principal
+	orgID       string
 	workspaceID string
 }
 
