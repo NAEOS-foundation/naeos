@@ -85,7 +85,9 @@ func TestRejectUnknownKidAndAlgorithm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(makeJWKS(key, "known")) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(makeJWKS(key, "known"))
+	}))
 	defer server.Close()
 	v, err := New(Config{Issuer: "iss", JWKSURL: server.URL, Audience: "aud"})
 	if err != nil {
@@ -109,7 +111,9 @@ func TestJWKSUnavailableFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "offline", 503) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "offline", 503)
+	}))
 	defer server.Close()
 	v, err := New(Config{Issuer: "iss", JWKSURL: server.URL, Audience: "aud"})
 	if err != nil {
@@ -125,7 +129,9 @@ func TestCustomHTTPClientRedirectIsNotFollowed(t *testing.T) {
 	redirectTargetCalls := 0
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { redirectTargetCalls++; _, _ = w.Write([]byte(`{"keys":[]}`)) }))
 	defer target.Close()
-	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, http.StatusFound) }))
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
 	defer redirect.Close()
 	custom := &http.Client{Timeout: 20 * time.Second}
 	v, err := New(Config{Issuer: "iss", JWKSURL: redirect.URL, Audience: "aud", HTTPClient: custom})
@@ -154,7 +160,9 @@ func TestJWKSSizeAndDuplicateKidRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oversized := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(strings.Repeat(" ", 1024*1024+1))) }))
+	oversized := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat(" ", 1024*1024+1)))
+	}))
 	defer oversized.Close()
 	v, err := New(Config{Issuer: "iss", JWKSURL: oversized.URL, Audience: "aud"})
 	if err != nil {
@@ -170,7 +178,9 @@ func TestJWKSSizeAndDuplicateKidRejected(t *testing.T) {
 	}
 	doc.Keys = append(doc.Keys, doc.Keys[0])
 	duplicateBytes, _ := json.Marshal(doc)
-	dupServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(duplicateBytes) }))
+	dupServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(duplicateBytes)
+	}))
 	defer dupServer.Close()
 	v2, err := New(Config{Issuer: "iss", JWKSURL: dupServer.URL, Audience: "aud"})
 	if err != nil {
@@ -197,7 +207,10 @@ func TestUnknownKidRefreshThrottled(t *testing.T) {
 		t.Fatal(err)
 	}
 	fetches := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fetches++; _, _ = w.Write(makeJWKS(key, "known")) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetches++
+		_, _ = w.Write(makeJWKS(key, "known"))
+	}))
 	defer server.Close()
 	v, err := New(Config{Issuer: "iss", JWKSURL: server.URL, Audience: "aud"})
 	if err != nil {
