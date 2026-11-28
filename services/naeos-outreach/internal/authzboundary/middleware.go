@@ -20,8 +20,8 @@ type MembershipResolver interface {
 
 type RoutePolicy struct {
 	OrganizationID string
-	WorkspaceID   string
-	Capability    string
+	WorkspaceID    string
+	Capability     string
 }
 
 type decisionContextKey struct{}
@@ -51,11 +51,11 @@ func RequireAuthorization(engine authorization.Engine, resolver MembershipResolv
 			return
 		}
 		result := engine.Evaluate(authorization.Request{
-			Principal: principal,
+			Principal:      principal,
 			OrganizationID: policy.OrganizationID,
-			WorkspaceID: policy.WorkspaceID,
-			Capability: policy.Capability,
-			Membership: membership,
+			WorkspaceID:    policy.WorkspaceID,
+			Capability:     policy.Capability,
+			Membership:     membership,
 		})
 		if result.Decision != authorization.DecisionAllow {
 			http.Error(w, "forbidden", http.StatusForbidden)
