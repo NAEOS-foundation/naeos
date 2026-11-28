@@ -226,9 +226,9 @@ func TestUnknownKidRefreshThrottled(t *testing.T) {
 	unknown := signTestToken(t, key, "unknown", map[string]any{"iss": "iss", "sub": "s", "aud": "aud", "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix()})
 	for i := 0; i < 3; i++ {
 		if _, err := v.VerifyAccessToken(context.Background(), unknown); err == nil {
-		t.Fatal("unknown kid accepted")
-	} }
-	if fetches != 1 {
+			t.Fatal("unknown kid accepted")
+		}
+	}
 		t.Fatalf("unexpected JWKS fetch count under refresh throttle: %d", fetches)
 	}
 }
