@@ -153,12 +153,10 @@ func TestRequireAuthorizationPassesTrustedPrincipalAndServerScopeToResolver(t *t
 	handler := RequireAuthorization(testEngine(t), resolver, RoutePolicy{OrganizationID: "org-1", WorkspaceID: "ws-7", Capability: "outreach.read"}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/protected", nil).WithContext(testPrincipalContext()))
+	// The capability registry used by this test is organization-scoped; a workspace
+	// context intentionally fails scope validation. We still verify resolver inputs.
 	if rec.Code != http.StatusForbidden {
-		// The capability registry used by this test is organization-scoped; a workspace
-		// context intentionally fails scope validation. We still verify resolver inputs.
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("expected scope mismatch denial, status=%d", rec.Code)
-		}
+		t.Fatalf("expected scope mismatch denial, status=%d", rec.Code)
 	}
 	if resolver.calls != 1 || resolver.orgID != "org-1" || resolver.workspaceID != "ws-7" || resolver.principal.Issuer != "https://issuer.example" || resolver.principal.Subject != "user-123" {
 		t.Fatalf("resolver received unexpected identity/context: %+v", resolver)
