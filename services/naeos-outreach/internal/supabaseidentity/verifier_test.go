@@ -219,11 +219,11 @@ func TestUnknownKidRefreshThrottled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	good := signTestToken(t, key, "known", map[string]any{"iss":"iss", "sub":"s", "aud":"aud", "exp":time.Now().Add(time.Minute).Unix(), "iat":time.Now().Unix()})
+	good := signTestToken(t, key, "known", map[string]any{"iss": "iss", "sub": "s", "aud": "aud", "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix()})
 	if _, err := v.VerifyAccessToken(context.Background(), good); err != nil {
 		t.Fatal(err)
 	}
-	unknown := signTestToken(t, key, "unknown", map[string]any{"iss":"iss", "sub":"s", "aud":"aud", "exp":time.Now().Add(time.Minute).Unix(), "iat":time.Now().Unix()})
+	unknown := signTestToken(t, key, "unknown", map[string]any{"iss": "iss", "sub": "s", "aud": "aud", "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix()})
 	for i := 0; i < 3; i++ {
 		if _, err := v.VerifyAccessToken(context.Background(), unknown); err == nil {
 		t.Fatal("unknown kid accepted")
@@ -244,9 +244,9 @@ func TestRejectCriticalJWTHeaderExtensions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	header, _ := json.Marshal(map[string]any{"alg":"ES256", "kid":"k", "crit":[]string{"custom"}})
-	payload, _ := json.Marshal(map[string]any{"iss":"iss", "sub":"s", "aud":"aud", "exp":time.Now().Add(time.Minute).Unix(), "iat":time.Now().Unix()})
-	token := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(make([]byte,64))
+	header, _ := json.Marshal(map[string]any{"alg": "ES256", "kid": "k", "crit": []string{"custom"}})
+	payload, _ := json.Marshal(map[string]any{"iss": "iss", "sub": "s", "aud": "aud", "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix()})
+	token := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(make([]byte, 64))
 	if _, err := v.VerifyAccessToken(context.Background(), token); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("critical header should be rejected, got %v", err)
 	}
@@ -265,7 +265,7 @@ func TestRejectDuplicateJSONKeysInJWT(t *testing.T) {
 	}
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k"}`))
 	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"iss","sub":"first","sub":"second","aud":"aud","exp":9999999999,"iat":1}`))
-	token := header + "." + payload + "." + base64.RawURLEncoding.EncodeToString(make([]byte,64))
+	token := header + "." + payload + "." + base64.RawURLEncoding.EncodeToString(make([]byte, 64))
 	if _, err := v.VerifyAccessToken(context.Background(), token); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("duplicate claim should be rejected, got %v", err)
 	}
