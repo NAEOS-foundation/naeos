@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -223,7 +224,7 @@ func (v *Verifier) refresh(ctx context.Context) error {
 	}
 
 	var doc jwksDocument
-	if json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1024*1024)).Decode(&doc) != nil {
+	if json.NewDecoder(io.LimitReader(resp.Body, 1024*1024)).Decode(&doc) != nil {
 		return errors.New("invalid JWKS document")
 	}
 	keys := make(map[string]*ecdsa.PublicKey)
