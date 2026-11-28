@@ -258,9 +258,12 @@ func TestRejectCriticalJWTHeaderExtensions(t *testing.T) {
 
 func TestRejectDuplicateJSONKeysInJWT(t *testing.T) {
 	fetches := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fetches++; _, _ = w.Write([]byte(`{"keys":[]}`)) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetches++
+		_, _ = w.Write([]byte(`{"keys":[]}`))
+	}))
 	defer server.Close()
-	v, err := New(Config{Issuer:"iss", JWKSURL:server.URL, Audience:"aud"})
+	v, err := New(Config{Issuer: "iss", JWKSURL: server.URL, Audience: "aud"})
 	if err != nil {
 		t.Fatal(err)
 	}
