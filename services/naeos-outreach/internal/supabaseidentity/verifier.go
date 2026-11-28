@@ -57,6 +57,8 @@ type jwtHeader struct {
 	Alg string `json:"alg"`
 	Kid string `json:"kid"`
 	Typ string `json:"typ,omitempty"`
+	Crit []string `json:"crit,omitempty"`
+	B64 *bool `json:"b64,omitempty"`
 }
 
 type jwtClaims struct {
