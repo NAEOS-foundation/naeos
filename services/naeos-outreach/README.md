@@ -48,4 +48,12 @@ All other routes require a trusted principal supplied by a NAEOS identity adapte
 - Persistent data stores.
 - JWT identity parsing.
 
-Next: authentication/RBAC, migration and repository layer, prospect CRUD with provenance, qualification, campaign draft/approval and dry-run.
+## Authorization foundation (Phases 2A–2C)
+
+- Phase 2A: issuer-qualified principal contract (`internal/identitycontract`); no credential verification.
+- Phase 2B: deterministic authorization engine (`internal/authorization`) with tenant and scope checks.
+- Phase 2C: injected trusted membership resolver interface and fail-closed middleware (`internal/authzboundary`). Route policy is server-defined. The middleware is not yet wired to live routes or a database.
+
+**Still disabled:** real identity adapter, membership persistence/resolver, protected business routes, durable authorization audit, resource ownership checks, provider execution, side effects, and production deployment. Phase 2C test coverage proves handler-not-invoked for denied requests only within the middleware harness.
+
+Next: adapter integration contract and persistence design, with security tests before any protected endpoint or provider capability.
