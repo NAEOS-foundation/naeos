@@ -127,7 +127,10 @@ func TestJWKSUnavailableFailsClosed(t *testing.T) {
 
 func TestCustomHTTPClientRedirectIsNotFollowed(t *testing.T) {
 	redirectTargetCalls := 0
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { redirectTargetCalls++; _, _ = w.Write([]byte(`{"keys":[]}`)) }))
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectTargetCalls++
+		_, _ = w.Write([]byte(`{"keys":[]}`))
+	}))
 	defer target.Close()
 	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target.URL, http.StatusFound)
@@ -221,7 +224,8 @@ func TestUnknownKidRefreshThrottled(t *testing.T) {
 		t.Fatal(err)
 	}
 	unknown := signTestToken(t, key, "unknown", map[string]any{"iss":"iss", "sub":"s", "aud":"aud", "exp":time.Now().Add(time.Minute).Unix(), "iat":time.Now().Unix()})
-	for i := 0; i < 3; i++ { if _, err := v.VerifyAccessToken(context.Background(), unknown); err == nil {
+	for i := 0; i < 3; i++ {
+		if _, err := v.VerifyAccessToken(context.Background(), unknown); err == nil {
 		t.Fatal("unknown kid accepted")
 	} }
 	if fetches != 1 {
@@ -231,7 +235,10 @@ func TestUnknownKidRefreshThrottled(t *testing.T) {
 
 func TestRejectCriticalJWTHeaderExtensions(t *testing.T) {
 	fetches := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fetches++; _, _ = w.Write([]byte(`{"keys":[]}`)) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetches++
+		_, _ = w.Write([]byte(`{"keys":[]}`))
+	}))
 	defer server.Close()
 	v, err := New(Config{Issuer:"iss", JWKSURL:server.URL, Audience:"aud"})
 	if err != nil {
