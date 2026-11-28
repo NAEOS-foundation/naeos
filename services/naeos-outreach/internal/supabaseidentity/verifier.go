@@ -132,7 +132,7 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	var h jwtHeader
-	if json.Unmarshal(headerBytes, &h) != nil || h.Alg != ExpectedAlgorithm || h.Kid == "" || len(h.Crit) != 0 || (h.B64 != nil && !*h.B64) {
+	if hasDuplicateJSONKeys(headerBytes) || json.Unmarshal(headerBytes, &h) != nil || h.Alg != ExpectedAlgorithm || h.Kid == "" || len(h.Crit) != 0 || (h.B64 != nil && !*h.B64) {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	key, err := v.keyFor(ctx, h.Kid)
@@ -160,7 +160,7 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	var claims jwtClaims
-	if json.Unmarshal(payload, &claims) != nil {
+	if hasDuplicateJSONKeys(payload) || json.Unmarshal(payload, &claims) != nil {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	if claims.Iss != v.cfg.Issuer || claims.Sub == "" || strings.TrimSpace(claims.Sub) != claims.Sub || claims.Exp == nil || claims.Iat == nil {
@@ -186,6 +186,44 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	return p, nil
+}
+
+
+// hasDuplicateJSONKeys rejects duplicate object keys recursively so different
+// JSON parsers cannot interpret security claims or JWK fields inconsistently.
+func hasDuplicateJSONKeys(raw []byte) bool {
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	if duplicateJSONValue(dec) { return true }
+	if _, err := dec.Token(); err == nil { return true }
+	return false
+}
+
+func duplicateJSONValue(dec *json.Decoder) bool {
+	tok, err := dec.Token()
+	if err != nil { return true }
+	delim, ok := tok.(json.Delim)
+	if !ok { return false }
+	switch delim {
+	case '{':
+		seen := map[string]struct{}{}
+		for dec.More() {
+			keyToken, err := dec.Token()
+			if err != nil { return true }
+			key, ok := keyToken.(string)
+			if !ok { return true }
+			if _, exists := seen[key]; exists { return true }
+			seen[key] = struct{}{}
+			if duplicateJSONValue(dec) { return true }
+		}
+		end, err := dec.Token()
+		return err != nil || end != json.Delim('}')
+	case '[':
+		for dec.More() { if duplicateJSONValue(dec) { return true } }
+		end, err := dec.Token()
+		return err != nil || end != json.Delim(']')
+	default:
+		return true
+	}
 }
 
 func audienceContains(raw json.RawMessage, expected string) bool {
@@ -245,7 +283,7 @@ func (v *Verifier) refresh(ctx context.Context) error {
 		return errors.New("JWKS document exceeds size limit")
 	}
 	var doc jwksDocument
-	if json.Unmarshal(body, &doc) != nil || len(doc.Keys) > 100 {
+	if hasDuplicateJSONKeys(body) || json.Unmarshal(body, &doc) != nil || len(doc.Keys) > 100 {
 		return errors.New("invalid or oversized JWKS key set")
 	}
 	keys := make(map[string]*ecdsa.PublicKey)
