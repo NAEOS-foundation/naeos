@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +85,10 @@ func New(cfg Config) (*Verifier, error) {
 	if cfg.Issuer == "" || cfg.Issuer != strings.TrimSpace(cfg.Issuer) || cfg.JWKSURL == "" || cfg.Audience == "" || cfg.Audience != strings.TrimSpace(cfg.Audience) {
 		return nil, errors.New("issuer, JWKS URL, and audience must be configured exactly")
 	}
+	jwksURL, err := url.Parse(cfg.JWKSURL)
+	if err != nil || jwksURL.Host == "" || (jwksURL.Scheme != "https" && !(jwksURL.Scheme == "http" && (jwksURL.Hostname() == "localhost" || jwksURL.Hostname() == "127.0.0.1" || jwksURL.Hostname() == "::1"))) {
+		return nil, errors.New("JWKS URL must use HTTPS; HTTP is allowed only for loopback tests")
+	}
 	if cfg.ClockSkew < 0 {
 		return nil, errors.New("clock skew must not be negative")
 	}
@@ -102,6 +107,9 @@ func New(cfg Config) (*Verifier, error) {
 // VerifyAccessToken validates the JWT and returns only the issuer-qualified
 // principal. Bearer parsing is deliberately kept outside this function.
 func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identitycontract.Principal, error) {
+	if len(token) > 16*1024 {
+		return identitycontract.Principal{}, ErrInvalidToken
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 || token == "" {
 		return identitycontract.Principal{}, ErrInvalidToken
@@ -215,7 +223,7 @@ func (v *Verifier) refresh(ctx context.Context) error {
 	}
 
 	var doc jwksDocument
-	if json.NewDecoder(resp.Body).Decode(&doc) != nil {
+	if json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1024*1024)).Decode(&doc) != nil {
 		return errors.New("invalid JWKS document")
 	}
 	keys := make(map[string]*ecdsa.PublicKey)
