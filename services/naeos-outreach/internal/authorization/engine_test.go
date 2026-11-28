@@ -23,10 +23,14 @@ func testEngine(t *testing.T) Engine {
 
 func validRequest() Request {
 	return Request{
-		Principal: identitycontract.Principal{Issuer: "https://id.example", Subject: "user-1"},
+		Principal:      identitycontract.Principal{Issuer: "https://id.example", Subject: "user-1"},
 		OrganizationID: "org-1",
-		Capability: "outreach.prospect.read",
-		Membership: Membership{Active: true, OrganizationID: "org-1", GrantedCapabilities: []string{"outreach.prospect.read"}},
+		Capability:     "outreach.prospect.read",
+		Membership: Membership{
+			Active:              true,
+			OrganizationID:      "org-1",
+			GrantedCapabilities: []string{"outreach.prospect.read"},
+		},
 	}
 }
 
@@ -39,9 +43,9 @@ func TestEvaluateAllowValidOrganizationCapability(t *testing.T) {
 
 func TestEvaluateDenyCases(t *testing.T) {
 	cases := []struct {
-		name string
+		name   string
 		mutate func(*Request)
-		want Reason
+		want   Reason
 	}{
 		{"missing issuer", func(r *Request) { r.Principal.Issuer = "" }, ReasonInvalidPrincipal},
 		{"missing subject", func(r *Request) { r.Principal.Subject = "" }, ReasonInvalidPrincipal},
@@ -53,7 +57,10 @@ func TestEvaluateDenyCases(t *testing.T) {
 		{"organization cap on workspace request", func(r *Request) { r.WorkspaceID = "ws-1" }, ReasonScopeMismatch},
 		{"workspace cap at org scope", func(r *Request) { r.Capability = "outreach.campaign.draft" }, ReasonScopeMismatch},
 		{"workspace membership cannot access org scope", func(r *Request) { r.Membership.WorkspaceID = "ws-1" }, ReasonTenantMismatch},
-		{"workspace membership cannot access other workspace", func(r *Request) { r.WorkspaceID = "ws-2"; r.Membership.WorkspaceID = "ws-1" }, ReasonTenantMismatch},
+		{"workspace membership cannot access other workspace", func(r *Request) {
+			r.WorkspaceID = "ws-2"
+			r.Membership.WorkspaceID = "ws-1"
+		}, ReasonTenantMismatch},
 		{"blank org", func(r *Request) { r.OrganizationID = " " }, ReasonInvalidContext},
 		{"blank capability", func(r *Request) { r.Capability = " " }, ReasonInvalidContext},
 		{"capability whitespace", func(r *Request) { r.Capability = " outreach.prospect.read" }, ReasonInvalidContext},
