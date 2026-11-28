@@ -240,7 +240,7 @@ func TestRejectCriticalJWTHeaderExtensions(t *testing.T) {
 		_, _ = w.Write([]byte(`{"keys":[]}`))
 	}))
 	defer server.Close()
-	v, err := New(Config{Issuer:"iss", JWKSURL:server.URL, Audience:"aud"})
+	v, err := New(Config{Issuer: "iss", JWKSURL: server.URL, Audience: "aud"})
 	if err != nil {
 		t.Fatal(err)
 	}
