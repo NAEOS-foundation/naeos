@@ -229,6 +229,7 @@ func TestUnknownKidRefreshThrottled(t *testing.T) {
 			t.Fatal("unknown kid accepted")
 		}
 	}
+	if fetches != 1 {
 		t.Fatalf("unexpected JWKS fetch count under refresh throttle: %d", fetches)
 	}
 }
