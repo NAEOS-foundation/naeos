@@ -109,7 +109,9 @@ func New(cfg Config) (*Verifier, error) {
 	// Copy caller-provided client so verifier enforces its own timeout and
 	// redirect policy without mutating a shared client.
 	safeClient := *client
-	safeClient.CheckRedirect = func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }
+	safeClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
 	if safeClient.Timeout <= 0 || safeClient.Timeout > 5*time.Second {
 		safeClient.Timeout = 5 * time.Second
 	}
@@ -215,7 +217,9 @@ func duplicateJSONValue(dec *json.Decoder) bool {
 		seen := map[string]struct{}{}
 		for dec.More() {
 			keyToken, err := dec.Token()
-			if err != nil { return true }
+			if err != nil {
+				return true
+			}
 			key, ok := keyToken.(string)
 			if !ok {
 		return true
