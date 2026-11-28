@@ -222,8 +222,8 @@ func duplicateJSONValue(dec *json.Decoder) bool {
 			}
 			key, ok := keyToken.(string)
 			if !ok {
-		return true
-	}
+				return true
+			}
 			if _, exists := seen[key]; exists {
 				return true
 			}
