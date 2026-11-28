@@ -11,7 +11,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,14 +80,16 @@ func TestJWKSUnavailableFailsClosed(t *testing.T) {
 	v, err := New(Config{Issuer: "iss", JWKSURL: server.URL, Audience: "aud"})
 	if err != nil { t.Fatal(err) }
 	token := signTestToken(t, key, "key-1", map[string]any{"iss": "iss", "sub": "s", "aud": "aud", "exp": time.Now().Add(time.Minute).Unix()})
-	if _, err = v.VerifyAccessToken(context.Background(), token); !errorsIs(err, ErrUnavailable) { t.Fatalf("expected unavailable fail-closed, got %v", err) }
+	if _, err = v.VerifyAccessToken(context.Background(), token); !errors.Is(err, ErrUnavailable) { t.Fatalf("expected unavailable fail-closed, got %v", err) }
 }
 
 func makeJWKS(key *ecdsa.PrivateKey, kid string) []byte {
-	doc := jwksDocument{Keys: []jwk{{Kty: "EC", Crv: "P-256", Alg: "ES256", Kid: kid, Use: "sig", KeyOps: []string{"verify"}, X: base64.RawURLEncoding.EncodeToString(key.X.Bytes()), Y: base64.RawURLEncoding.EncodeToString(key.Y.Bytes())}}}
+	doc := jwksDocument{Keys: []jwk{{Kty: "EC", Crv: "P-256", Alg: "ES256", Kid: kid, Use: "sig", KeyOps: []string{"verify"}, X: encodeCoordinate(key.X), Y: encodeCoordinate(key.Y)}}}
 	out, _ := json.Marshal(doc)
 	return out
 }
+func encodeCoordinate(v *big.Int) string { raw:=v.Bytes(); padded:=make([]byte,32); copy(padded[32-len(raw):],raw); return base64.RawURLEncoding.EncodeToString(padded) }
+
 func signTestToken(t *testing.T, key *ecdsa.PrivateKey, kid string, claims map[string]any) string {
 	t.Helper()
 	header, _ := json.Marshal(jwtHeader{Alg: "ES256", Kid: kid, Typ: "JWT"})
