@@ -137,6 +137,12 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 	if hasDuplicateJSONKeys(headerBytes) || json.Unmarshal(headerBytes, &h) != nil || h.Alg != ExpectedAlgorithm || h.Kid == "" || len(h.Crit) != 0 || (h.B64 != nil && !*h.B64) {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
+	// Reject malformed or ambiguous claims before network access. Claims remain
+	// untrusted until the signature below has been verified.
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || hasDuplicateJSONKeys(payload) {
+		return identitycontract.Principal{}, ErrInvalidToken
+	}
 	key, err := v.keyFor(ctx, h.Kid)
 	if err != nil {
 		if errors.Is(err, ErrUnavailable) {
@@ -157,12 +163,8 @@ func (v *Verifier) VerifyAccessToken(ctx context.Context, token string) (identit
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return identitycontract.Principal{}, ErrInvalidToken
-	}
 	var claims jwtClaims
-	if hasDuplicateJSONKeys(payload) || json.Unmarshal(payload, &claims) != nil {
+	if json.Unmarshal(payload, &claims) != nil {
 		return identitycontract.Principal{}, ErrInvalidToken
 	}
 	if claims.Iss != v.cfg.Issuer || claims.Sub == "" || strings.TrimSpace(claims.Sub) != claims.Sub || claims.Exp == nil || claims.Iat == nil {
