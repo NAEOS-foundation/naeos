@@ -120,3 +120,24 @@ func TestRequireAuthorizationInvalidPolicyFailsClosed(t *testing.T) {
 		t.Fatalf("status=%d called=%v resolver_calls=%d", rec.Code, called, resolver.calls)
 	}
 }
+
+func TestRequireAuthorizationWhitespacePolicyFailsBeforeResolver(t *testing.T) {
+	resolver := &resolverStub{membership: testMembership()}
+	called := false
+	handler := RequireAuthorization(testEngine(t), resolver, RoutePolicy{OrganizationID: " org-1 ", Capability: "outreach.read"}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/protected", nil).WithContext(testPrincipalContext()))
+	if rec.Code != http.StatusForbidden || called || resolver.calls != 0 {
+		t.Fatalf("status=%d called=%v resolver_calls=%d", rec.Code, called, resolver.calls)
+	}
+}
+
+func TestRequireAuthorizationNilHandlerFailsClosed(t *testing.T) {
+	resolver := &resolverStub{membership: testMembership()}
+	handler := RequireAuthorization(testEngine(t), resolver, RoutePolicy{OrganizationID: "org-1", Capability: "outreach.read"}, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/protected", nil).WithContext(testPrincipalContext()))
+	if rec.Code != http.StatusForbidden || resolver.calls != 0 {
+		t.Fatalf("status=%d resolver_calls=%d", rec.Code, resolver.calls)
+	}
+}
