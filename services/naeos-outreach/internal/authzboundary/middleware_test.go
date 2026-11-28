@@ -18,10 +18,16 @@ type resolverStub struct {
 	membership authorization.Membership
 	err error
 	calls int
+	principal identitycontract.Principal
+	orgID string
+	workspaceID string
 }
 
-func (s *resolverStub) ResolveMembership(_ context.Context, _ identitycontract.Principal, _, _ string) (authorization.Membership, error) {
+func (s *resolverStub) ResolveMembership(_ context.Context, principal identitycontract.Principal, orgID, workspaceID string) (authorization.Membership, error) {
 	s.calls++
+	s.principal = principal
+	s.orgID = orgID
+	s.workspaceID = workspaceID
 	return s.membership, s.err
 }
 
@@ -139,5 +145,22 @@ func TestRequireAuthorizationNilHandlerFailsClosed(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/protected", nil).WithContext(testPrincipalContext()))
 	if rec.Code != http.StatusForbidden || resolver.calls != 0 {
 		t.Fatalf("status=%d resolver_calls=%d", rec.Code, resolver.calls)
+	}
+}
+
+func TestRequireAuthorizationPassesTrustedPrincipalAndServerScopeToResolver(t *testing.T) {
+	resolver := &resolverStub{membership: testMembership()}
+	handler := RequireAuthorization(testEngine(t), resolver, RoutePolicy{OrganizationID: "org-1", WorkspaceID: "ws-7", Capability: "outreach.read"}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/protected", nil).WithContext(testPrincipalContext()))
+	if rec.Code != http.StatusForbidden {
+		// The capability registry used by this test is organization-scoped; a workspace
+		// context intentionally fails scope validation. We still verify resolver inputs.
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected scope mismatch denial, status=%d", rec.Code)
+		}
+	}
+	if resolver.calls != 1 || resolver.orgID != "org-1" || resolver.workspaceID != "ws-7" || resolver.principal.Issuer != "https://issuer.example" || resolver.principal.Subject != "user-123" {
+		t.Fatalf("resolver received unexpected identity/context: %+v", resolver)
 	}
 }
