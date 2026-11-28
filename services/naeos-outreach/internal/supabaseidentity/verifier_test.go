@@ -38,7 +38,7 @@ func TestVerifyAccessTokenValidAndClaimFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	valid := signTestToken(t, key, kid, map[string]any{"iss": "https://issuer.test/auth/v1", "sub": "user-123", "aud": "urn:naeos:outreach", "exp": now.Add(time.Minute).Unix(), "iat": now.Unix(), "nbf": now.Add(-time.Second).Unix(), "iat": now.Unix()})
+	valid := signTestToken(t, key, kid, map[string]any{"iss": "https://issuer.test/auth/v1", "sub": "user-123", "aud": "urn:naeos:outreach", "exp": now.Add(time.Minute).Unix(), "nbf": now.Add(-time.Second).Unix(), "iat": now.Unix()})
 	p, err := v.VerifyAccessToken(context.Background(), valid)
 	if err != nil {
 		t.Fatalf("valid token rejected: %v", err)
