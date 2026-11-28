@@ -30,15 +30,15 @@ const (
 type Reason string
 
 const (
-	ReasonAllowed Reason = "allowed"
-	ReasonInvalidPrincipal Reason = "invalid_principal"
-	ReasonInvalidContext Reason = "invalid_context"
+	ReasonAllowed            Reason = "allowed"
+	ReasonInvalidPrincipal   Reason = "invalid_principal"
+	ReasonInvalidContext     Reason = "invalid_context"
 	ReasonInactiveMembership Reason = "inactive_membership"
-	ReasonTenantMismatch Reason = "tenant_mismatch"
-	ReasonUnknownCapability Reason = "unknown_capability"
-	ReasonScopeMismatch Reason = "scope_mismatch"
+	ReasonTenantMismatch     Reason = "tenant_mismatch"
+	ReasonUnknownCapability  Reason = "unknown_capability"
+	ReasonScopeMismatch      Reason = "scope_mismatch"
 	ReasonCapabilityNotGrant Reason = "capability_not_granted"
-	ReasonExplicitDeny Reason = "explicit_deny"
+	ReasonExplicitDeny       Reason = "explicit_deny"
 )
 
 type Capability struct {
