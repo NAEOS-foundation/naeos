@@ -30,13 +30,13 @@ const (
 type Reason string
 
 const (
-	ReasonAllowed            Reason = "allowed"
-	ReasonInvalidPrincipal   Reason = "invalid_principal"
-	ReasonInvalidContext     Reason = "invalid_context"
-	ReasonInactiveMembership Reason = "inactive_membership"
-	ReasonTenantMismatch    Reason = "tenant_mismatch"
-	ReasonUnknownCapability Reason = "unknown_capability"
-	ReasonScopeMismatch     Reason = "scope_mismatch"
+	ReasonAllowed             Reason = "allowed"
+	ReasonInvalidPrincipal    Reason = "invalid_principal"
+	ReasonInvalidContext      Reason = "invalid_context"
+	ReasonInactiveMembership  Reason = "inactive_membership"
+	ReasonTenantMismatch     Reason = "tenant_mismatch"
+	ReasonUnknownCapability  Reason = "unknown_capability"
+	ReasonScopeMismatch      Reason = "scope_mismatch"
 	ReasonCapabilityNotGrant Reason = "capability_not_granted"
 	ReasonExplicitDeny       Reason = "explicit_deny"
 )
@@ -69,24 +69,24 @@ func NewRegistry(capabilities []Capability) (Registry, error) {
 }
 
 type Membership struct {
-	Active bool
-	OrganizationID string
-	WorkspaceID string // empty means organization-wide membership
+	Active              bool
+	OrganizationID      string
+	WorkspaceID         string // empty means organization-wide membership
 	GrantedCapabilities []string
-	DeniedCapabilities []string // explicit denies override grants
+	DeniedCapabilities  []string // explicit denies override grants
 }
 
 type Request struct {
-	Principal identitycontract.Principal
+	Principal      identitycontract.Principal
 	OrganizationID string
-	WorkspaceID string // empty for organization-scoped request
-	Capability string
-	Membership Membership // trusted server-resolved data
+	WorkspaceID   string // empty for organization-scoped request
+	Capability    string
+	Membership    Membership // trusted server-resolved data
 }
 
 type Result struct {
 	Decision Decision
-	Reason Reason
+	Reason   Reason
 }
 
 type Engine struct {
