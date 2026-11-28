@@ -79,8 +79,8 @@ type Membership struct {
 type Request struct {
 	Principal      identitycontract.Principal
 	OrganizationID string
-	WorkspaceID   string // empty for organization-scoped request
-	Capability      string
+	WorkspaceID    string // empty for organization-scoped request
+	Capability     string
 	Membership     Membership // trusted server-resolved data
 }
 
