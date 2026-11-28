@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -63,7 +64,12 @@ func TestVerifyAccessTokenValidAndClaimFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			token := signTestToken(t, key, kid, tc.claims)
 			if tc.mutate {
-				token = token[:len(token)-2] + "xx"
+				parts := strings.Split(token, ".")
+				sig, decodeErr := base64.RawURLEncoding.DecodeString(parts[2])
+				if decodeErr != nil { t.Fatal(decodeErr) }
+				sig[0] ^= 0x01
+				parts[2] = base64.RawURLEncoding.EncodeToString(sig)
+				token = strings.Join(parts, ".")
 			}
 			if _, err := v.VerifyAccessToken(context.Background(), token); err == nil {
 				t.Fatal("expected token rejection")
