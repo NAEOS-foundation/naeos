@@ -81,7 +81,7 @@ type Request struct {
 	OrganizationID string
 	WorkspaceID   string // empty for organization-scoped request
 	Capability    string
-	Membership    Membership // trusted server-resolved data
+	Membership     Membership // trusted server-resolved data
 }
 
 type Result struct {
