@@ -55,7 +55,7 @@ def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000)
     reviews = gh_json(f"{base}/reviews", paginate=True)
     review_comments = gh_json(f"{base}/comments", paginate=True)
     issue_comments = gh_json(f"/repos/{repo}/issues/{pr_number}/comments", paginate=True)
-    checks_payload = gh_json(f"/repos/{repo}/commits/{head_sha}/check-runs")
+    checks_payload = gh_json(f"/repos/{repo}/commits/{head_sha}/check-runs?per_page=100")
     statuses_payload = gh_json(f"/repos/{repo}/commits/{head_sha}/statuses", paginate=True)
     diff, truncated = gh_diff(repo, pr_number, max_diff_bytes)
 
@@ -108,7 +108,7 @@ def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000)
         "threads": [
             {"kind": "review-comment", "id": c.get("id"), "user": c.get("user", {}).get("login"),
              "path": c.get("path"), "line": c.get("line"), "original_line": c.get("original_line"),
-             "commit_id": c.get("commit_id"), "body": c.get("body", ""), "url": c.get("html_url")}
+             "commit_id": c.get("commit_id"), "diff_hunk": c.get("diff_hunk"),\n             "position": c.get("position"), "original_position": c.get("original_position"),\n             "in_reply_to_id": c.get("in_reply_to_id"), "body": c.get("body", ""), "url": c.get("html_url")}
             for c in review_comments
         ] + [
             {"kind": "issue-comment", "id": c.get("id"), "user": c.get("user", {}).get("login"),
