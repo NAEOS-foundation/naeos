@@ -4,7 +4,7 @@
 import unittest
 from unittest.mock import patch
 
-from scripts.crewai_pr_response_intake import collect_pr_context
+from scripts.crewai_pr_response_intake import collect_pr_context, gh_json
 
 
 class PRIntakeTests(unittest.TestCase):
@@ -42,6 +42,13 @@ class PRIntakeTests(unittest.TestCase):
         self.assertEqual(len(context["reviews"]), 1)
         self.assertEqual(len(context["threads"]), 2)
         self.assertTrue(context["intake_metadata"]["read_only"])
+
+    @patch("scripts.crewai_pr_response_intake.subprocess.run")
+    def test_paginated_gh_json_parses_multiline_objects(self, run):
+        run.return_value.stdout = '{\\n  "id": 1\\n}\\n{\\n  "id": 2\\n}\\n'
+        rows = gh_json("/example", paginate=True)
+        self.assertEqual(rows, [{"id": 1}, {"id": 2}])
+        self.assertEqual(run.call_args.args[0][-2:], ["--paginate", "--jq", ".[]"])
 
     def test_invalid_repo_rejected(self):
         with self.assertRaises(ValueError):
