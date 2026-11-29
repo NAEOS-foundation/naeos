@@ -54,13 +54,16 @@ class Boundary:
             self.current_policy, self.current_context, decision,
         )
 
-    def execute(self, invocation_id: str, tool: str, args: dict[str, Any]) -> str:
+    def execute(self, invocation_id: str, tool: str, args: dict[str, Any]) -> str | None:
         # Stable logical invocation key prevents duplicate body execution.
         if invocation_id in self.outcomes:
             return self.outcomes[invocation_id]
         auth = self.authorizations.get(invocation_id)
         if auth is None:
             return "DENIED"
+        if auth.decision is Decision.SILENCE:
+            # SILENCE is absence of a tool result, not a sentinel result value.
+            return None
         if auth.decision is not Decision.PROCEED:
             return auth.decision.value
         if auth.policy_version != self.current_policy or auth.context_version != self.current_context:
@@ -106,7 +109,7 @@ class GovernanceBoundaryTests(unittest.TestCase):
 
     def test_silence_has_no_tool_body(self) -> None:
         self.boundary.authorize("i-4", "read_record", self.args, Decision.SILENCE)
-        self.assertEqual("SILENCE", self.boundary.execute("i-4", "read_record", self.args))
+        self.assertIsNone(self.boundary.execute("i-4", "read_record", self.args))
         self.assertEqual([], self.boundary.executions)
 
     def test_mutated_args_rejected(self) -> None:
