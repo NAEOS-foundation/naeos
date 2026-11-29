@@ -260,3 +260,144 @@ Until WP0 is explicitly ratified, this document and the existing pure lifecycle 
 After WP0 ratification, a separate WP1 implementation plan should identify a pure repository interface and test doubles first. Persistent storage, PostgreSQL integration, roles, and staging tests remain separately gated by the relevant WP2 acceptance and explicit staging authorization.
 
 **Merge of this proposal, review approval, CI success, or silence does not constitute WP0 ratification.**
+
+
+---
+
+## 14. Amendment v0.2 — review findings F-01 through F-09
+
+**Status: PROPOSAL ONLY — NOT RATIFIED.** This amendment is part of the design contract for review. If this section conflicts with an earlier section, this amendment is the newer proposed interpretation; the conflict must be resolved in the ratification record rather than silently inferred. It does not authorize implementation or alter WP0's DRAFT / NOT RATIFIED status.
+
+### 14.1 Separate action lifecycle from dispatch-attempt lifecycle (F-01)
+
+The action and each dispatch attempt are distinct aggregates of meaning:
+
+- **Action outcome** answers whether the requested unit of work is complete.
+- **Attempt outcome** answers what happened during one uniquely identified invocation attempt.
+- A failed attempt is not automatically a failed action.
+
+Each attempt has a unique `attempt_id` and an independently recorded outcome. The proposed attempt outcomes are:
+
+| Attempt outcome | Meaning | Retry implication |
+|---|---|---|
+| `SUCCEEDED` | Adapter-specific authoritative evidence proves the requested effect occurred | Action may resolve to `SUCCEEDED`; no retry |
+| `DEFINITE_NOT_EXECUTED` | Evidence proves the adapter call/effect did not occur | May be considered for a separately authorized retry; not an automatic retry |
+| `DEFINITE_FAILURE` | Evidence proves the provider processed the attempt and returned a final failure | Action outcome is resolved according to the action's semantics; retry requires an explicit policy decision and must not be inferred |
+| `UNKNOWN` | Execution/effect cannot be established | No retry or new attempt until authoritative reconciliation resolves the uncertainty |
+
+The action's `FAILED` state means the action is definitively complete with an unsuccessful outcome and is not retryable. A retryable action must not be represented as terminal `FAILED`. If retry is supported, model an explicit action-level `RETRY_ELIGIBLE` (or equivalent nonterminal condition) and a `CreateNextAttempt` command. That command must require: (1) a prior attempt resolved as `DEFINITE_NOT_EXECUTED` or an explicitly ratified retryable provider failure; (2) a distinct policy decision authorizing another attempt; (3) fresh final-boundary revalidation; (4) a new unique `attempt_id`; and (5) a durable link to the prior attempt and retry rationale. A timeout, lease expiry, process restart, missing provider record, or `UNKNOWN` state never establishes retry eligibility.
+
+The existing pure lifecycle graph is not silently changed by this proposal. Its terminal-state semantics and any new action-level state/command require explicit WP0-05 ratification and a separately reviewed model change.
+
+### 14.2 Durable dispatch uncertainty boundary (F-02)
+
+The dispatch protocol must distinguish durable facts from process-local observations. The proposed ordered facts are:
+
+1. `ATTEMPT_RESERVED`: a unique attempt is durably created and bound to action, tenant, principal, immutable intent digest/version, and authorization-decision reference. No adapter invocation is implied.
+2. `FINAL_AUTHORIZATION_REVALIDATED`: the trusted gateway records the result and version/reference of a successful final authorization check, including its freshness boundary. A failed/indeterminate check prevents invocation.
+3. `CALL_BOUNDARY_COMMITTED`: the gateway durably records that it is crossing the last controllable boundary into adapter invocation. This is the conservative uncertainty boundary.
+4. `ADAPTER_INVOCATION_OBSERVED`: optional process-local telemetry; it is not a durable fact and cannot independently resolve recovery.
+5. `ATTEMPT_OUTCOME_RECORDED`: a durable, validated outcome event for the exact attempt.
+
+Steps 1–3 must be ordered and committed before the adapter can be invoked. No database transaction is held open across the adapter call. If the process crashes after `CALL_BOUNDARY_COMMITTED`, or the adapter response is lost, recovery treats the attempt as `UNKNOWN` unless authoritative evidence proves a different outcome. If the process crashes after reservation or final revalidation but before the call-boundary commit, the adapter must not have been invoked; recovery may safely expire/abandon that reservation only if the implementation proves the adapter boundary enforces this ordering.
+
+A stale worker must be unable to invoke the adapter after losing ownership. A database fencing token alone is insufficient if the worker can call the adapter without presenting a currently valid fencing/ownership proof. The final gateway/adapter boundary must validate the current claim generation immediately before invocation. If the adapter cannot enforce this property, automatic dispatch remains unavailable.
+
+### 14.3 Reconciliation operation identity and concurrency (F-03)
+
+Every reconciliation operation has a unique `reconciliation_id`, authenticated actor, start time, and immutable scope binding to exactly one `action_id`, `attempt_id`, tenant, principal, intent digest/version, and adapter/provider identity.
+
+The event model must distinguish these stages:
+
+- **Raw observation:** untrusted data returned by a provider query, webhook, receipt, or other source. It does not change lifecycle state.
+- **Validated evidence:** observation that passes authenticity, freshness, replay, scope, schema/version, and adapter-specific semantic validation.
+- **Accepted resolution:** a durable decision that consumes validated evidence and resolves the referenced attempt/action.
+
+Reconciliation workers require their own claim/fencing generation. Concurrent observations may be retained independently, but only one accepted resolution may win for a given unresolved attempt under the ratified conflict policy. Stale workers cannot append a resolution after losing their claim. Duplicate evidence is deduplicated by a stable evidence identity/digest within an explicitly defined scope. Conflicting authoritative evidence must produce an explicit conflict/quarantine condition and remain unresolved; do not select whichever response arrived last.
+
+An operator resolution is a distinct event and authorization path. It must include operator identity, authority, rationale, evidence reviewed, and decision basis. It is never provider evidence and cannot overwrite the raw observations or earlier `UNKNOWN` history.
+
+### 14.4 Deterministic reducer and projection integrity (F-04)
+
+The event stream is the authoritative history; current state is a deterministic projection. A reducer must be a pure, deterministic function of the ordered event sequence and explicit event/schema versions.
+
+Before accepting an event, validate at least:
+
+- supported envelope, event, and digest versions;
+- unique event identity under the ratified uniqueness scope;
+- contiguous per-action sequence and expected aggregate version;
+- legal transition and event-specific preconditions;
+- trusted actor authority for the event type;
+- action/tenant/principal/attempt/reconciliation binding;
+- required intent, decision, evidence, and causation references;
+- canonical encoding and integrity metadata where ratified.
+
+Projection rebuild starts from genesis and applies every accepted event in sequence. Rebuilt state, aggregate version, and any projection digest must match the stored projection. A mismatch, sequence gap, unsupported security-relevant event, invalid transition, or integrity failure causes fail-closed behavior: mark the aggregate unavailable/quarantined, emit an operational alert, and do not dispatch or silently discard/reorder events. Any repair is a separately authorized, audited procedure that preserves the original evidence.
+
+Acceptance tests must replay from genesis after every event, compare rebuilt and stored projections, inject sequence gaps/tampering/unknown versions, and prove readers and dispatch paths fail closed on inconsistency.
+
+### 14.5 Ambiguous write acknowledgement and idempotent recovery (F-05)
+
+For an ambiguous create acknowledgement, the authoritative resolution key is the complete ratified idempotency scope plus idempotency key. The lookup must return the authoritative action identity, immutable intent digest/version, event-stream integrity status, and current projection status.
+
+- Same scope/key + same canonical digest: return the existing action and authoritative current state; never create another action or attempt.
+- Same scope/key + different digest: return `IDEMPOTENCY_CONFLICT`; never mutate the original intent.
+- Idempotency key exists but its action/event stream/projection is missing, unreadable, or inconsistent: return an explicit integrity/unavailable error and quarantine as appropriate; never create a replacement action.
+- A caller retry after timeout uses the same key and digest. It must not mint a new key to bypass an unresolved write.
+- The same semantics must hold across process restart and independent concurrent clients.
+
+The write API must not claim definite failure merely because its acknowledgement timed out. It must return an ambiguity result instructing the caller to resolve using the same idempotency scope. Event append ambiguity similarly requires lookup by action identity and expected aggregate version/event identity; a retry must not append a duplicate event.
+
+### 14.6 Time and ordering (F-06)
+
+Per-action sequence is the sole authoritative event order. Neither `occurred_at` nor `recorded_at` may reorder events or determine lifecycle state.
+
+The envelope must distinguish:
+- `occurred_at`: service-observed occurrence time, or explicitly labeled actor/provider-reported time; its source must be recorded.
+- `recorded_at`: trusted ledger service time at acceptance.
+- `sequence`: authoritative aggregate order assigned atomically by the ledger.
+
+Specify timestamp format (UTC RFC 3339 with fixed precision), clock source, and tolerated skew as operational metadata. Clock skew, duplicate timestamps, or out-of-order provider timestamps must not change reducer output. Tests must deliberately use reversed and identical timestamps while preserving sequence order.
+
+### 14.7 Event identity and integrity threat model (F-07)
+
+Event IDs are generated by trusted service code and are globally unique unless WP0 explicitly ratifies a narrower scope. Collision or duplicate-ID reuse with different content is an integrity error, not an update. The event ID, action ID, sequence, and canonical event bytes are immutable.
+
+Before selecting an integrity mechanism, the threat model must identify protection against: ordinary runtime writers, compromised runtime credentials, migration-role misuse, database owner/superuser, backup/restore operators, and signing-key compromise. If cryptographic chaining/signatures are selected, define exactly which canonical bytes are covered (including schema/event version, aggregate identity, sequence, prior-event digest, and payload digest), key custody/rotation, verification behavior, and external anchoring assumptions. Do not describe the ledger as tamper-proof or tamper-evident until the chosen mechanism is independently verified against the stated threat model.
+
+### 14.8 Unknown version compatibility (F-08)
+
+Writers reject unsupported event types, required fields, schema versions, canonicalization/digest versions, and incompatible command versions. Readers and reducers must fail closed on unknown security-relevant event types or unsupported versions; they must never silently skip an event and continue to a permissive projection.
+
+Forward compatibility is allowed only for explicitly designated non-security metadata fields whose semantics are guaranteed not to affect authorization, identity, ordering, state, or evidence. Version upgrades require versioned test vectors, deterministic old/new reader behavior, and an explicit migration/compatibility decision. An implementation must not reinterpret historical canonical bytes using a newer algorithm.
+
+### 14.9 Provider facts versus operator decisions (F-09)
+
+Use distinct event types and actor classes for provider-originated observations, validated provider evidence, accepted provider resolution, and operator resolution. Provider evidence must preserve source identity, raw-observation reference/digest, validation result, adapter contract version, and relevant provider reference. Operator resolution must preserve operator identity, authorization basis, rationale, evidence reviewed, and resolution scope.
+
+An operator decision cannot be serialized as a provider receipt, cannot satisfy a provider-authoritative evidence requirement, and cannot erase or rewrite prior observations or `UNKNOWN` events. If operator resolution is permitted by policy, it is an explicitly exceptional terminal decision with its own authority and audit controls; its semantics must be ratified separately.
+
+### 14.10 Consolidated acceptance gates
+
+A future implementation is BLOCKED until reproducible evidence proves all applicable cases:
+
+1. Attempt outcome and action outcome are separate; definite non-execution, provider-declared failure, success, and UNKNOWN are distinguishable.
+2. No retry from UNKNOWN, timeout, lease expiry, missing record, or inconclusive reconciliation.
+3. A new attempt requires explicit retry eligibility, a distinct policy authorization, final-boundary revalidation, unique attempt identity, and durable linkage to the prior attempt.
+4. Crash injection at every boundary from reservation through adapter result; recovery never guesses.
+5. Stale dispatch and reconciliation workers cannot invoke adapters or append resolutions after losing ownership/fencing.
+6. Concurrent reconciliation cannot accept conflicting resolutions; duplicate evidence is deterministic.
+7. Replay from genesis reconstructs projection exactly; tampered, missing, reordered, illegal, or unsupported events fail closed.
+8. Ambiguous create/append acknowledgements resolve by the same idempotency/event identity without duplicate action, event, or attempt.
+9. Clock skew and timestamp reordering do not alter sequence-based projection.
+10. Cross-tenant, wrong-principal, wrong-digest, wrong-attempt, stale, replayed, or conflicting evidence is rejected.
+11. Operator resolution is audibly distinct from provider-authoritative evidence.
+12. Event integrity claims match a tested threat model and documented key/anchor assumptions.
+
+Each test record must include exact commit SHA, test command, toolchain, environment, and result. No implementation path is PASS without reproducible evidence; missing infrastructure or unavailable adapter semantics remain BLOCKED.
+
+### 14.11 Ratification and scope gate
+
+This amendment refines the WP1 proposal but does not decide the open WP0 choices, including canonicalization, idempotency scope, identity/tenant trust, policy freshness, lifecycle semantics, dispatch ownership, adapter uncertainty boundary, reconciliation authority, DB roles, retention, staging topology, and evidence integrity. Each affected WP0 item still requires an explicit APPROVE / AMEND / REJECT decision with rationale, reviewer, and date.
+
+Until that decision record is complete and explicitly ratified, this remains documentation-only. No runtime implementation, persistence, database/schema/role change, credential use, provisioning, staging connection, deployment, endpoint activation, provider/tool dispatch, or production activity is authorized. Merge, CI success, or silence is not ratification.
