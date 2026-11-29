@@ -28,7 +28,7 @@ class PRIntakeTests(unittest.TestCase):
                 return [{"id": 3, "user": {"login": "reviewer"}, "path": "src/a.py", "line": 3, "body": "nit", "html_url": "https://github.com/org/repo/pull/7#discussion"}]
             if endpoint.endswith("/issues/7/comments"):
                 return [{"id": 4, "user": {"login": "reviewer"}, "body": "overall note", "html_url": "https://github.com/org/repo/pull/7"}]
-            if endpoint.endswith("/check-runs"):
+            if "/check-runs?" in endpoint:
                 return {"check_runs": [{"name": "CI", "status": "completed", "conclusion": "success", "head_sha": "a" * 40, "html_url": "https://actions"}]}
             if endpoint.endswith("/statuses"):
                 return [{"context": "DCO", "state": "success", "sha": "a" * 40, "target_url": "https://status"}]
@@ -48,7 +48,7 @@ class PRIntakeTests(unittest.TestCase):
         run.return_value.stdout = '{\n  "id": 1\n}\n{\n  "id": 2\n}\n'
         rows = gh_json("/example", paginate=True)
         self.assertEqual(rows, [{"id": 1}, {"id": 2}])
-        self.assertEqual(run.call_args.args[0][-2:], ["--paginate", "--jq", ".[]"])
+        self.assertEqual(run.call_args.args[0][-3:], ["--paginate", "--jq", ".[]"])
 
     def test_invalid_repo_rejected(self):
         with self.assertRaises(ValueError):
