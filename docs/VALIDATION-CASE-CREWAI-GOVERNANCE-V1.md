@@ -51,8 +51,8 @@ python3 scripts/external_validation_crewai_boundaries.py --output /tmp/naeos-cre
 
 ## Verification status
 
-- Model-level harness: **13 tests passed** in a local Python stdlib test session.
-- Regression case: terminal outcome cannot be overwritten by UNKNOWN; this transition is rejected and the EXECUTED outcome is preserved.
-- DCO, sign-off, Documentation Gate, Cloudflare Deployment Gate, gofmt-autofix, Policy Bypass Experiment, Secrets scan, NAEOS Compliance Gate, and CodeQL: **PASS** on commit `11e1eea4ad1b3a9e56d8c0032a735f2a612bb982`.
-- Main CI: **PASS**; all 21 jobs completed successfully on the same commit.
-- This remains model-level validation only; no new CrewAI runtime or adapter dispatch-path claims are made.
+- The model-level harness contains **13 test methods**. A 13-test local execution was reported in the PR discussion; this harness is not part of the current CI Main jobs, so CI does not independently reproduce that result.
+- Regression case: terminal outcome cannot be overwritten by UNKNOWN; the test asserts the transition is rejected and EXECUTED remains preserved.
+- Latest CI Main on head commit `a4dab973d69acaef817a9824a3d01ba37b44cd8c`: **20/20 jobs PASS**, including Fuzz and CI Gate.
+- DCO, sign-off, Documentation Gate, Cloudflare Deployment Gate, gofmt-autofix, Policy Bypass Experiment, Secrets scan, NAEOS Compliance Gate, and CodeQL: **PASS** on that head commit.
+- These are model-level validation and repository CI results only; no new CrewAI runtime or adapter dispatch-path claims are made.
