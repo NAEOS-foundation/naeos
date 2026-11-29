@@ -12,11 +12,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 
-def gh_json(endpoint: str, *, paginate: bool = False) -> Any:
+def gh_json(endpoint: str, *, paginate: bool = False, jq: str = ".[]") -> Any:
     """Execute GitHub CLI GET-only API query and decode JSON output."""
     args = ["gh", "api", endpoint]
     if paginate:
-        args.extend(["--paginate", "--jq", ".[]"])
+        args.extend(["--paginate", "--jq", jq])
     proc = subprocess.run(args, check=True, capture_output=True, text=True)
     if paginate:
         rows = []
@@ -61,7 +61,7 @@ def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000)
     reviews = gh_json(f"{base}/reviews", paginate=True)
     review_comments = gh_json(f"{base}/comments", paginate=True)
     issue_comments = gh_json(f"/repos/{repo}/issues/{pr_number}/comments", paginate=True)
-    checks_payload = gh_json(f"/repos/{repo}/commits/{head_sha}/check-runs?per_page=100")
+    check_runs = gh_json(f"/repos/{repo}/commits/{head_sha}/check-runs?per_page=100", paginate=True, jq=".check_runs[]")
     statuses_payload = gh_json(f"/repos/{repo}/commits/{head_sha}/statuses", paginate=True)
     diff, truncated = gh_diff(repo, pr_number, max_diff_bytes)
 
