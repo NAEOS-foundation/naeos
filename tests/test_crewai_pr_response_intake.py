@@ -50,6 +50,37 @@ class PRIntakeTests(unittest.TestCase):
         self.assertEqual(rows, [{"id": 1}, {"id": 2}])
         self.assertEqual(run.call_args.args[0][-3:], ["--paginate", "--jq", ".[]"])
 
+    @patch("scripts.crewai_pr_response_intake.gh_diff", return_value=("diff text", False))
+    @patch("scripts.crewai_pr_response_intake.gh_json")
+    def test_rejects_head_sha_change_during_intake(self, api, _diff):
+        original = {
+            "html_url": "https://github.com/org/repo/pull/7",
+            "title": "test PR",
+            "body": "",
+            "base": {"ref": "main"},
+            "head": {"ref": "feature", "sha": "a" * 40},
+        }
+        changed = {**original, "head": {**original["head"], "sha": "b" * 40}}
+        base_calls = 0
+
+        def fake(endpoint, paginate=False):
+            nonlocal base_calls
+            if endpoint == "/repos/org/repo/pulls/7":
+                base_calls += 1
+                return original if base_calls == 1 else changed
+            if endpoint.endswith("/files") or endpoint.endswith("/reviews") or endpoint.endswith("/comments"):
+                return []
+            if endpoint.endswith("/issues/7/comments") or endpoint.endswith("/statuses"):
+                return []
+            if "/check-runs?" in endpoint:
+                return {"check_runs": []}
+            raise AssertionError(f"unexpected endpoint: {endpoint}")
+
+        api.side_effect = fake
+        with self.assertRaisesRegex(ValueError, "head changed during intake"):
+            collect_pr_context("org/repo", 7)
+        self.assertEqual(base_calls, 2)
+
     def test_invalid_repo_rejected(self):
         with self.assertRaises(ValueError):
             collect_pr_context("-bad/repo", 1)
