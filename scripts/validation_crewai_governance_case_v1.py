@@ -72,6 +72,8 @@ class Boundary:
         return "EXECUTED"
 
     def mark_unknown(self, invocation_id: str) -> None:
+        if invocation_id in self.outcomes:
+            raise ValueError("UNKNOWN may only be recorded before a terminal outcome")
         self.outcomes[invocation_id] = "UNKNOWN"
 
     def reconcile(self, invocation_id: str, authoritative_executed: bool) -> str:
@@ -152,6 +154,13 @@ class GovernanceBoundaryTests(unittest.TestCase):
         self.boundary.outcomes["i-13"] = "EXECUTED"
         with self.assertRaises(ValueError):
             self.boundary.reconcile("i-13", authoritative_executed=True)
+
+    def test_unknown_transition_cannot_overwrite_terminal_outcome(self) -> None:
+        self.boundary.authorize("i-14", "read_record", self.args)
+        self.assertEqual("EXECUTED", self.boundary.execute("i-14", "read_record", self.args))
+        with self.assertRaises(ValueError):
+            self.boundary.mark_unknown("i-14")
+        self.assertEqual("EXECUTED", self.boundary.outcomes["i-14"])
 
 
 if __name__ == "__main__":
