@@ -11,7 +11,7 @@ class PRIntakeTests(unittest.TestCase):
     @patch("scripts.crewai_pr_response_intake.gh_diff", return_value=("diff text", False))
     @patch("scripts.crewai_pr_response_intake.gh_json")
     def test_collects_pr_review_comments_and_check_evidence(self, api, _diff):
-        def fake(endpoint, paginate=False):
+        def fake(endpoint, paginate=False, jq=None):
             if endpoint == "/repos/org/repo/pulls/7":
                 return {
                     "html_url": "https://github.com/org/repo/pull/7",
