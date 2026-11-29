@@ -58,6 +58,18 @@ class PRIntakeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             collect_pr_context("org/repo", 0)
 
+    def test_invalid_repo_format_rejected(self):
+        with self.assertRaises(ValueError):
+            collect_pr_context("org/repo/extra", 1)
+
+    def test_non_integer_pr_number_rejected(self):
+        with self.assertRaises(ValueError):
+            collect_pr_context("org/repo", "1")
+
+    def test_non_positive_diff_limit_rejected(self):
+        with self.assertRaises(ValueError):
+            collect_pr_context("org/repo", 1, max_diff_bytes=0)
+
 
 if __name__ == "__main__":
     unittest.main()
