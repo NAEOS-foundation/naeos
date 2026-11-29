@@ -25,7 +25,7 @@ def validate_context(raw: dict[str, Any]) -> dict[str, Any]:
     repo = raw.get("repository")
     number = raw.get("pr_number")
     head = raw.get("head_sha")
-    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\\/[A-Za-z0-9_][A-Za-z0-9_.-]*", repo):
+    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*", repo):
         raise ValueError("repository must be owner/name with valid characters")
     if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
         raise ValueError("pr_number must be a positive integer")
@@ -165,22 +165,22 @@ def run_read_only_crew(context: dict[str, Any]) -> list[str]:
         verbose=False,
     )
     engineering_task = Task(
-        description=f"{common}\\n\\nPR context:\\n{untrusted}\\n\\nReview engineering aspects. Return findings with severity, source, evidence, impact, recommendation, and verification.",
+        description=f"{common}\n\nPR context:\n{untrusted}\n\nReview engineering aspects. Return findings with severity, source, evidence, impact, recommendation, and verification.",
         expected_output="Engineering findings or explicit no-findings statement.",
         agent=engineering,
     )
     security_task = Task(
-        description=f"{common}\\n\\nPR context:\\n{untrusted}\\n\\nReview security and governance aspects. Return confirmed risks, hypotheses, and missing evidence distinctly.",
+        description=f"{common}\n\nPR context:\n{untrusted}\n\nReview security and governance aspects. Return confirmed risks, hypotheses, and missing evidence distinctly.",
         expected_output="Security/governance findings with evidence and remediation.",
         agent=security,
     )
     evidence_task = Task(
-        description=f"{common}\\n\\nEvidence summary:\\n{evidence}\\n\\nPR context:\\n{untrusted}\\n\\nReview CI/test evidence. Do not treat non-PASS statuses as passing.",
+        description=f"{common}\n\nEvidence summary:\n{evidence}\n\nPR context:\n{untrusted}\n\nReview CI/test evidence. Do not treat non-PASS statuses as passing.",
         expected_output="Check-by-check status, freshness, and verification gaps.",
         agent=evidence_agent,
     )
     coordinator_task = Task(
-        description=f"{common}\\n\\nPR context:\\n{untrusted}\\n\\nConsolidate all specialist task outputs into a response matrix. For each reviewer thread, classify it and draft a reply; do not state a fix or test pass without evidence. Include blockers and readiness.",
+        description=f"{common}\n\nPR context:\n{untrusted}\n\nConsolidate all specialist task outputs into a response matrix. For each reviewer thread, classify it and draft a reply; do not state a fix or test pass without evidence. Include blockers and readiness.",
         expected_output="Consolidated report and draft reviewer responses, clearly marked unpublished.",
         agent=coordinator,
         context=[engineering_task, security_task, evidence_task],
