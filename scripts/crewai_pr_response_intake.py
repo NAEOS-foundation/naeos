@@ -65,7 +65,6 @@ def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000)
     statuses_payload = gh_json(f"/repos/{repo}/commits/{head_sha}/statuses", paginate=True)
     diff, truncated = gh_diff(repo, pr_number, max_diff_bytes)
 
-    check_runs = checks_payload.get("check_runs", [])
     checks = []
     for item in check_runs:
         state = item.get("status")
