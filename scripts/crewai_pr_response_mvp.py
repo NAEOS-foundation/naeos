@@ -38,7 +38,17 @@ def validate_context(raw: dict[str, Any]) -> dict[str, Any]:
     for check in checks:
         if not isinstance(check, dict) or not isinstance(check.get("name"), str):
             raise ValueError("each check must have a name")
-        state = str(check.get("state", "UNVERIFIED")).upper()
+        raw_state = str(check.get("state", "UNVERIFIED")).upper()
+        aliases = {
+            "SUCCESS": "PASS", "SUCCEEDED": "PASS",
+            "FAILURE": "FAIL", "FAILED": "FAIL", "ERROR": "FAIL",
+            "IN_PROGRESS": "PENDING", "QUEUED": "PENDING", "WAITING": "PENDING",
+            "CANCELED": "CANCELLED",
+        }
+        state = aliases.get(raw_state, raw_state)
+        check_sha = check.get("sha")
+        if check_sha and check_sha != head:
+            state = "STALE"
         if state not in CHECK_STATES:
             state = "UNVERIFIED"
         normalized_checks.append({
