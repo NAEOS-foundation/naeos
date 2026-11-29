@@ -76,3 +76,11 @@ Until WP0 is explicitly ratified, only documentation review and non-persistent, 
 ## 6. Suggested review record
 
 For each WP0 decision, record APPROVE / AMEND / REJECT, rationale, reviewer, and date. An approval must be explicit; silence, PR merge, CI success, or prototype tests are not ratification.
+
+
+## 7. Review clarifications (proposal; not ratified)
+
+- `AUTHORIZED -> DENIED` is intended only for a **pre-dispatch** rejection (for example, revalidation finds revocation, expiry, or binding mismatch). Record the precise rejection reason/event. Once a durable dispatch attempt exists, do not reinterpret the outcome as `DENIED`; uncertain outcomes are `UNKNOWN` and resolved only through reconciliation.
+- `DISPATCHING -> FAILED` is permitted only when the adapter contract establishes a definite failure and that the external action did not succeed. If success/failure cannot be established, use `UNKNOWN`.
+- Reconciliation evidence authority is adapter-specific and must be reviewed before any real adapter is introduced. Evidence validation must bind to the action, dispatch attempt, tenant/principal scope, immutable intent digest, and adapter/provider. Operator resolution is a separate, explicitly authorized and audited decision; it is not provider-authoritative evidence and must not erase the prior `UNKNOWN` history.
+- The 90-day online / 365-day tombstone suggestions are placeholders for stakeholder discussion only. Do not implement retention defaults until legal, security, and operations ratify actual windows.
