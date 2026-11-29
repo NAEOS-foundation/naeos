@@ -84,3 +84,28 @@ For each WP0 decision, record APPROVE / AMEND / REJECT, rationale, reviewer, and
 - `DISPATCHING -> FAILED` is permitted only when the adapter contract establishes a definite failure and that the external action did not succeed. If success/failure cannot be established, use `UNKNOWN`.
 - Reconciliation evidence authority is adapter-specific and must be reviewed before any real adapter is introduced. Evidence validation must bind to the action, dispatch attempt, tenant/principal scope, immutable intent digest, and adapter/provider. Operator resolution is a separate, explicitly authorized and audited decision; it is not provider-authoritative evidence and must not erase the prior `UNKNOWN` history.
 - The 90-day online / 365-day tombstone suggestions are placeholders for stakeholder discussion only. Do not implement retention defaults until legal, security, and operations ratify actual windows.
+
+## 8. Ratification record — 2026-11-30
+
+**Status: RATIFIED BY THE PROJECT OWNER FOR THE BASELINE DESIGN.** On 2026-11-30, the project owner explicitly approved all twelve WP0 baseline decisions (WP0-01 through WP0-12) as presented in this proposal. This approval is recorded from the explicit confirmation in the project conversation; it is not inferred from PR merge, CI, or silence.
+
+Approved baseline:
+
+- WP0-01: Versioned canonical intent digest, typed immutable fields, SHA-256 over deterministic canonical bytes.
+- WP0-02: Idempotency scope is tenant + verified issuer + subject + key; same digest replays existing intent, different digest conflicts.
+- WP0-03: Trusted verified identity and server-side tenant membership derivation.
+- WP0-04: Durable policy decision binding to exact intent and revalidation at final dispatch boundary.
+- WP0-05: Explicit lifecycle and fail-closed UNKNOWN/reconciliation semantics; terminal outcomes immutable.
+- WP0-06: Coordinator orchestration only through guarded runtime gateway.
+- WP0-07: Durable attempt marker before adapter invocation; ambiguous result becomes UNKNOWN and suppresses retry pending reconciliation.
+- WP0-08: Adapter-reviewed authoritative evidence for reconciliation; operator decisions separately authorized and audited.
+- WP0-09: Separate least-privilege migration/runtime/reconciliation database roles.
+- WP0-10: 90-day online detailed-event baseline and 365-day minimal idempotency tombstone baseline are approved as design targets only. Legal/security/operations review must validate retention, archive, deletion, and backup policy before implementation or enforcement.
+- WP0-11: Dedicated isolated staging PostgreSQL/Supabase topology; synthetic-only first integration, outbound deny-by-default; verify environment identity and isolation before any staging connection. CI uses ephemeral isolated PostgreSQL.
+- WP0-12: Append-only audit envelope with event identity, action/tenant scope, sequence/state, actor, timestamps, schema/version, references, correlation and integrity metadata. Integrity claims require the threat model and mechanism to be verified.
+
+### Ratification scope and limits
+
+This ratifies the **architecture baseline**, not operational authorization. It does not authorize creating or altering database schemas/roles, provisioning infrastructure, using credentials, connecting to staging, deploying, activating endpoints, sending external/provider/tool actions, or any production activity. WP2 persistence, staging deployment, and external dispatch remain separate gates requiring their scoped acceptance and authorization. WP0-10 retention values are design targets pending stakeholder validation, and WP0-11 requires staging target/credential/topology verification before access.
+
+**Ratified:** 2026-11-30, by explicit project-owner confirmation in conversation. Implementation must follow the baseline and the Phase 3 acceptance gates; deviations require an ADR amendment and explicit approval.
