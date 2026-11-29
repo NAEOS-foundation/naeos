@@ -21,7 +21,7 @@ func TestValidateTransitionAgainstExplicitGraph(t *testing.T) {
 		{StateUnknown, StateReconciling}:    true,
 		{StateReconciling, StateUnknown}:    true,
 		{StateReconciling, StateSucceeded}:  true,
-		{StateReconciling, StateFailed}:    true,
+		{StateReconciling, StateFailed}:     true,
 	}
 
 	for _, from := range states {
