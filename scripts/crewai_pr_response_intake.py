@@ -90,6 +90,12 @@ def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000)
             "source": "commit-status",
         })
 
+    # Detect a PR head change during intake so mixed-SHA evidence is never emitted.
+    final_pr = gh_json(base)
+    final_head_sha = final_pr.get("head", {}).get("sha")
+    if final_head_sha != head_sha:
+        raise ValueError("PR head changed during intake; discard context and rerun")
+
     return {
         "repository": repo,
         "pr_number": pr_number,
