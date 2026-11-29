@@ -29,7 +29,7 @@ class PRIntakeTests(unittest.TestCase):
             if endpoint.endswith("/issues/7/comments"):
                 return [{"id": 4, "user": {"login": "reviewer"}, "body": "overall note", "html_url": "https://github.com/org/repo/pull/7"}]
             if "/check-runs?" in endpoint:
-                return {"check_runs": [{"name": "CI", "status": "completed", "conclusion": "success", "head_sha": "a" * 40, "html_url": "https://actions"}]}
+                return [{"name": "CI", "status": "completed", "conclusion": "success", "head_sha": "a" * 40, "html_url": "https://actions"}]
             if endpoint.endswith("/statuses"):
                 return [{"context": "DCO", "state": "success", "sha": "a" * 40, "target_url": "https://status"}]
             raise AssertionError(f"unexpected endpoint: {endpoint}")
@@ -73,13 +73,20 @@ class PRIntakeTests(unittest.TestCase):
             if endpoint.endswith("/issues/7/comments") or endpoint.endswith("/statuses"):
                 return []
             if "/check-runs?" in endpoint:
-                return {"check_runs": []}
+                return []
             raise AssertionError(f"unexpected endpoint: {endpoint}")
 
         api.side_effect = fake
         with self.assertRaisesRegex(ValueError, "head changed during intake"):
             collect_pr_context("org/repo", 7)
         self.assertEqual(base_calls, 2)
+
+    @patch("scripts.crewai_pr_response_intake.subprocess.run")
+    def test_paginated_check_runs_jq_argument(self, run):
+        run.return_value.stdout = '{\n  "name": "CI"\n}\n{\n  "name": "CodeQL"\n}\n'
+        rows = gh_json("/checks", paginate=True, jq=".check_runs[]")
+        self.assertEqual(rows, [{"name": "CI"}, {"name": "CodeQL"}])
+        self.assertEqual(run.call_args.args[0][-3:], ["--paginate", "--jq", ".check_runs[]"])
 
     def test_invalid_repo_rejected(self):
         with self.assertRaises(ValueError):
