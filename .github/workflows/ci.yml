@@ -588,6 +588,14 @@ jobs:
           set -euo pipefail
           docker run --rm --entrypoint /usr/local/bin/naeos "$IMAGE" control-plane serve --help >/dev/null
           
+  crewai-governance-model-validation:
+    name: CrewAI Governance Model Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Execute model-level conformance harness
+        run: python3 scripts/validation_crewai_governance_case_v1.py
+
   ci-gate:
     name: CI Gate
     if: always()
@@ -612,6 +620,7 @@ jobs:
       - pdr-validation
       - legal-evidence-gate
       - merge-base-freshness
+      - crewai-governance-model-validation
     runs-on: ubuntu-latest
     steps:
       - name: Verify required jobs passed
@@ -636,11 +645,12 @@ jobs:
           PDR: ${{ needs['pdr-validation'].result }}
           LEGAL_EVIDENCE: ${{ needs['legal-evidence-gate'].result }}
           MERGE_BASE: ${{ needs['merge-base-freshness'].result }}
+          CREWAI_MODEL_VALIDATION: ${{ needs['crewai-governance-model-validation'].result }}
           EVENT_NAME: ${{ github.event_name }}
           SUPABASE_REQUIRED: ${{ github.repository == 'NAEOS-foundation/naeos' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')) }}
         run: |
           set -euo pipefail
-          for result in "$LINT" "$TEST" "$CONTROL_PLANE_GOLDEN_PATH" "$CONTROL_PLANE_CONTAINER" "$CANONICAL_DEMO" "$GOVERNANCE" "$DAY2_ATOMIC" "$LEVEL3" "$POLICY" "$BENCH" "$EVIDENCE_TAMPERING" "$VULNCHECK" "$COVERAGE" "$FUZZ" "$DEPENDENCY_RISK" "$CHANGE_RISK" "$PDR"; do
+          for result in "$LINT" "$TEST" "$CONTROL_PLANE_GOLDEN_PATH" "$CONTROL_PLANE_CONTAINER" "$CANONICAL_DEMO" "$GOVERNANCE" "$DAY2_ATOMIC" "$LEVEL3" "$POLICY" "$BENCH" "$EVIDENCE_TAMPERING" "$VULNCHECK" "$COVERAGE" "$FUZZ" "$DEPENDENCY_RISK" "$CHANGE_RISK" "$PDR" "$CREWAI_MODEL_VALIDATION"; do
             test "$result" = "success"
           done
           if [ "$SUPABASE_REQUIRED" = "true" ]; then
