@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "scripts/crewai_pr_response_mvp.py"
+      - "scripts/crewai_pr_response_intake.py"
       - "tests/test_crewai_pr_response_mvp.py"
+      - "tests/test_crewai_pr_response_intake.py"
       - ".github/workflows/crewai-pr-response-mvp.yml"
   workflow_dispatch:
 
@@ -24,6 +26,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile
-        run: python -m compileall -q scripts/crewai_pr_response_mvp.py tests/test_crewai_pr_response_mvp.py
+        run: python -m compileall -q scripts/crewai_pr_response_mvp.py scripts/crewai_pr_response_intake.py tests/test_crewai_pr_response_mvp.py tests/test_crewai_pr_response_intake.py
       - name: Unit tests (no CrewAI or LLM required)
-        run: python -m unittest tests.test_crewai_pr_response_mvp -v
+        run: python -m unittest tests.test_crewai_pr_response_mvp tests.test_crewai_pr_response_intake -v
