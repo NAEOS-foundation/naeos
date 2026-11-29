@@ -5,42 +5,36 @@ package model
 
 import "testing"
 
-func TestValidateTransitionLegalEdges(t *testing.T) {
-	legal := [][2]State{
-		{StateProposed, StateAuthorized},
-		{StateProposed, StateDenied},
-		{StateAuthorized, StateDispatching},
-		{StateAuthorized, StateDenied},
-		{StateDispatching, StateSucceeded},
-		{StateDispatching, StateFailed},
-		{StateDispatching, StateUnknown},
-		{StateUnknown, StateReconciling},
-		{StateReconciling, StateUnknown},
-		{StateReconciling, StateSucceeded},
-		{StateReconciling, StateFailed},
-	}
-	for _, edge := range legal {
-		t.Run(string(edge[0])+"_"+string(edge[1]), func(t *testing.T) {
-			if err := ValidateTransition(edge[0], edge[1]); err != nil {
-				t.Fatalf("expected legal transition, got %v", err)
-			}
-		})
-	}
-}
-
-func TestValidateTransitionRejectsIllegalEdges(t *testing.T) {
+func TestValidateTransitionAgainstExplicitGraph(t *testing.T) {
 	states := []State{
 		StateProposed, StateAuthorized, StateDispatching, StateSucceeded,
 		StateFailed, StateDenied, StateUnknown, StateReconciling,
 	}
+	legal := map[[2]State]bool{
+		{StateProposed, StateAuthorized}:       true,
+		{StateProposed, StateDenied}:           true,
+		{StateAuthorized, StateDispatching}:    true,
+		{StateAuthorized, StateDenied}:         true,
+		{StateDispatching, StateSucceeded}:     true,
+		{StateDispatching, StateFailed}:        true,
+		{StateDispatching, StateUnknown}:       true,
+		{StateUnknown, StateReconciling}:       true,
+		{StateReconciling, StateUnknown}:       true,
+		{StateReconciling, StateSucceeded}:     true,
+		{StateReconciling, StateFailed}:        true,
+	}
+
 	for _, from := range states {
 		for _, to := range states {
-			if from == to || isLegal(from, to) {
-				continue
-			}
+			from, to := from, to
 			t.Run(string(from)+"_"+string(to), func(t *testing.T) {
-				if err := ValidateTransition(from, to); err == nil {
-					t.Fatalf("expected illegal transition %q -> %q to be rejected", from, to)
+				err := ValidateTransition(from, to)
+				expected := legal[[2]State{from, to}]
+				if expected && err != nil {
+					t.Fatalf("expected legal transition %q -> %q, got: %v", from, to, err)
+				}
+				if !expected && err == nil {
+					t.Fatalf("expected transition %q -> %q to be rejected", from, to)
 				}
 			})
 		}
@@ -56,17 +50,9 @@ func TestValidateTransitionRejectsUnknownStates(t *testing.T) {
 	}
 }
 
-func TestValidateTransitionRejectsSelfTransitions(t *testing.T) {
-	for _, state := range []State{
-		StateProposed, StateAuthorized, StateDispatching, StateSucceeded,
-		StateFailed, StateDenied, StateUnknown, StateReconciling,
-	} {
-		if err := ValidateTransition(state, state); err == nil {
-			t.Errorf("expected self-transition %q to be rejected", state)
-		}
+func TestValidateTransitionRejectsUnknownStatesEvenWhenEqual(t *testing.T) {
+	unknown := State("UNRECOGNIZED")
+	if err := ValidateTransition(unknown, unknown); err == nil {
+		t.Fatal("expected unknown self-transition rejection")
 	}
-}
-
-func isLegal(from, to State) bool {
-	return ValidateTransition(from, to) == nil
 }
