@@ -1,0 +1,56 @@
+# Copyright 2026 NAEOS contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Unit tests for read-only GitHub PR intake data assembly."""
+import unittest
+from unittest.mock import patch
+
+from scripts.crewai_pr_response_intake import collect_pr_context
+
+
+class PRIntakeTests(unittest.TestCase):
+    @patch("scripts.crewai_pr_response_intake.gh_diff", return_value=("diff text", False))
+    @patch("scripts.crewai_pr_response_intake.gh_json")
+    def test_collects_pr_review_comments_and_check_evidence(self, api, _diff):
+        def fake(endpoint, paginate=False):
+            if endpoint == "/repos/org/repo/pulls/7":
+                return {
+                    "html_url": "https://github.com/org/repo/pull/7",
+                    "title": "test PR",
+                    "body": "description",
+                    "base": {"ref": "main"},
+                    "head": {"ref": "feature", "sha": "a" * 40},
+                }
+            if endpoint.endswith("/files"):
+                return [{"filename": "src/a.py", "status": "modified", "patch": "@@ -1 +1 @@"}]
+            if endpoint.endswith("/reviews"):
+                return [{"id": 2, "user": {"login": "reviewer"}, "state": "COMMENTED", "body": "please test"}]
+            if endpoint.endswith("/comments"):
+                return [{"id": 3, "user": {"login": "reviewer"}, "path": "src/a.py", "line": 3, "body": "nit", "html_url": "https://github.com/org/repo/pull/7#discussion"}]
+            if endpoint.endswith("/issues/7/comments"):
+                return [{"id": 4, "user": {"login": "reviewer"}, "body": "overall note", "html_url": "https://github.com/org/repo/pull/7"}]
+            if endpoint.endswith("/check-runs"):
+                return {"check_runs": [{"name": "CI", "status": "completed", "conclusion": "success", "head_sha": "a" * 40, "html_url": "https://actions"}]}
+            if endpoint.endswith("/statuses"):
+                return [{"context": "DCO", "state": "success", "sha": "a" * 40, "target_url": "https://status"}]
+            raise AssertionError(f"unexpected endpoint: {endpoint}")
+        api.side_effect = fake
+        context = collect_pr_context("org/repo", 7)
+        self.assertEqual(context["head_sha"], "a" * 40)
+        self.assertEqual(context["diff"], "diff text")
+        self.assertEqual(context["checks"][0]["state"], "success")
+        self.assertEqual(context["checks"][1]["state"], "success")
+        self.assertEqual(len(context["reviews"]), 1)
+        self.assertEqual(len(context["threads"]), 2)
+        self.assertTrue(context["intake_metadata"]["read_only"])
+
+    def test_invalid_repo_rejected(self):
+        with self.assertRaises(ValueError):
+            collect_pr_context("-bad/repo", 1)
+
+    def test_invalid_pr_number_rejected(self):
+        with self.assertRaises(ValueError):
+            collect_pr_context("org/repo", 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
