@@ -45,7 +45,7 @@ def gh_diff(repo: str, pr_number: int, max_bytes: int) -> tuple[str, bool]:
 
 
 def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000) -> dict[str, Any]:
-    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*", repo):
         raise ValueError("repo must be owner/name using valid GitHub repository characters")
     if isinstance(pr_number, bool) or not isinstance(pr_number, int) or pr_number <= 0:
         raise ValueError("PR number must be a positive integer")
