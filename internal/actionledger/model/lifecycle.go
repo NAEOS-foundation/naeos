@@ -15,9 +15,9 @@ const (
 	StateAuthorized  State = "AUTHORIZED"
 	StateDispatching State = "DISPATCHING"
 	StateSucceeded   State = "SUCCEEDED"
-	StateFailed     State = "FAILED"
-	StateDenied     State = "DENIED"
-	StateUnknown    State = "UNKNOWN"
+	StateFailed      State = "FAILED"
+	StateDenied      State = "DENIED"
+	StateUnknown     State = "UNKNOWN"
 	StateReconciling State = "RECONCILING"
 )
 
