@@ -17,7 +17,7 @@ class PRResponseContextTests(unittest.TestCase):
             "title": "Example PR",
             "checks": [
                 {"name": "DCO", "state": "success", "sha": "a" * 40},
-                {"name": "CI", "state": "cancelled", "sha": "b" * 40},
+                {"name": "CI", "state": "cancelled", "sha": "a" * 40},
             ],
         }
 
@@ -80,7 +80,7 @@ class PRResponseContextTests(unittest.TestCase):
         report = build_markdown_report(context, [])
         self.assertIn("No GitHub comment/review was published", report)
         self.assertIn("No approval, merge, push, deployment", report)
-        self.assertIn("UNVERIFIED", report)
+        self.assertIn("CI=CANCELLED", report)
 
     def test_head_sha_present_in_report(self):
         context = validate_context(self.valid_context())
