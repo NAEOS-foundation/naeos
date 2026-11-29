@@ -111,7 +111,8 @@ def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000)
         "threads": [
             {"kind": "review-comment", "id": c.get("id"), "user": c.get("user", {}).get("login"),
              "path": c.get("path"), "line": c.get("line"), "original_line": c.get("original_line"),
-             "commit_id": c.get("commit_id"), "diff_hunk": c.get("diff_hunk"),\n             "position": c.get("position"), "original_position": c.get("original_position"),\n             "in_reply_to_id": c.get("in_reply_to_id"), "body": c.get("body", ""), "url": c.get("html_url")}
+             "commit_id": c.get("commit_id"), "diff_hunk": c.get("diff_hunk"),
+             "position": c.get("position"), "original_position": c.get("original_position"),\n             "in_reply_to_id": c.get("in_reply_to_id"), "body": c.get("body", ""), "url": c.get("html_url")}
             for c in review_comments
         ] + [
             {"kind": "issue-comment", "id": c.get("id"), "user": c.get("user", {}).get("login"),
