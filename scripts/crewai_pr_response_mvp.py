@@ -25,18 +25,24 @@ def validate_context(raw: dict[str, Any]) -> dict[str, Any]:
     repo = raw.get("repository")
     number = raw.get("pr_number")
     head = raw.get("head_sha")
-    if not isinstance(repo, str) or not repo.strip() or "/" not in repo:
-        raise ValueError("repository must be owner/name")
+    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\\/[A-Za-z0-9_][A-Za-z0-9_.-]*", repo):
+        raise ValueError("repository must be owner/name with valid characters")
     if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
         raise ValueError("pr_number must be a positive integer")
     if not isinstance(head, str) or not HEAD_SHA_RE.fullmatch(head):
         raise ValueError("head_sha must be a full 40-character lowercase SHA")
+    for field in ("changed_files", "reviews", "threads"):
+        if field in raw and not isinstance(raw[field], list):
+            raise ValueError(f"{field} must be a list")
+    for field in ("diff", "description", "title", "retrieved_at"):
+        if field in raw and not isinstance(raw[field], str):
+            raise ValueError(f"{field} must be a string")
     checks = raw.get("checks", [])
     if not isinstance(checks, list):
         raise ValueError("checks must be a list")
     normalized_checks = []
     for check in checks:
-        if not isinstance(check, dict) or not isinstance(check.get("name"), str):
+        if not isinstance(check, dict) or not isinstance(check.get("name"), str) or not check.get("name").strip():
             raise ValueError("each check must have a name")
         raw_state = str(check.get("state", "UNVERIFIED")).upper()
         aliases = {
