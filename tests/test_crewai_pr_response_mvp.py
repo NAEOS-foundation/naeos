@@ -27,6 +27,18 @@ class PRResponseContextTests(unittest.TestCase):
         self.assertEqual(context["checks"][1]["state"], "CANCELLED")
         self.assertEqual(context["head_sha"], "a" * 40)
 
+    def test_check_sha_mismatch_is_stale(self):
+        raw = self.valid_context()
+        raw["checks"][0]["sha"] = "b" * 40
+        context = validate_context(raw)
+        self.assertEqual(context["checks"][0]["state"], "STALE")
+
+    def test_github_cancelled_spelling_normalizes(self):
+        raw = self.valid_context()
+        raw["checks"][0]["state"] = "canceled"
+        context = validate_context(raw)
+        self.assertEqual(context["checks"][0]["state"], "CANCELLED")
+
     def test_invalid_repository_rejected(self):
         raw = self.valid_context()
         raw["repository"] = "bad"
