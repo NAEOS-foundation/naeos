@@ -40,8 +40,29 @@ class PRResponseContextTests(unittest.TestCase):
         self.assertEqual(context["checks"][0]["state"], "CANCELLED")
 
     def test_invalid_repository_rejected(self):
+        for repo in ("bad", "-owner/repo", "owner/-repo", "owner/repo/extra", "owner/repo?query"):
+            raw = self.valid_context()
+            raw["repository"] = repo
+            with self.subTest(repo=repo), self.assertRaises(ValueError):
+                validate_context(raw)
+
+    def test_non_list_context_sections_rejected(self):
+        for field in ("changed_files", "reviews", "threads"):
+            raw = self.valid_context()
+            raw[field] = {}
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_context(raw)
+
+    def test_non_string_metadata_rejected(self):
+        for field in ("title", "description", "diff", "retrieved_at"):
+            raw = self.valid_context()
+            raw[field] = []
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_context(raw)
+
+    def test_empty_check_name_rejected(self):
         raw = self.valid_context()
-        raw["repository"] = "bad"
+        raw["checks"][0]["name"] = "  "
         with self.assertRaises(ValueError):
             validate_context(raw)
 
