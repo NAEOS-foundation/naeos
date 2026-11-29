@@ -11,13 +11,13 @@ import "fmt"
 type State string
 
 const (
-	StateProposed     State = "PROPOSED"
-	StateAuthorized   State = "AUTHORIZED"
-	StateDispatching  State = "DISPATCHING"
-	StateSucceeded    State = "SUCCEEDED"
-	StateFailed      State = "FAILED"
-	StateDenied       State = "DENIED"
-	StateUnknown      State = "UNKNOWN"
+	StateProposed    State = "PROPOSED"
+	StateAuthorized  State = "AUTHORIZED"
+	StateDispatching State = "DISPATCHING"
+	StateSucceeded   State = "SUCCEEDED"
+	StateFailed     State = "FAILED"
+	StateDenied     State = "DENIED"
+	StateUnknown    State = "UNKNOWN"
 	StateReconciling State = "RECONCILING"
 )
 
