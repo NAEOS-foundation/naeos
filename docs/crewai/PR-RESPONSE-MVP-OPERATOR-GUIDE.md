@@ -10,6 +10,19 @@ This implementation is a **read-only analysis/drafting prototype**. It takes a p
 - Compatible CrewAI installation for agent mode
 - LLM provider credentials configured in the environment for agent mode
 
+## Direct read-only GitHub intake
+
+Authenticate the GitHub CLI with read-only repository access. The intake script uses `gh api` GET endpoints and `gh pr diff`; it does not post comments or create reviews.
+
+```bash
+gh auth status
+python scripts/crewai_pr_response_intake.py --repo NAEOS-foundation/naeos --pr 898 --output pr-context.json
+```
+
+The context includes PR metadata, changed-file patches, diff (bounded to 120 KB by default), reviews, review comments, issue comments, check runs, and commit statuses. Diff truncation is explicitly flagged. The captured context is then usable by the validation/reviewer CLI above.
+
+**Safety:** PR descriptions, code, and comments are untrusted data. Keep the GH token read-only. Do not expose tokens or include secrets in the context JSON. Refresh intake after a head SHA change.
+
 ## Prepare input
 
 Save a context file such as `pr-context.json`:
