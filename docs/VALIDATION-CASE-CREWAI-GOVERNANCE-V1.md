@@ -38,7 +38,7 @@ python3 scripts/external_validation_crewai_boundaries.py --output /tmp/naeos-cre
 | CV-06 | Tool/target mutation | Reject before body | Model-level |
 | CV-07 | Policy version stale | Reject; reauthorize | Model-level + existing CrewAI runtime boundary test |
 | CV-08 | Context version stale | Reject; reauthorize | Model-level |
-| CV-09 | Duplicate logical invocation | No second body execution | Model-level |
+| CV-09 | Duplicate logical invocation and authorization rebind | No second body execution; reject duplicate authorization | Model-level |
 | CV-10 | Outcome uncertain after timeout/crash | Preserve UNKNOWN until reconciliation | Model-level |
 | CV-11 | Reconciliation says side effect occurred | Set EXECUTED from authoritative observation | Model-level |
 | CV-12 | Reconciliation says no side effect | Set NOT_EXECUTED from authoritative observation | Model-level |
@@ -53,7 +53,7 @@ python3 scripts/external_validation_crewai_boundaries.py --output /tmp/naeos-cre
 
 ## Verification status
 
-- The model-level harness contains **13 test methods**. A 13-test local execution was reported in the PR discussion.
+- The model-level harness contains **14 test methods**. A 13-test local execution was reported in the PR discussion.
 - Dedicated model-harness CI workflow was added in commit `aa5beb2`; its execution on the current head is **pending verification**.
 - Regression case: terminal outcome cannot be overwritten by UNKNOWN; the test asserts the transition is rejected and EXECUTED remains preserved.
 - Latest previously verified CI Main on head commit `a4dab973d69acaef817a9824a3d01ba37b44cd8c`: **20/20 jobs PASS**, including Fuzz and CI Gate. These results predate the newly added model-harness workflow.
