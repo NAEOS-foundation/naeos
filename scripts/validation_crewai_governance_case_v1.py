@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2025 NAEOS contributors
+# SPDX-License-Identifier: Apache-2.0
 """Model-level NAEOS CrewAI governance conformance tests (stdlib only).
 
 These tests exercise the reference boundary contract, not CrewAI internals or
