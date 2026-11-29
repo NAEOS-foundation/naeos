@@ -49,6 +49,10 @@ python3 scripts/external_validation_crewai_boundaries.py --output /tmp/naeos-cre
 - The model is an illustrative reference contract, not a production authorization engine, durable ledger, distributed idempotency store, or authoritative side-effect reconciliation implementation.
 - PASS is limited to test assertions that actually execute. Runtime, dispatch-path, and CI evidence must be recorded separately; missing evidence is BLOCKED, not PASS.
 
-## Initial status
+## Verification status
 
-This branch introduces the model-level tests and acceptance matrix. Test execution and CI evidence should be attached before treating this validation case as a completed evidence report.
+- Model-level harness: **13 tests passed** in a local Python stdlib test session.
+- Regression case: terminal outcome cannot be overwritten by UNKNOWN; this transition is rejected and the EXECUTED outcome is preserved.
+- DCO and sign-off checks: passed for the follow-up commit.
+- CI, CodeQL, Secrets scan, Policy Bypass Experiment, and NAEOS Compliance Gate are rerunning on the latest commit; report final conclusions only after they complete.
+- This remains model-level validation only; no new CrewAI runtime or adapter dispatch-path claims are made.
