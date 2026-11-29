@@ -49,6 +49,8 @@ class Boundary:
         self.authorizations: dict[str, Authorization] = {}
 
     def authorize(self, invocation_id: str, tool: str, args: dict[str, Any], decision: Decision = Decision.PROCEED) -> None:
+        if invocation_id in self.authorizations or invocation_id in self.outcomes:
+            raise ValueError("logical invocation already bound")
         self.authorizations[invocation_id] = Authorization(
             tool, canonical_digest(tool, args, self.current_policy, self.current_context),
             self.current_policy, self.current_context, decision,
@@ -134,6 +136,14 @@ class GovernanceBoundaryTests(unittest.TestCase):
         self.boundary.current_context = "c2"
         self.assertEqual("DENIED_STALE", self.boundary.execute("i-8", "read_record", self.args))
         self.assertEqual([], self.boundary.executions)
+
+    def test_duplicate_authorization_cannot_rebind_candidate(self) -> None:
+        self.boundary.authorize("i-15", "read_record", self.args)
+        changed = {"record_id": "r-1", "fields": ["email"]}
+        with self.assertRaises(ValueError):
+            self.boundary.authorize("i-15", "read_record", changed)
+        self.assertEqual("EXECUTED", self.boundary.execute("i-15", "read_record", self.args))
+        self.assertEqual(1, len(self.boundary.executions))
 
     def test_duplicate_invocation_does_not_repeat_body(self) -> None:
         self.boundary.authorize("i-9", "read_record", self.args)
