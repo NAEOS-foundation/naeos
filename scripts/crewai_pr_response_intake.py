@@ -19,9 +19,12 @@ def gh_json(endpoint: str, *, paginate: bool = False) -> Any:
     proc = subprocess.run(args, check=True, capture_output=True, text=True)
     if paginate:
         rows = []
-        for line in proc.stdout.splitlines():
-            if line.strip():
-                rows.append(json.loads(line))
+        decoder = json.JSONDecoder()
+        remaining = proc.stdout.lstrip()
+        while remaining:
+            item, consumed = decoder.raw_decode(remaining)
+            rows.append(item)
+            remaining = remaining[consumed:].lstrip()
         return rows
     return json.loads(proc.stdout)
 
