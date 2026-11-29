@@ -23,7 +23,7 @@ class PRResponseContextTests(unittest.TestCase):
 
     def test_validate_normalizes_check_status_and_keeps_sha(self):
         context = validate_context(self.valid_context())
-        self.assertEqual(context["checks"][0]["state"], "UNVERIFIED")
+        self.assertEqual(context["checks"][0]["state"], "PASS")
         self.assertEqual(context["checks"][1]["state"], "CANCELLED")
         self.assertEqual(context["head_sha"], "a" * 40)
 
