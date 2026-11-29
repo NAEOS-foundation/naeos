@@ -63,7 +63,7 @@ class PRIntakeTests(unittest.TestCase):
         changed = {**original, "head": {**original["head"], "sha": "b" * 40}}
         base_calls = 0
 
-        def fake(endpoint, paginate=False):
+        def fake(endpoint, paginate=False, jq=None):
             nonlocal base_calls
             if endpoint == "/repos/org/repo/pulls/7":
                 base_calls += 1
