@@ -18,7 +18,7 @@ Model-level tests (Python standard library only):
 python3 scripts/validation_crewai_governance_case_v1.py
 ```
 
-The dedicated GitHub Actions workflow `.github/workflows/crewai-governance-model-validation.yml` runs this command for relevant pull requests and pushes to this validation branch. CI evidence is considered complete only after the workflow actually runs and succeeds on the exact head SHA.
+The dedicated GitHub Actions workflow `.github/workflows/crewai-governance-model-validation.yml` runs this command for relevant pull requests and pushes to this validation branch. The main `.github/workflows/ci.yml` also runs the harness as a job included in `CI Gate`, making it part of the required CI aggregation. CI evidence is considered complete only after both workflows actually run and succeed on the exact head SHA.
 
 CrewAI runtime boundary test (requires the project's CrewAI test dependency):
 
@@ -54,7 +54,7 @@ python3 scripts/external_validation_crewai_boundaries.py --output /tmp/naeos-cre
 ## Verification status
 
 - The model-level harness contains **14 test methods**. A 13-test local execution was reported in the PR discussion.
-- Dedicated model-harness CI workflow was added in commit `aa5beb2`; its execution on the current head is **pending verification**.
+- Dedicated model-harness workflow and a required `CI Gate` dependency were added; execution on the latest head is **pending verification** until all workflows finish.
 - Regression case: terminal outcome cannot be overwritten by UNKNOWN; the test asserts the transition is rejected and EXECUTED remains preserved.
 - Latest previously verified CI Main on head commit `a4dab973d69acaef817a9824a3d01ba37b44cd8c`: **20/20 jobs PASS**, including Fuzz and CI Gate. These results predate the newly added model-harness workflow.
 - DCO, sign-off, Documentation Gate, Cloudflare Deployment Gate, gofmt-autofix, Policy Bypass Experiment, Secrets scan, NAEOS Compliance Gate, and CodeQL were previously **PASS** on head `60efe4f`; rerun evidence on the new head is pending.
