@@ -45,7 +45,7 @@ class PRIntakeTests(unittest.TestCase):
 
     @patch("scripts.crewai_pr_response_intake.subprocess.run")
     def test_paginated_gh_json_parses_multiline_objects(self, run):
-        run.return_value.stdout = '{\\n  "id": 1\\n}\\n{\\n  "id": 2\\n}\\n'
+        run.return_value.stdout = '{\n  "id": 1\n}\n{\n  "id": 2\n}\n'
         rows = gh_json("/example", paginate=True)
         self.assertEqual(rows, [{"id": 1}, {"id": 2}])
         self.assertEqual(run.call_args.args[0][-2:], ["--paginate", "--jq", ".[]"])
