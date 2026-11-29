@@ -12,16 +12,16 @@ func TestValidateTransitionAgainstExplicitGraph(t *testing.T) {
 	}
 	legal := map[[2]State]bool{
 		{StateProposed, StateAuthorized}:    true,
-		{StateProposed, StateDenied}:       true,
+		{StateProposed, StateDenied}:        true,
 		{StateAuthorized, StateDispatching}: true,
-		{StateAuthorized, StateDenied}:     true,
+		{StateAuthorized, StateDenied}:      true,
 		{StateDispatching, StateSucceeded}:  true,
-		{StateDispatching, StateFailed}:    true,
-		{StateDispatching, StateUnknown}:   true,
-		{StateUnknown, StateReconciling}:   true,
-		{StateReconciling, StateUnknown}:   true,
-		{StateReconciling, StateSucceeded}: true,
-		{StateReconciling, StateFailed}:   true,
+		{StateDispatching, StateFailed}:     true,
+		{StateDispatching, StateUnknown}:    true,
+		{StateUnknown, StateReconciling}:    true,
+		{StateReconciling, StateUnknown}:    true,
+		{StateReconciling, StateSucceeded}:  true,
+		{StateReconciling, StateFailed}:    true,
 	}
 
 	for _, from := range states {
