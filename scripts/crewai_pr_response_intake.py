@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from datetime import datetime, timezone
 from typing import Any
@@ -44,10 +45,12 @@ def gh_diff(repo: str, pr_number: int, max_bytes: int) -> tuple[str, bool]:
 
 
 def collect_pr_context(repo: str, pr_number: int, max_diff_bytes: int = 120_000) -> dict[str, Any]:
-    if not repo or "/" not in repo or repo.startswith("-"):
-        raise ValueError("repo must be owner/name")
-    if isinstance(pr_number, bool) or pr_number <= 0:
-        raise ValueError("PR number must be positive")
+    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise ValueError("repo must be owner/name using valid GitHub repository characters")
+    if isinstance(pr_number, bool) or not isinstance(pr_number, int) or pr_number <= 0:
+        raise ValueError("PR number must be a positive integer")
+    if isinstance(max_diff_bytes, bool) or not isinstance(max_diff_bytes, int) or max_diff_bytes <= 0:
+        raise ValueError("max_diff_bytes must be a positive integer")
     base = f"/repos/{repo}/pulls/{pr_number}"
     pr = gh_json(base)
     head_sha = pr.get("head", {}).get("sha")
