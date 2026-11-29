@@ -158,12 +158,28 @@ def run_read_only_crew(context: dict[str, Any]) -> list[str]:
         allow_delegation=False,
         verbose=False,
     )
-    tasks = [
-        Task(description=f"{common}\n\nPR context:\n{untrusted}\n\nReview engineering aspects. Return findings with severity, source, evidence, impact, recommendation, and verification.", expected_output="Engineering findings or explicit no-findings statement.", agent=engineering),
-        Task(description=f"{common}\n\nPR context:\n{untrusted}\n\nReview security and governance aspects. Return confirmed risks, hypotheses, and missing evidence distinctly.", expected_output="Security/governance findings with evidence and remediation.", agent=security),
-        Task(description=f"{common}\n\nEvidence summary:\n{evidence}\n\nPR context:\n{untrusted}\n\nReview CI/test evidence. Do not treat non-PASS statuses as passing.", expected_output="Check-by-check status, freshness, and verification gaps.", agent=evidence_agent),
-        Task(description=f"{common}\n\nPR context:\n{untrusted}\n\nConsolidate the prior analyses into a response matrix. For each reviewer thread, classify it and draft a reply; do not state a fix or test pass without evidence. Include blockers and readiness.", expected_output="Consolidated report and draft reviewer responses, clearly marked unpublished.", agent=coordinator),
-    ]
+    engineering_task = Task(
+        description=f"{common}\\n\\nPR context:\\n{untrusted}\\n\\nReview engineering aspects. Return findings with severity, source, evidence, impact, recommendation, and verification.",
+        expected_output="Engineering findings or explicit no-findings statement.",
+        agent=engineering,
+    )
+    security_task = Task(
+        description=f"{common}\\n\\nPR context:\\n{untrusted}\\n\\nReview security and governance aspects. Return confirmed risks, hypotheses, and missing evidence distinctly.",
+        expected_output="Security/governance findings with evidence and remediation.",
+        agent=security,
+    )
+    evidence_task = Task(
+        description=f"{common}\\n\\nEvidence summary:\\n{evidence}\\n\\nPR context:\\n{untrusted}\\n\\nReview CI/test evidence. Do not treat non-PASS statuses as passing.",
+        expected_output="Check-by-check status, freshness, and verification gaps.",
+        agent=evidence_agent,
+    )
+    coordinator_task = Task(
+        description=f"{common}\\n\\nPR context:\\n{untrusted}\\n\\nConsolidate all specialist task outputs into a response matrix. For each reviewer thread, classify it and draft a reply; do not state a fix or test pass without evidence. Include blockers and readiness.",
+        expected_output="Consolidated report and draft reviewer responses, clearly marked unpublished.",
+        agent=coordinator,
+        context=[engineering_task, security_task, evidence_task],
+    )
+    tasks = [engineering_task, security_task, evidence_task, coordinator_task]
     crew = Crew(agents=[engineering, security, evidence_agent, coordinator], tasks=tasks, process=Process.sequential, verbose=False)
     result = crew.kickoff()
     return [str(result)]
