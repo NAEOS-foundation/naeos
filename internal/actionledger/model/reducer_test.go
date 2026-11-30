@@ -35,10 +35,10 @@ func TestReduceDeterministicReplay(t *testing.T) {
 func TestReduceRejectsMalformedStreams(t *testing.T) {
 	valid := ev("1", "a", 1, EventActionStateChanged, StateProposed, StateAuthorized)
 	cases := map[string][]Event{
-		"sequence gap": {ev("1", "a", 2, EventActionStateChanged, StateProposed, StateAuthorized)},
+		"sequence gap":       {ev("1", "a", 2, EventActionStateChanged, StateProposed, StateAuthorized)},
 		"duplicate event id": {valid, ev("1", "a", 2, EventActionStateChanged, StateAuthorized, StateDenied)},
 		"illegal transition": {ev("1", "a", 1, EventActionStateChanged, StateProposed, StateDispatching)},
-		"unknown type": {{ID: "1", ActionID: "a", Sequence: 1, SchemaVersion: EventSchemaVersion, Type: "UNRECOGNIZED"}},
+		"unknown type":       {{ID: "1", ActionID: "a", Sequence: 1, SchemaVersion: EventSchemaVersion, Type: "UNRECOGNIZED"}},
 		"unsupported version": {{ID: "1", ActionID: "a", Sequence: 1, SchemaVersion: 99, Type: EventActionStateChanged, From: StateProposed, To: StateAuthorized}},
 		"aggregate mismatch": {valid, ev("2", "other", 2, EventActionStateChanged, StateAuthorized, StateDenied)},
 		"duplicate attempt": {
