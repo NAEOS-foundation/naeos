@@ -41,6 +41,7 @@ func TestReduceRejectsMalformedStreams(t *testing.T) {
 		"unknown type":        {{ID: "1", ActionID: "a", Sequence: 1, SchemaVersion: EventSchemaVersion, Type: "UNRECOGNIZED"}},
 		"unsupported version": {{ID: "1", ActionID: "a", Sequence: 1, SchemaVersion: 99, Type: EventActionStateChanged, From: StateProposed, To: StateAuthorized}},
 		"aggregate mismatch":  {valid, ev("2", "other", 2, EventActionStateChanged, StateAuthorized, StateDenied)},
+		"blank IDs":          {{ID: " ", ActionID: "a", Sequence: 1, SchemaVersion: EventSchemaVersion, Type: EventActionStateChanged, From: StateProposed, To: StateAuthorized}},
 		"duplicate attempt": {
 			ev("1", "a", 1, EventActionStateChanged, StateProposed, StateAuthorized),
 			ev("2", "a", 2, EventActionStateChanged, StateAuthorized, StateDispatching),
@@ -65,6 +66,8 @@ func TestReduceAttemptOutcomeValidation(t *testing.T) {
 	cases := []Event{
 		{ID: "3", ActionID: "a", Sequence: 3, SchemaVersion: EventSchemaVersion, Type: EventAttemptOutcomeRecorded, AttemptOutcome: AttemptUnknown},
 		{ID: "3", ActionID: "a", Sequence: 3, SchemaVersion: EventSchemaVersion, Type: EventAttemptOutcomeRecorded, AttemptID: "x", AttemptOutcome: "MAYBE"},
+		{ID: "3", ActionID: "a", Sequence: 3, SchemaVersion: EventSchemaVersion, Type: EventAttemptOutcomeRecorded, AttemptID: "x", AttemptOutcome: AttemptUnknown, From: StateUnknown},
+		{ID: "3", ActionID: "a", Sequence: 3, SchemaVersion: EventSchemaVersion, Type: EventAttemptOutcomeRecorded, AttemptID: "x", AttemptOutcome: AttemptUnknown, To: StateFailed},
 	}
 	for i, e := range cases {
 		t.Run(string(rune('a'+i)), func(t *testing.T) {

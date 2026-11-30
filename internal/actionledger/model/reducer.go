@@ -3,7 +3,10 @@
 
 package model
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 const EventSchemaVersion uint16 = 1
 
@@ -47,7 +50,7 @@ func Reduce(events []Event) (Projection, error) {
 	seenIDs := make(map[string]struct{}, len(events))
 	for i, e := range events {
 		expected := uint64(i + 1)
-		if e.ID == "" || e.ActionID == "" {
+		if strings.TrimSpace(e.ID) == "" || strings.TrimSpace(e.ActionID) == "" {
 			return Projection{}, fmt.Errorf("event %d: IDs required", expected)
 		}
 		if _, ok := seenIDs[e.ID]; ok {
@@ -65,6 +68,7 @@ func Reduce(events []Event) (Projection, error) {
 		} else if e.ActionID != p.ActionID {
 			return Projection{}, fmt.Errorf("event %q: aggregate mismatch", e.ID)
 		}
+
 		switch e.Type {
 		case EventActionStateChanged:
 			if e.AttemptID != "" || e.AttemptOutcome != "" {
@@ -78,7 +82,7 @@ func Reduce(events []Event) (Projection, error) {
 			}
 			p.State = e.To
 		case EventAttemptOutcomeRecorded:
-			if e.AttemptID == "" || !validAttemptOutcome(e.AttemptOutcome) {
+			if e.From != "" || e.To != "" || strings.TrimSpace(e.AttemptID) == "" || !validAttemptOutcome(e.AttemptOutcome) {
 				return Projection{}, fmt.Errorf("event %q: invalid attempt outcome payload", e.ID)
 			}
 			if _, ok := p.Attempts[e.AttemptID]; ok {
