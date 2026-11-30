@@ -1,6 +1,3 @@
-// Copyright 2026 NAEOS contributors
-// SPDX-License-Identifier: Apache-2.0
-
 package model
 
 import "fmt"
@@ -10,7 +7,7 @@ const EventSchemaVersion uint16 = 1
 type EventType string
 
 const (
-	EventActionStateChanged    EventType = "ACTION_STATE_CHANGED"
+	EventActionStateChanged     EventType = "ACTION_STATE_CHANGED"
 	EventAttemptOutcomeRecorded EventType = "ATTEMPT_OUTCOME_RECORDED"
 )
 
@@ -23,8 +20,6 @@ const (
 	AttemptUnknown             AttemptOutcome = "UNKNOWN"
 )
 
-// Event is an immutable pure-model input. Sequence is authoritative; timestamps
-// are deliberately omitted. This package has no persistence or side effects.
 type Event struct {
 	ID             string
 	ActionID       string
@@ -44,8 +39,6 @@ type Projection struct {
 	Attempts     map[string]AttemptOutcome
 }
 
-// Reduce rebuilds a projection from genesis. Gaps, duplicates, invalid
-// transitions, mismatched aggregate IDs, and unknown versions/types fail closed.
 func Reduce(events []Event) (Projection, error) {
 	p := Projection{State: StateProposed, Attempts: make(map[string]AttemptOutcome)}
 	seenIDs := make(map[string]struct{}, len(events))
