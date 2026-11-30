@@ -41,7 +41,7 @@ func TestReduceRejectsMalformedStreams(t *testing.T) {
 		"unknown type":        {{ID: "1", ActionID: "a", Sequence: 1, SchemaVersion: EventSchemaVersion, Type: "UNRECOGNIZED"}},
 		"unsupported version": {{ID: "1", ActionID: "a", Sequence: 1, SchemaVersion: 99, Type: EventActionStateChanged, From: StateProposed, To: StateAuthorized}},
 		"aggregate mismatch":  {valid, ev("2", "other", 2, EventActionStateChanged, StateAuthorized, StateDenied)},
-		"blank IDs":          {{ID: " ", ActionID: "a", Sequence: 1, SchemaVersion: EventSchemaVersion, Type: EventActionStateChanged, From: StateProposed, To: StateAuthorized}},
+		"blank IDs":           {{ID: " ", ActionID: "a", Sequence: 1, SchemaVersion: EventSchemaVersion, Type: EventActionStateChanged, From: StateProposed, To: StateAuthorized}},
 		"duplicate attempt": {
 			ev("1", "a", 1, EventActionStateChanged, StateProposed, StateAuthorized),
 			ev("2", "a", 2, EventActionStateChanged, StateAuthorized, StateDispatching),
