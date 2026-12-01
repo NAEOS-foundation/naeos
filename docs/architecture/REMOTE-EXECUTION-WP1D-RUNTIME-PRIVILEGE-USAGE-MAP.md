@@ -24,7 +24,7 @@
 | `ledger_head` | No direct runtime access | Keep; verify authorized function path only |
 | `ledger_events` | Runtime SELECT only | Keep append-only via controlled function; direct UPDATE/DELETE/INSERT denied |
 | `append_ledger_event(JSONB,TEXT,TEXT)` | SECURITY DEFINER; EXECUTE explicitly granted to runtime | Pin dedicated NOLOGIN, non-superuser, NOBYPASSRLS owner; verify function ACL and atomic behavior |
-| `read_ledger_head()` | SECURITY DEFINER; EXECUTE explicitly granted to runtime | Pin safe owner; verify read semantics and ACL |
+| `read_ledger_head()` | SECURITY DEFINER; EXECUTE explicitly granted to runtime | Pin safe owner; verify function ACL and read semantics |
 | trigger functions | Mutation-rejection functions identified | Verify trigger installation, owner, trigger behavior and protected table coverage |
 
 ## 3. Repository operation-to-privilege map (to complete before remediation)
@@ -42,7 +42,7 @@ The following is a **mapping template and target boundary**, not a claim that ev
 | Approval lookup | `approvals` SELECT | Runtime read | Positive read test |
 | Approval issue/consume | `approvals` INSERT/UPDATE | Approval authority and single-use operation | Separation of approver/actor; replay/parallel consume negative tests |
 | Ledger append | `append_ledger_event` EXECUTE | Runtime execute only | Append atomicity; concurrent append; integrity/reload; no direct table writes |
-| Ledger-head read | `read_ledger_head` EXECUTE | Runtime execute only | Authorized read; direct table access denied |
+| Ledger-head read | `read_ledger_head` EXECUTE | Runtime execute only | Authorized read; direct head access denied |
 | Ledger event read | `ledger_events` SELECT | Runtime read | Row visibility policy, no mutation |
 | Schema/migration changes | DDL and migrations | Separate migrator only | Runtime DDL denied; migrator role and lifecycle verified |
 
@@ -96,3 +96,5 @@ Before any grant reduction or controlled-function implementation, fill every row
 - [ ] Evidence links and exact commit/test results are attached.
 
 **Current state:** WP1d documentation establishes the mapping framework and known baseline. Exhaustive source mapping and executable verification remain **BLOCKED** until the current repository checkout and disposable PostgreSQL test environment are inspected and run.
+
+**DCO:** This update is committed with a Signed-off-by trailer; all subsequent commits must also carry the contributor sign-off.
