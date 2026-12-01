@@ -2,7 +2,7 @@
 
 - **Status:** WP0 baseline ratified; protocol-specific detail and operational gates remain open (not implementation authorization)
 - **Date:** 2026-12-01
-- **Scope:** PR #913 docs-only; staging/test design; no migrations, runtime, credential, deployment, or production changes
+- **Scope:** PR #914 docs-only; staging/test design; no migrations, runtime, credential, deployment, or production changes
 
 The project owner explicitly ratified WP0-01 through WP0-12 in the Phase 3 architecture ratification record on 2026-11-30. This matrix translates that baseline into protocol-specific implementation details. Ratification is architectural only; it does not authorize infrastructure changes, migrations, staging access, deployment, credentials, external dispatch, or production activity. See `docs/phase3/WP0-architecture-ratification-proposal.md`.
 
@@ -11,13 +11,13 @@ The project owner explicitly ratified WP0-01 through WP0-12 in the Phase 3 archi
 | Topic | Recommended baseline | Status | Required evidence / gate |
 |---|---|---|---|
 | Policy authority | Reuse existing governance control-plane policy contract; no parallel remote policy engine | RATIFIED baseline | Trace compatibility and confirm one authority in implementation |
-| Identity | Verified transport identity; canonical principal is issuer + subject; audience mandatory | PROPOSED | Identity-provider/topology review and spoofing tests |
-| Tenant | Resolve tenant from trusted identity mapping/claim; never accept body as authority | PROPOSED | Tenant mapping contract; isolation tests |
+| Identity | Trusted verified identity; derive issuer/subject and tenant membership server-side; never trust request body identity | RATIFIED baseline; provider/audience details open | Identity-provider/topology review and spoofing tests |
+| Tenant | Server-side trusted tenant membership derivation | RATIFIED baseline; exact mapping implementation open | Tenant mapping contract; isolation tests |
 | Candidate binding | Versioned deterministic canonical intent digest, typed immutable fields, SHA-256 over deterministic canonical bytes | RATIFIED baseline | Canonicalization profile/test vectors for remote wire format |
-| Candidate scope | Bind protocol/schema versions, tenant, principal, tool/adapter ID+version, action, resource, environment, arguments/context, capability and approval references | PROPOSED | Exact field list and normalization rules |
-| Secret handling | No plaintext credentials/secrets in invocation ledger, logs, or receipts; use scoped secret references | PROPOSED | Secret-reference provider, access and redaction tests |
+| Candidate scope | Bind exact typed immutable intent, tenant/principal, action/target, environment and decision/approval references as defined by contract | RATIFIED baseline at architecture level; wire-field list open | Exact field list, normalization and test vectors |
+| Secret handling | Avoid secrets in intent/evidence; enforce scoped credentials and redaction | PROPOSED implementation detail | Secret-reference provider, access and redaction tests |
 | Idempotency | Scope tenant + verified issuer + subject + key; same digest replays intent, different digest conflicts | RATIFIED baseline | PostgreSQL uniqueness and cross-process race proof |
-| Key lifecycle | Do not expire/delete keys while invocation is active or UNKNOWN; retention/archival cannot enable replay into a second effect | PROPOSED | Retention policy and restore/archival review |
+| Key lifecycle | 365-day minimal idempotency tombstone design target; never discard active/UNKNOWN bindings in a way that permits duplicate effects | RATIFIED design target; validation required | Retention/archive/restore review and edge-case rules |
 | Effect classification | Registry classifies read-only, idempotent, non-idempotent, compensatable effects; retries only with explicit gateway/provider guarantee | PROPOSED | Tool catalog and per-effect retry rules |
 | Dispatch | Durable intent + unique attempt committed before dispatch; dispatch only via guarded gateway; no adapter-local fallback | PROPOSED | Crash/response-loss test and bypass test |
 | State machine | Distinguish dispatch accepted/started, executor outcome, confirmed failure, UNKNOWN, and independently reconciled outcomes; executor success is not proof of external effect | PROPOSED | Final transition graph, CAS/version rules |
@@ -25,8 +25,8 @@ The project owner explicitly ratified WP0-01 through WP0-12 in the Phase 3 archi
 | Evidence | Evidence bound to invocation ID + candidate digest + executor/provider identity + provenance/time; verifier independent of caller | PROPOSED | Verifier contract, provider authority matrix and tamper tests |
 | Receipt integrity | Append-only audit envelope with integrity metadata; verify threat model/mechanism before claiming integrity | RATIFIED baseline (integrity mechanism open) | Signing format, key custody, rotation and recovery |
 | Approval | Approval bound to exact candidate digest, tenant/principal, scope, policy version and expiry; consumption/replay rules explicit | PROPOSED | Approval-service semantics and tests |
-| Status access | Every lookup is tenant- and principal-scoped with explicit read authorization; invocation ID is not a bearer secret | PROPOSED | Cross-tenant and cross-principal denial tests |
-| Payload transport | Bounded inline payload; otherwise encrypted immutable reference with tenant scope, version and digest | PROPOSED | Storage/provider selection, authorization and lifecycle |
+| Status access | Invocation ID is not a bearer secret; enforce explicit scoped access | PROPOSED implementation detail | Cross-tenant and cross-principal denial tests |
+| Payload transport | Bounded inline payload or encrypted immutable reference; no raw secret values | PROPOSED implementation detail | Storage/provider selection, authorization and lifecycle |
 | Transport | Authenticated service-to-service; audience/scope/environment validated; reject unsupported protocol versions | PROPOSED | Deployment topology, identity and endpoint contract |
 | Storage | Atomic invocation/idempotency claim + initial event; append-only events; transitions via transactional CAS/state_version | PROPOSED | Schema review and PostgreSQL integration tests |
 | DB roles | Runtime, verifier/reconciliation, policy admin, and migrator separation; runtime DDL denied; no policy authoring via runtime role | PROPOSED | Exact privilege matrix and role tests |
@@ -117,7 +117,7 @@ WP1 is test-only until its gates are approved. Implement against an ephemeral is
 
 ## 6. Remaining WP0 blockers
 
-Ratification requires explicit owners and decisions for:
+Implementation gate closure still requires explicit owners and decisions for:
 - identity provider/workload credential, audience and rotation/attestation;
 - trusted tenant mapping;
 - canonicalization profile, field set and test vectors;
@@ -130,7 +130,7 @@ Ratification requires explicit owners and decisions for:
 - database target/topology and least-privilege role matrix;
 - retention, archival, restore and audit access policy.
 
-Until these are resolved, the document set remains a proposed contract and WP1 can only proceed as isolated test design once its target is verified and approval is recorded.
+The architecture baseline is ratified, but these implementation-specific details remain unresolved. WP1 may proceed as isolated test design; execution requires the verified ephemeral PostgreSQL target and the applicable scoped engineering gate. No staging/production work is authorized.
 
 
 ## 7. Ratification and execution boundary
