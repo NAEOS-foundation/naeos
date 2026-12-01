@@ -128,3 +128,11 @@ This section was added after reviewing the repository tree and the source files 
 ### Audit completeness boundary
 
 This focused mapping covers repository SQL in the files reviewed. It does not yet cover every constructor, service call-site, migration evolution, runtime database role configuration, external auth path, or every ledger read method. Those are still required before calling the audit exhaustive. No Go test, PostgreSQL integration test, migration, or catalog probe was executed by this review.
+
+
+## 9. Baseline update after WP2 ownership PR #921 (merged 2026-12-01)
+
+PR #921 merged into `main` at `d87f812de6d846c8c4c40d2e0d9f161314855035`. It adds the dedicated `naeos_control_plane_function_owner` role and transfers ownership of the three SECURITY DEFINER ledger functions. The role is NOLOGIN, NOINHERIT, NOBYPASSRLS and constrained by catalog assertions; runtime membership is explicitly forbidden. CI validates function ownership, fixed search_path, execute ACLs, direct runtime ledger privilege boundaries, and a runtime smoke path in ephemeral PostgreSQL.
+
+This closes the specific WP2 ownership issue in the source/CI baseline. It does **not** verify any live staging or production catalog, and remote Supabase steps were skipped due unavailable credentials. No shared database was touched. The broader WP1d call-site/authorization/negative-probe audit remains incomplete and BLOCKED as stated above.
+
