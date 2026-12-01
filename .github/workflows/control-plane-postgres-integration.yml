@@ -71,9 +71,177 @@ jobs:
           db="postgres://postgres@localhost:5432/naeos_control_plane_test?sslmode=disable"
           psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000100_production_control_plane.sql
           psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_control_plane_ledger_head_reader.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
           psql "$db" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE naeos_control_plane_login LOGIN INHERIT PASSWORD 'ephemeral-ci-only';
           GRANT naeos_control_plane_runtime TO naeos_control_plane_login;
+          SQL
+      - name: Assert SECURITY DEFINER ownership, ACLs, and runtime isolation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          db="postgres://postgres@localhost:5432/naeos_control_plane_test?sslmode=disable"
+          psql "$db" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          DECLARE
+            v_owner_oid OID;
+            v_runtime_oid OID;
+            v_function RECORD;
+            v_expected CONSTANT TEXT[] := ARRAY[
+              'append_ledger_event(jsonb,text,text)',
+              'read_ledger_head()',
+              'reconcile_execution(text,jsonb)'
+            ];
+            v_seen TEXT[] := ARRAY[]::TEXT[];
+          BEGIN
+            SELECT oid INTO STRICT v_owner_oid FROM pg_catalog.pg_roles
+              WHERE rolname = 'naeos_control_plane_function_owner';
+            SELECT oid INTO STRICT v_runtime_oid FROM pg_catalog.pg_roles
+              WHERE rolname = 'naeos_control_plane_runtime';
+
+            IF EXISTS (
+              SELECT 1 FROM pg_catalog.pg_auth_members
+              WHERE roleid = v_owner_oid AND member = v_runtime_oid
+            ) THEN
+              RAISE EXCEPTION 'runtime is a member of function-owner role';
+            END IF;
+
+            FOR v_function IN
+              SELECT p.oid, p.proname, pg_catalog.pg_get_function_identity_arguments(p.oid) AS args,
+                     p.prosecdef, p.proconfig, pg_catalog.pg_get_userbyid(p.proowner) AS owner_name
+              FROM pg_catalog.pg_proc p
+              JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'naeos_control_plane'
+                AND p.proname IN ('append_ledger_event', 'read_ledger_head', 'reconcile_execution')
+            LOOP
+              v_seen := array_append(v_seen, v_function.proname || '(' || v_function.args || ')');
+              IF NOT v_function.prosecdef
+                 OR v_function.owner_name <> 'naeos_control_plane_function_owner'
+                 OR NOT ('search_path=pg_catalog' = ANY(coalesce(v_function.proconfig, ARRAY[]::TEXT[]))) THEN
+                RAISE EXCEPTION 'unsafe SECURITY DEFINER function metadata: %', row_to_json(v_function);
+              END IF;
+              IF NOT pg_catalog.has_function_privilege(
+                'naeos_control_plane_runtime', v_function.oid, 'EXECUTE'
+              ) THEN
+                RAISE EXCEPTION 'runtime cannot execute %', v_function.proname;
+              END IF;
+            END LOOP;
+
+            IF cardinality(v_seen) <> 3 THEN
+              RAISE EXCEPTION 'expected exactly three SECURITY DEFINER functions, found %', v_seen;
+            END IF;
+
+            IF EXISTS (
+              SELECT 1 FROM pg_catalog.pg_roles
+              WHERE rolname = 'naeos_control_plane_function_owner'
+                AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR
+                     rolinherit OR rolreplication OR rolbypassrls)
+            ) THEN
+              RAISE EXCEPTION 'function-owner role has unsafe attributes';
+            END IF;
+
+            IF pg_catalog.has_table_privilege('naeos_control_plane_runtime',
+                 'naeos_control_plane.ledger_events', 'INSERT')
+               OR pg_catalog.has_table_privilege('naeos_control_plane_runtime',
+                 'naeos_control_plane.ledger_head', 'SELECT')
+               OR pg_catalog.has_table_privilege('naeos_control_plane_runtime',
+                 'naeos_control_plane.ledger_head', 'UPDATE') THEN
+              RAISE EXCEPTION 'runtime has direct ledger write/head privileges';
+            END IF;
+          END
+          $assert$;
+          SQL
+      - name: Smoke-test definer functions and reconciliation trigger as runtime
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          db="postgres://postgres@localhost:5432/naeos_control_plane_test?sslmode=disable"
+          psql "$db" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE naeos_control_plane_runtime;
+          SELECT * FROM naeos_control_plane.read_ledger_head();
+          SELECT naeos_control_plane.append_ledger_event(
+            jsonb_build_object(
+              'id', 'ci-execution-start',
+              'timestamp', now()::text,
+              'event_type', 'EXECUTION_STARTED',
+              'event_hash', repeat('a', 64),
+              'previous_hash', '',
+              'request_id', 'ci-request',
+              'decision_id', 'ci-decision',
+              'execution_id', 'ci-execution',
+              'agent_id', 'ci-agent',
+              'capability', 'ci-capability',
+              'artifact_hash', 'ci-artifact',
+              'metadata', '{}'::jsonb
+            ), '', repeat('a', 64)
+          );
+          SELECT naeos_control_plane.reconcile_execution(
+            'ci-execution',
+            jsonb_build_object(
+              'id', 'ci-execution-reconciled',
+              'timestamp', now()::text,
+              'event_type', 'EXECUTION_RECONCILED',
+              'event_hash', repeat('b', 64),
+              'previous_hash', repeat('a', 64),
+              'request_id', 'ci-request',
+              'decision_id', 'ci-decision',
+              'execution_id', 'ci-execution',
+              'agent_id', 'ci-agent',
+              'capability', 'ci-capability',
+              'artifact_hash', 'ci-artifact',
+              'metadata', jsonb_build_object(
+                'evidence_ref', 'ci-evidence',
+                'reconciler_id', 'ci-operator',
+                'reconciliation_outcome', 'COMMITTED'
+              )
+            )
+          );
+          DO $trigger_test$
+          BEGIN
+            BEGIN
+              PERFORM naeos_control_plane.append_ledger_event(
+                jsonb_build_object(
+                  'id', 'ci-contradictory-outcome',
+                  'timestamp', now()::text,
+                  'event_type', 'EXECUTION_ALLOWED',
+                  'event_hash', repeat('c', 64),
+                  'previous_hash', repeat('b', 64),
+                  'request_id', 'ci-request',
+                  'decision_id', 'ci-decision',
+                  'execution_id', 'ci-execution',
+                  'agent_id', 'ci-agent',
+                  'metadata', '{}'::jsonb
+                ), repeat('b', 64), repeat('c', 64)
+              );
+              RAISE EXCEPTION 'expected reconciled-outcome trigger to reject contradictory event';
+            EXCEPTION WHEN raise_exception THEN
+              IF SQLERRM <> 'execution already reconciled; later outcome events are forbidden' THEN
+                RAISE;
+              END IF;
+            END;
+          END
+          $trigger_test$;
+          DO $head_test$
+          DECLARE
+            v_sequence BIGINT;
+            v_hash TEXT;
+            v_count BIGINT;
+          BEGIN
+            SELECT last_sequence, event_hash
+              INTO v_sequence, v_hash
+              FROM naeos_control_plane.read_ledger_head();
+            SELECT count(*) INTO v_count
+              FROM naeos_control_plane.ledger_events;
+            IF v_sequence <> 2 OR v_count <> 2 OR v_hash <> repeat('b', 64) THEN
+              RAISE EXCEPTION 'reconciliation smoke test left unexpected ledger state: sequence %, count %, hash %',
+                v_sequence, v_count, v_hash;
+            END IF;
+          END
+          $head_test$;
+          RESET ROLE;
           SQL
       - name: Run PostgreSQL ledger and repository integration tests
         env:
