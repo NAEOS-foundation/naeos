@@ -1,6 +1,6 @@
 # Remote Execution Protocol — Existing Gateway Mapping & Gap Analysis
 
-- **Status:** Audit / implementation planning only; proposed, not ratified
+- **Status:** Audit / implementation planning only; WP0-01..12 architecture baseline ratified, protocol-specific wire/operational details remain gated
 - **Reviewed against:** current `main` snapshot `b36702e33a53b668328e801a6bdec66987d9e2b6` and PR #913 draft documents
 - **Scope:** repository source/document mapping; no runtime changes, deployment, migrations, credentials, or production operations
 
@@ -8,7 +8,7 @@
 
 NAEOS already has useful enforcement and persistence primitives, but no complete remotely callable, cross-process execution lifecycle is proven. The remote protocol must be implemented as a new orchestration boundary that composes existing governance policy and guarded runtime enforcement, not as a second policy engine and not as a decision endpoint followed by adapter-local execution.
 
-The safest path is staged: ratify the contract; prove storage primitives and identity boundary in isolated tests; implement a durable invocation repository; compose authorization revalidation with guarded dispatch; then add the transport and adapter clients. Staging runtime acceptance is a gate before any production discussion.
+The safest path is staged: translate the ratified WP0 architecture baseline into a protocol-specific contract; prove storage primitives and identity boundary in isolated CI/ephemeral PostgreSQL tests; implement a durable invocation repository; compose authorization revalidation with guarded dispatch; then add transport and adapter clients. Staging runtime acceptance remains a separate gate, and no staging access is authorized here.
 
 ## 1. Existing component mapping
 
@@ -40,20 +40,21 @@ The safest path is staged: ratify the contract; prove storage primitives and ide
 
 ## 3. Recommended implementation sequence
 
-### Phase A — Contract ratification (docs-only)
-- Review ADR-REMOTE-EXECUTION-PROTOCOL and wire draft against existing ADR-001, Stage 2 separation, action-ledger persistence contract, and readiness audit.
-- Resolve identity mechanism/audience, tenant/principal scope, canonicalization and candidate payload references, effect classification/idempotency, state transitions, receipt integrity/key custody, and operator reconciliation.
-- Freeze contract version and transition table before implementation.
+### Phase A — Protocol-specific contract completion (docs-only)
+- Reconcile protocol ADR/wire draft with the ratified WP0-01..12 architecture baseline, existing ADR-001, Stage 2 separation, action-ledger persistence contract, and readiness audit.
+- Close protocol-specific details: identity provider/audience and tenant mapping; canonical wire fields and payload refs; effect classification; state transition table; receipt integrity/key custody; approval semantics; evidence authorities and operator reconciliation.
+- Freeze protocol/schema version and transition table before implementation.
 
-**Exit:** approved ADR + schema/contract review; security owners sign off on threat model and open decisions.
+**Exit:** protocol-specific contract review and threat-model closure for the implementation slice; operational gates remain separate.
 
-### Phase B — Persistence proof (isolated staging test DB; synthetic actions only)
+### Phase B — Persistence proof (CI/ephemeral isolated PostgreSQL; synthetic actions only)
 - Design invocation aggregate: immutable request binding, scoped idempotency binding, invocation state, dispatch attempts, append-only event chain, receipt/evidence references.
 - Enforce database unique constraints for scoped idempotency and dispatch claims; transactionally create intent and initial event.
 - Add repository contract tests using PostgreSQL, independent connections and processes; include rollback/fault injection, race and recovery.
 - Verify least-privilege runtime/migrator/verifier roles and DDL denial for runtime; no external tool dispatch.
+- Use CI ephemeral PostgreSQL or an explicitly isolated ephemeral test instance; synthetic-only data and outbound network deny-by-default. No staging connection, schema migration, role provisioning, or credentials in this work.
 
-**Exit:** concurrency/restart/transaction/role matrix is PASS with exact commit/test/database evidence; otherwise BLOCKED.
+**Exit:** concurrency/restart/transaction/role matrix is PASS with exact commit/test/database evidence; otherwise BLOCKED. This exit is test evidence only and does not authorize staging access or deployment.
 
 ### Phase C — Lifecycle coordinator and guarded dispatch
 - Compose one authoritative governance policy contract and final revalidation.
