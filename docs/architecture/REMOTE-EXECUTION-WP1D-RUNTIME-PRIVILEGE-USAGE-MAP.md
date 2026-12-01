@@ -96,3 +96,35 @@ Before any grant reduction or controlled-function implementation, fill every row
 - [ ] Evidence links and exact commit/test results are attached.
 
 **Current state:** WP1d documentation establishes the mapping framework and known baseline. Exhaustive source mapping and executable verification remain **BLOCKED** until the current repository checkout and disposable PostgreSQL test environment are inspected and run.
+
+
+## 8. Source-grounded call-site mapping (main at base commit b36702e3)
+
+This section was added after reviewing the repository tree and the source files listed below. It is a static audit, not a test run. The relevant files are `internal/controlplane/postgres_repositories.go`, `internal/controlplane/postgres_ledger_repository.go`, `internal/controlplane/postgres_ledger.go`, and the control-plane Supabase migrations.
+
+| Method / workflow | SQL observed | Required table privilege | Notes / risk |
+|---|---|---|---|
+| `PostgresPolicyRepository.PutVersion` | advisory lock; SELECT active pointer FOR UPDATE; INSERT policy_versions; SELECT version payload; INSERT/UPDATE active pointer | policy_versions SELECT+INSERT; active_policies SELECT+INSERT+UPDATE | Transactional; policy version insert is immutable and conflict-safe; direct runtime active-pointer write required by current implementation |
+| `Active`, `Version`, `CheckActive` | SELECT active pointer joined to version; SELECT version payload | active_policies SELECT; policy_versions SELECT | Reads active status and integrity checks |
+| `PostgresGrantRepository.Create` | advisory lock; SELECT by agent; INSERT grants | grants SELECT+INSERT | Transactional; one grant per agent enforced by code lookup but source migration must confirm unique constraint behavior |
+| `Get`, `GetByAgent` | SELECT grant payload by grant_id/agent_id | grants SELECT | Read payload and validate required identifiers |
+| `Revoke` | SELECT grant FOR UPDATE; UPDATE status/revocation/payload | grants SELECT+UPDATE | Transactional lifecycle transition; locks row, updates only active grant |
+| `PostgresApprovalRepository.Create` | INSERT pending approval | approvals INSERT | Required columns include approver and artifact hash; validation in repository |
+| `Get` | SELECT approval row by ID | approvals SELECT | Reads status, approver, expiration and artifact metadata |
+| `Transition` | expiry SELECT; conditional UPDATE status/timestamps; re-read | approvals SELECT+UPDATE | CAS status check; expiry guard; requires testing actor/approver authorization outside repository boundary |
+| `PostgresLedgerRepository.Append` (delegates to ledger) | controlled append function path | EXECUTE append function; function performs ledger head/event access as owner | Do not grant direct ledger-head or event writes to runtime |
+| `ClaimExecution` | SELECT active policy/version FOR SHARE; SELECT grant FOR SHARE; conditional UPDATE approval to consumed; SELECT read_ledger_head; append event | active_policies SELECT; policy_versions SELECT; grants SELECT; approvals SELECT+UPDATE; EXECUTE read_ledger_head and append_ledger_event | Atomic transaction fences policy activation/revocation and single-use approval; test rollback/concurrency |
+| Ledger repository read/list/search methods | ledger chain/event reads and accessor | ledger_events SELECT and accessor EXECUTE as applicable | Verify full-chain integrity and row visibility; inspect every method/call site before narrowing |
+
+### Source-level constraints and audit cautions
+
+- Policy repository writes the active pointer directly; this is a clear candidate for a controlled activation function, but the replacement contract must preserve version ordering, advisory-lock serialization, immutable snapshots, and transaction semantics.
+- Grant repository performs a check-then-insert under advisory lock, plus row-locking revoke. Privilege narrowing must preserve duplicate-agent exclusion and revoke/claim serialization; confirm relevant indexes/constraints in the migration.
+- Approval repository supports status transitions with compare-and-set predicates. The SQL repository itself does not prove the actor is authorized to approve; identity/authorization checks are higher-level and must be traced separately.
+- Atomic execution claim requires SELECT on active policy/version/grant, UPDATE on approval (when supplied), and execute access to both ledger functions. All are in a single transaction.
+- SECURITY DEFINER function ownership is determined by the migration execution context in the reviewed migration; no dedicated owner role is pinned in these source files. This must be verified against catalog state in disposable CI.
+- RLS policy scope for runtime is broad on active policies/grants/approvals (`FOR ALL` with true predicates), with table grants restricting the current SQL surface. A narrow function/API boundary is the proposed direction, not yet implemented.
+
+### Audit completeness boundary
+
+This focused mapping covers repository SQL in the files reviewed. It does not yet cover every constructor, service call-site, migration evolution, runtime database role configuration, external auth path, or every ledger read method. Those are still required before calling the audit exhaustive. No Go test, PostgreSQL integration test, migration, or catalog probe was executed by this review.
