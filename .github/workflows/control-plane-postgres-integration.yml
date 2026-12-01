@@ -62,18 +62,21 @@ jobs:
           CREATE ROLE authenticated NOLOGIN;
           CREATE ROLE service_role NOLOGIN;
           CREATE DATABASE naeos_control_plane_test;
+          CREATE DATABASE naeos_control_plane_go_test;
           SQL
       - name: Apply Control Plane migrations to ephemeral PostgreSQL
         env:
           PGPASSWORD: postgres
         run: |
           set -euo pipefail
-          db="postgres://postgres@localhost:5432/naeos_control_plane_test?sslmode=disable"
-          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000100_production_control_plane.sql
-          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_control_plane_ledger_head_reader.sql
-          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
-          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
-          psql "$db" -v ON_ERROR_STOP=1 <<'SQL'
+          for database in naeos_control_plane_test naeos_control_plane_go_test; do
+            db="postgres://postgres@localhost:5432/$database?sslmode=disable"
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000100_production_control_plane.sql
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_control_plane_ledger_head_reader.sql
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
+          done
+          psql "postgres://postgres@localhost:5432/postgres?sslmode=disable" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE naeos_control_plane_login LOGIN INHERIT PASSWORD 'ephemeral-ci-only';
           GRANT naeos_control_plane_runtime TO naeos_control_plane_login;
           SQL
@@ -245,6 +248,6 @@ jobs:
           SQL
       - name: Run PostgreSQL ledger and repository integration tests
         env:
-          NAEOS_CONTROLPLANE_TEST_DATABASE_URL: postgres://naeos_control_plane_login:ephemeral-ci-only@localhost:5432/naeos_control_plane_test?sslmode=disable
-          NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/naeos_control_plane_test?sslmode=disable
+          NAEOS_CONTROLPLANE_TEST_DATABASE_URL: postgres://naeos_control_plane_login:ephemeral-ci-only@localhost:5432/naeos_control_plane_go_test?sslmode=disable
+          NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/naeos_control_plane_go_test?sslmode=disable
         run: go test -race -count=1 -timeout 120s -run '^TestPostgres(LedgerIntegrationConcurrentAppendAndReload|RepositoriesIntegrationLifecycleAndSingleUse)$' ./internal/controlplane/
