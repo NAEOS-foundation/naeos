@@ -108,3 +108,19 @@ Implementation remains blocked until source-level review establishes:
 - append-only event integrity mechanism and receipt/key-custody decision.
 
 No staging credentials, Supabase connection, runtime dispatch, endpoint activation, production changes or deployments are authorized by this plan.
+
+## 9. Source audit findings (reviewed against main)
+
+Reviewed the existing workflow and migration source on the current main snapshot. These are observations, not WP1 implementation evidence:
+
+- **CI isolation:** the workflow provisions PostgreSQL 17.6 as a GitHub Actions service and creates a separate `naeos_control_plane_test` database. The integration test uses the explicit `NAEOS_CONTROLPLANE_TEST_DATABASE_URL`; an admin URL is separately scoped to the disposable CI database. This is a strong existing isolation pattern.
+- **Target guard:** the workflow hardcodes localhost/ephemeral service URLs and runs only in GitHub Actions. The new WP1 harness must still explicitly verify its database identity and reject non-ephemeral hosts/targets rather than relying solely on environment variable naming.
+- **Network policy gap:** the current workflow does not contain an explicit outbound-network-deny step or job-level network isolation policy. WP1 cannot claim outbound deny-by-default until this is implemented and evidenced; synthetic test data and no provider dispatch remain mandatory meanwhile.
+- **Role separation:** the migration defines `naeos_control_plane_runtime` as NOLOGIN, non-superuser, non-creator, and NOBYPASSRLS, and CI grants a separate login membership. This is a useful baseline for the existing control-plane ledger, but not proof of the future invocation-store role matrix.
+- **Privilege concern to resolve:** the current control-plane runtime role is granted INSERT on `policy_versions`, UPDATE on `active_policies`, and INSERT/UPDATE on `grants`. This permits policy/grant mutation through the DB role contract and conflicts with a strict runtime-versus-policy/grant-authoring separation. Do not assume the current role satisfies WP1 least-privilege acceptance; design dedicated roles or narrow procedures and add explicit denial tests. This observation is an audit finding for follow-up, not an authorization to change existing roles or migrations in this docs PR.
+- **Ledger integrity baseline:** ledger event rows are SELECT-only to the runtime role and protected by mutation triggers; append and head read are through narrowly scoped SECURITY DEFINER functions. These controls are useful reference patterns, but the new invocation aggregate needs independent review of function ownership, search_path, grants, and event integrity.
+- **Coverage limitation:** the current workflow selects two integration tests (ledger append/concurrency/reload and repository lifecycle/single-use). Existing source includes reconciliation tests, but the workflow command does not select the reconciliation test by name. WP1 test expansion must explicitly select new tests and record the actual run evidence.
+
+### Audit status
+
+Source review is **PARTIAL**. CI target isolation pattern and existing ledger-role pattern are identified; explicit outbound isolation, database target verification, policy/grant-authoring privilege separation, and WP1-specific transaction/role proof remain **BLOCKED** until implementation and executed evidence. No test was run from this review environment.
