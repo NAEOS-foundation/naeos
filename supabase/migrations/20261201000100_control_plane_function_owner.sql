@@ -91,6 +91,13 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM pg_catalog.pg_auth_members
+    WHERE roleid = v_owner_oid OR member = v_owner_oid
+  ) THEN
+    RAISE EXCEPTION 'function-owner role must have no role memberships or members';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_auth_members
     WHERE roleid = v_owner_oid AND member = v_runtime_oid
   ) THEN
     RAISE EXCEPTION 'runtime must not be a member of function-owner role';
