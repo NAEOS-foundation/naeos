@@ -89,8 +89,38 @@ func TestJWKSValidatorValidatesServiceJWT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	if claims.Sub != "naeos-intelligence" || !hasJWTClaimScope(claims, "naeos:repository:read") {
+	if claims.Issuer != "https://issuer.example" || claims.Sub != "naeos-intelligence" || claims.ClientID != "" || !hasJWTClaimScope(claims, "naeos:repository:read") {
 		t.Fatalf("unexpected service identity or scope: %+v", claims)
+	}
+}
+
+func TestJWKSValidatorPreservesSubjectAndClientIDSeparately(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	input := defaultTestServiceClaims()
+	input.Subject = "human-subject-123"
+	input.ClientID = "machine-client-456"
+
+	claims, err := validator.Validate(context.Background(), makeTestServiceToken(t, key, input))
+	if err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if claims.Issuer != input.Issuer || claims.Sub != input.Subject || claims.ClientID != input.ClientID {
+		t.Fatalf("claims collapsed or changed principal fields: got issuer=%q sub=%q client_id=%q", claims.Issuer, claims.Sub, claims.ClientID)
+	}
+}
+
+func TestJWKSValidatorDoesNotPromoteClientIDToSubject(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	input := defaultTestServiceClaims()
+	input.Subject = ""
+	input.ClientID = "machine-client-456"
+
+	claims, err := validator.Validate(context.Background(), makeTestServiceToken(t, key, input))
+	if err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if claims.Sub != "" || claims.ClientID != input.ClientID {
+		t.Fatalf("client-only token must not be represented as a subject: got sub=%q client_id=%q", claims.Sub, claims.ClientID)
 	}
 }
 
