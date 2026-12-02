@@ -457,4 +457,3 @@ func TestRepositoryReadRejectsClientIDOnlyWithoutGitHubSideEffect(t *testing.T) 
 		t.Fatalf("invalid identity caused %d GitHub outbound calls; want 0", outboundCalls)
 	}
 }
-
