@@ -206,3 +206,5 @@ Until these gates pass, policy publication/activation, grant lifecycle, and appr
 - Revocation visibility/consistency bound across runtime replicas.
 
 No implementation should guess these decisions.
+
+Implementation PRs must map every existing Go write call site to exactly one operation in this contract before any privilege is revoked. Any unmapped call site is a release blocker; do not preserve it through a generic writer function.
