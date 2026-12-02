@@ -196,15 +196,12 @@ func (v *JWKSValidator) Validate(ctx context.Context, token string) (*JWTClaims,
 		(claims.NotBefore != 0 && claims.NotBefore > now) || (claims.IssuedAt != 0 && claims.IssuedAt > now+60) {
 		return nil, errors.New("service JWT claims failed validation")
 	}
-	subject := strings.TrimSpace(claims.ClientID)
-	if subject == "" {
-		subject = strings.TrimSpace(claims.Subject)
-	}
-	if subject == "" {
-		return nil, errors.New("service JWT has no client identity")
+	if strings.TrimSpace(claims.Subject) == "" && strings.TrimSpace(claims.ClientID) == "" {
+		return nil, errors.New("service JWT has no subject or client identity")
 	}
 	return &JWTClaims{
-		Sub:       subject,
+		Issuer:    claims.Issuer,
+		Sub:       claims.Subject,
 		ClientID:  claims.ClientID,
 		ExpiresAt: claims.Expires,
 		IssuedAt:  claims.IssuedAt,
