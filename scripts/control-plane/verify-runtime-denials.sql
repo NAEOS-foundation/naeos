@@ -7,9 +7,9 @@ INSERT INTO naeos_control_plane.policy_versions(policy_id, version, policy)
 VALUES ('ci-denial-probe', 1, '{"probe":true}'::jsonb)
 ON CONFLICT (policy_id, version) DO NOTHING;
 
-INSERT INTO naeos_control_plane.active_policies(policy_id, version)
-VALUES ('ci-denial-probe', 1)
-ON CONFLICT (policy_id) DO UPDATE SET version = EXCLUDED.version;
+INSERT INTO naeos_control_plane.active_policies(policy_id, version, updated_at)
+VALUES ('ci-denial-probe', 1, TIMESTAMPTZ '2000-01-01 00:00:00+00')
+ON CONFLICT (policy_id) DO UPDATE SET version = EXCLUDED.version, updated_at = EXCLUDED.updated_at;
 
 INSERT INTO naeos_control_plane.grants(
   grant_id, agent_id, policy_id, policy_version, status, expires_at, grant_payload
@@ -51,7 +51,7 @@ BEGIN
   v_denied := FALSE;
   BEGIN
     UPDATE naeos_control_plane.active_policies
-    SET version = 1 WHERE policy_id = 'ci-denial-probe';
+    SET updated_at = now() WHERE policy_id = 'ci-denial-probe';
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'probe_write_succeeded';
   EXCEPTION
     WHEN insufficient_privilege THEN v_denied := TRUE;
@@ -145,9 +145,9 @@ BEGIN
   END;
   IF NOT v_denied THEN v_allowed := array_append(v_allowed, 'CREATE ROLE'); END IF;
 
-  IF cardinality(v_allowed) > 0 THEN
-    RAISE EXCEPTION 'runtime privilege boundary FAILED; unexpectedly allowed: %', array_to_string(v_allowed, ', ');
-  END IF;
+  -- Preserve the findings in a session GUC so the role can be reset and
+  -- post-probe state can be checked before the job is failed.
+  PERFORM pg_catalog.set_config('naeos.runtime_denial_allowed', array_to_string(v_allowed, ','), FALSE);
 END
 $probe$;
 
@@ -167,8 +167,19 @@ BEGIN
 
   IF (SELECT status FROM naeos_control_plane.grants WHERE grant_id = 'ci-denial-probe-grant') <> 'active'
      OR (SELECT status FROM naeos_control_plane.approvals WHERE approval_id = 'ci-denial-probe-approval') <> 'pending'
-     OR (SELECT version FROM naeos_control_plane.active_policies WHERE policy_id = 'ci-denial-probe') <> 1 THEN
+     OR (SELECT version FROM naeos_control_plane.active_policies WHERE policy_id = 'ci-denial-probe') <> 1
+     OR (SELECT updated_at FROM naeos_control_plane.active_policies WHERE policy_id = 'ci-denial-probe') <> TIMESTAMPTZ '2000-01-01 00:00:00+00' THEN
     RAISE EXCEPTION 'seeded policy/grant/approval state changed during denial probes';
   END IF;
 END
 $state$;
+
+DO $result$
+DECLARE
+  v_allowed TEXT := current_setting('naeos.runtime_denial_allowed', TRUE);
+BEGIN
+  IF coalesce(v_allowed, '') <> '' THEN
+    RAISE EXCEPTION 'runtime privilege boundary FAILED; unexpectedly allowed: %', v_allowed;
+  END IF;
+END
+$result$;
