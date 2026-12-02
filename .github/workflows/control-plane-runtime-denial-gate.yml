@@ -1,0 +1,73 @@
+name: Control Plane Runtime Denial Gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/control-plane-runtime-denial-gate.yml'
+      - 'scripts/control-plane/verify-runtime-denials.sql'
+      - 'supabase/migrations/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/control-plane-runtime-denial-gate.yml'
+      - 'scripts/control-plane/verify-runtime-denials.sql'
+      - 'supabase/migrations/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: control-plane-runtime-denials-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime-denial-probes:
+    name: Runtime Denial and Zero-Side-Effect Probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Create isolated disposable database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql "postgres://postgres@localhost:5432/postgres?sslmode=disable" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN;
+          CREATE DATABASE naeos_control_plane_denial_test;
+          SQL
+      - name: Apply Control Plane migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          db="postgres://postgres@localhost:5432/naeos_control_plane_denial_test?sslmode=disable"
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000100_production_control_plane.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_control_plane_ledger_head_reader.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
+      - name: Verify direct mutation and DDL denial with zero side effects
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql "postgres://postgres@localhost:5432/naeos_control_plane_denial_test?sslmode=disable" \
+            -v ON_ERROR_STOP=1 -f scripts/control-plane/verify-runtime-denials.sql
