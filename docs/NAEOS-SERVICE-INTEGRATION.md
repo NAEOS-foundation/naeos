@@ -4,6 +4,8 @@
 
 NAEOS Core serves `GET /api/v1/repositories/{owner}/{name}` for authenticated clients that present an RS256 service JWT with `naeos:repository:read`. The endpoint reads metadata from GitHub, requires an exact owner/repository entry in `NAEOS_GITHUB_ALLOWED_REPOSITORIES`, and records successful reads in the Core audit log. It does not write to GitHub.
 
+The repository service JWT profile must include a stable, non-empty `sub` identifying the authenticated service principal. `client_id` is a separate OAuth client identifier and is preserved independently; it is never a substitute for `sub`. The configured issuer must be verified to emit this claim shape before rollout. A token with `client_id` but no `sub` is rejected. Do not use a client-only token profile with this endpoint.
+
 The API keeps the existing HS256 user-token path. Configure `NAEOS_API_JWKS_ISSUER`, `NAEOS_API_JWKS_AUDIENCE`, and `NAEOS_API_JWKS_URL` to enable the additional service JWT verifier. This enables authentication for the repository route only; use `naeos api --auth --secret ...` to enable the existing user authentication on other API routes. A service token is restricted to GET on the repository route and must carry the repository-read scope. Set `GITHUB_TOKEN` to a least-privilege GitHub token if private repositories or higher API rate limits are needed.
 
 ## CRM → Intelligence → Core
