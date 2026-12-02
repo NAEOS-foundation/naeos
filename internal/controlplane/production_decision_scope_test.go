@@ -41,4 +41,3 @@ func TestProductionAuthorizationAcceptsDecisionWriteScopeInScopeString(t *testin
 	}
 }
 
-var _ = http.StatusForbidden
