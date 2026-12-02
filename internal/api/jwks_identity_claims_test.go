@@ -17,6 +17,9 @@ func TestJWKSValidatorPreservesSubjectAndClientIDSeparately(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
+	if claims.Issuer != input.Issuer {
+		t.Fatalf("Issuer = %q, want %q", claims.Issuer, input.Issuer)
+	}
 	if claims.Sub != input.Subject {
 		t.Fatalf("Sub = %q, want JWT sub %q", claims.Sub, input.Subject)
 	}
