@@ -201,6 +201,7 @@ func (v *JWKSValidator) Validate(ctx context.Context, token string) (*JWTClaims,
 		return nil, errors.New("service JWT has no subject identity")
 	}
 	return &JWTClaims{
+		Issuer:    claims.Issuer,
 		Sub:       subject,
 		ClientID:  strings.TrimSpace(claims.ClientID),
 		ExpiresAt: claims.Expires,
