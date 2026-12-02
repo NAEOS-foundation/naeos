@@ -110,6 +110,10 @@ func (r *ProductionRuntime) authorizationHandler() http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid bearer token"})
 			return
 		}
+		if !hasDecisionWriteScope(claims) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "control plane decision write scope required"})
+			return
+		}
 		req.Body = http.MaxBytesReader(w, req.Body, maxAuthorizationRequestBytes)
 		decoder := json.NewDecoder(req.Body)
 		decoder.DisallowUnknownFields()
@@ -226,6 +230,25 @@ func (r *ProductionRuntime) reconciliationHandler() http.Handler {
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"event": event, "sequence": sequence})
 	})
+}
+
+const controlPlaneDecisionWriteScope = "naeos:control-plane:decision:write"
+
+func hasDecisionWriteScope(claims *api.JWTClaims) bool {
+	if claims == nil {
+		return false
+	}
+	for _, scope := range strings.Fields(claims.Scope) {
+		if scope == controlPlaneDecisionWriteScope {
+			return true
+		}
+	}
+	for _, scope := range claims.Scopes {
+		if strings.TrimSpace(scope) == controlPlaneDecisionWriteScope {
+			return true
+		}
+	}
+	return false
 }
 
 func hasReconciliationScope(claims *api.JWTClaims) bool {

@@ -392,3 +392,68 @@ func TestJWKSValidatorWarmupLoadsES256JWKFromEndpoint(t *testing.T) {
 		t.Fatalf("loaded JWKS key type = %T; want *ecdsa.PublicKey", validator.keys["ec-key"])
 	}
 }
+
+func TestRepositoryReadAcceptsDistinctSubjectAndClientID(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	server := NewServer(":0", &AuthConfig{Enabled: false, ServiceJWKS: validator})
+	t.Setenv("NAEOS_GITHUB_ALLOWED_REPOSITORIES", "owner/repo")
+	outboundCalls := 0
+	server.githubClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		outboundCalls++
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"id":123,"name":"repo","full_name":"owner/repo","default_branch":"main","html_url":"https://github.com/owner/repo"}`)),
+			Request:    request,
+		}, nil
+	})}
+
+	claims := defaultTestServiceClaims()
+	claims.Subject = "naeos-intelligence"
+	claims.ClientID = "naeos-repository-reader"
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/repositories/owner/repo", nil)
+	request.Header.Set("Authorization", "Bearer "+makeTestServiceToken(t, key, claims))
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("repository read status = %d, want 200: %s", response.Code, response.Body.String())
+	}
+	if outboundCalls != 1 {
+		t.Fatalf("GitHub outbound calls = %d, want exactly 1", outboundCalls)
+	}
+	verified, err := validator.Validate(context.Background(), makeTestServiceToken(t, key, claims))
+	if err != nil {
+		t.Fatalf("Validate service token: %v", err)
+	}
+	if verified.Sub != claims.Subject || verified.ClientID != claims.ClientID {
+		t.Fatalf("verified identity = (sub=%q, client_id=%q), want (%q, %q)",
+			verified.Sub, verified.ClientID, claims.Subject, claims.ClientID)
+	}
+}
+
+func TestRepositoryReadRejectsClientIDOnlyWithoutGitHubSideEffect(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	server := NewServer(":0", &AuthConfig{Enabled: false, ServiceJWKS: validator})
+	t.Setenv("NAEOS_GITHUB_ALLOWED_REPOSITORIES", "owner/repo")
+	outboundCalls := 0
+	server.githubClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		outboundCalls++
+		return nil, errors.New("unexpected GitHub request for invalid identity")
+	})}
+
+	claims := defaultTestServiceClaims()
+	claims.Subject = ""
+	claims.ClientID = "naeos-repository-reader"
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/repositories/owner/repo", nil)
+	request.Header.Set("Authorization", "Bearer "+makeTestServiceToken(t, key, claims))
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("client_id-only repository read status = %d, want 401: %s", response.Code, response.Body.String())
+	}
+	if outboundCalls != 0 {
+		t.Fatalf("invalid identity caused %d GitHub outbound calls; want 0", outboundCalls)
+	}
+}
