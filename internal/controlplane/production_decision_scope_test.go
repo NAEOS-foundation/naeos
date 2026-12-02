@@ -40,4 +40,3 @@ func TestProductionAuthorizationAcceptsDecisionWriteScopeInScopeString(t *testin
 		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 }
-
