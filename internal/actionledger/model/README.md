@@ -33,3 +33,11 @@ execution, retry orchestration, or provider reconciliation.
 
 Tests are pure-model unit tests. Missing integration infrastructure is not
 considered PASS; it remains BLOCKED pending separately gated WP2 scope.
+
+## WP1-B reliability verification
+
+The WP1-B test suite exercises deterministic replay across a complete lifecycle,
+caller-input immutability, rejection of semantically corrupted event streams,
+and fuzzed malformed-event mutations. These tests validate reducer behavior
+only; they do not provide cryptographic tamper evidence or authenticate event
+provenance. Fuzzing is a test technique, not a production security boundary.
