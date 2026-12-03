@@ -120,7 +120,7 @@ func (s *StateManager) BeginDestroy(project string, provider CloudProvider) erro
 		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to create destroy quarantine", err)
 	}
 
-	_, writeErr := file.WriteString(time.Now().UTC().Format(time.RFC3339Nano) + "\\n")
+	_, writeErr := file.WriteString(time.Now().UTC().Format(time.RFC3339Nano) + "\n")
 	syncErr := file.Sync()
 	closeErr := file.Close()
 	if writeErr != nil {
