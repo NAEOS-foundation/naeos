@@ -97,22 +97,21 @@ func destroyAdapter(a CloudAdapter, config *DeployConfig, provider CloudProvider
 }
 
 func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provider CloudProvider, tempDirPrefix string, pool *RunnerPool, sm *StateManager) error {
-	if err := sm.CheckDestroyPending(config.Project, provider); err != nil {
+	// Atomically admit exactly one destroy operation before reading mutable state.
+	// The marker remains until successful cleanup, including across process restarts.
+	if err := sm.BeginDestroy(config.Project, provider); err != nil {
 		return err
 	}
 	if tr, pooled := pool.Get(config.Project, provider); pooled {
-		if err := sm.BeginDestroy(config.Project, provider); err != nil {
-			return err
-		}
 		if err := tr.ApplyDestroy(); err != nil {
 			// A failed destroy may have partially mutated provider resources. Do not
 			// fall through to another Terraform invocation without reconciliation.
 			return err
 		}
+		pool.Remove(config.Project, provider)
 		if err := sm.Delete(config.Project, provider); err != nil {
 			return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but quarantine cleanup failed; project remains blocked", err)
 		}
-		pool.Remove(config.Project, provider)
 		return nil
 	}
 
@@ -129,9 +128,6 @@ func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provid
 		tr := NewTerraformRunner(record.TerraformDir)
 		if runner := getRunner(a); runner != nil {
 			tr.Runner = runner
-		}
-		if err := sm.BeginDestroy(config.Project, provider); err != nil {
-			return err
 		}
 		if derr := tr.DestroyAll(); derr != nil {
 			// Terraform may have completed some provider operations before failing.
@@ -167,9 +163,6 @@ func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provid
 		tr.Runner = runner
 	}
 	if err := tr.writeHCL(tf); err != nil {
-		return err
-	}
-	if err := sm.BeginDestroy(config.Project, provider); err != nil {
 		return err
 	}
 	if err := tr.DestroyAll(); err != nil {
