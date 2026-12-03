@@ -53,17 +53,39 @@ func (s *StateManager) deploymentPath(project, provider string) string {
 	return filepath.Join(s.baseDir, project, provider, "deployment.json")
 }
 
-// CheckDestroyPending rejects normal operations while a previous destroy is unresolved.
-func (s *StateManager) CheckDestroyPending(project string, provider CloudProvider) error {
+// destroyPaths returns validated paths beneath the configured cloud-state root.
+func (s *StateManager) destroyPaths(project string, provider CloudProvider) (string, string, error) {
 	if err := securityext.ValidatePluginName(project); err != nil {
-		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid project name", err)
+		return "", "", naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid project name", err)
 	}
 	if err := securityext.ValidatePluginName(string(provider)); err != nil {
-		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid provider name", err)
+		return "", "", naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid provider name", err)
 	}
 
-	path := filepath.Join(s.baseDir, project, string(provider), destroyPendingFile)
-	_, err := os.Stat(path)
+	relative := filepath.Join(project, string(provider), destroyPendingFile)
+	if !filepath.IsLocal(relative) {
+		return "", "", naeoserrors.New(naeoserrors.ErrValidation, "destroy quarantine path must be local")
+	}
+	root, err := filepath.Abs(s.baseDir)
+	if err != nil {
+		return "", "", naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to resolve cloud state root", err)
+	}
+	dir := filepath.Join(root, project, string(provider))
+	path := filepath.Join(root, relative)
+	rel, err := filepath.Rel(root, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", "", naeoserrors.New(naeoserrors.ErrValidation, "destroy quarantine path escapes cloud state root")
+	}
+	return dir, path, nil
+}
+
+// CheckDestroyPending rejects normal operations while a previous destroy is unresolved.
+func (s *StateManager) CheckDestroyPending(project string, provider CloudProvider) error {
+	_, path, err := s.destroyPaths(project, provider)
+	if err != nil {
+		return err
+	}
+	_, err = os.Stat(path)
 	if err == nil {
 		return naeoserrors.New(naeoserrors.ErrConflict, "destroy outcome is unresolved; explicit operator reconciliation is required")
 	}
@@ -77,19 +99,19 @@ func (s *StateManager) CheckDestroyPending(project string, provider CloudProvide
 // The marker is intentionally not cleared by retries; successful destroy cleanup
 // removes it together with the deployment state.
 func (s *StateManager) BeginDestroy(project string, provider CloudProvider) error {
-	if err := securityext.ValidatePluginName(project); err != nil {
-		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid project name", err)
-	}
-	if err := securityext.ValidatePluginName(string(provider)); err != nil {
-		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid provider name", err)
+	dir, path, err := s.destroyPaths(project, provider)
+	if err != nil {
+		return err
 	}
 
-	dir := filepath.Join(s.baseDir, project, string(provider))
+	// #nosec G703 -- project/provider are validated as local single path components;
+	// destroyPaths also checks filepath.IsLocal and verifies containment beneath baseDir.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to create destroy quarantine directory", err)
 	}
 
-	path := filepath.Join(dir, destroyPendingFile)
+	// #nosec G703 -- path is returned only by destroyPaths after local-path and
+	// base-directory containment validation; O_EXCL prevents replacement of an existing marker.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		if os.IsExist(err) {
@@ -98,7 +120,7 @@ func (s *StateManager) BeginDestroy(project string, provider CloudProvider) erro
 		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to create destroy quarantine", err)
 	}
 
-	_, writeErr := file.WriteString(time.Now().UTC().Format(time.RFC3339Nano) + "\n")
+	_, writeErr := file.WriteString(time.Now().UTC().Format(time.RFC3339Nano) + "\\n")
 	syncErr := file.Sync()
 	closeErr := file.Close()
 	if writeErr != nil {
@@ -110,7 +132,6 @@ func (s *StateManager) BeginDestroy(project string, provider CloudProvider) erro
 	if closeErr != nil {
 		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to close destroy quarantine", closeErr)
 	}
-
 	return nil
 }
 
