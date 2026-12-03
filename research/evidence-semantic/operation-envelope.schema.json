@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://naeos.dev/schemas/research/operation-envelope-v1.json",
+  "title": "NAEOS Research Operation Envelope v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "operation_id",
+    "principal_id",
+    "action",
+    "target_provider",
+    "target_resource",
+    "requested_effect",
+    "parameter_digest",
+    "execution_id",
+    "created_at",
+    "expires_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "operation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "principal_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "action": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "target_provider": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "target_resource": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "requested_effect": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "parameter_digest": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "execution_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "expires_at": { "type": "string", "format": "date-time" }
+  }
+}
