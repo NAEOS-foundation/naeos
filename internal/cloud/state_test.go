@@ -311,3 +311,15 @@ func TestDestroyPendingHelperProcess(t *testing.T) {
 		t.Fatalf("begin destroy in helper process: %v", err)
 	}
 }
+
+func TestDestroyPathsRejectTraversal(t *testing.T) {
+	sm := NewStateManagerWithDir(t.TempDir())
+	for _, project := range []string{"../escape", "nested/project", "..", ""} {
+		if _, _, err := sm.destroyPaths(project, AWS); err == nil {
+			t.Errorf("expected project %q to be rejected", project)
+		}
+	}
+	if _, _, err := sm.destroyPaths("valid-project", CloudProvider("../escape")); err == nil {
+		t.Fatal("expected traversal provider to be rejected")
+	}
+}
