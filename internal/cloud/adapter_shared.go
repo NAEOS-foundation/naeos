@@ -4,7 +4,6 @@
 package cloud
 
 import (
-	"log/slog"
 	"time"
 
 	naeoserr "github.com/NAEOS-foundation/naeos/internal/errors"
