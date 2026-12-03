@@ -11,6 +11,12 @@ import (
 	"time"
 )
 
+type domainVote struct {
+	state      ObservationState
+	observedAt time.Time
+	conflict   bool
+}
+
 // Reduce validates operation binding and freshness, then derives a conservative
 // semantic state. It never treats dispatch or attempt evidence as proof of effect.
 func Reduce(op OperationEnvelope, observations []Observation, policy Policy, now time.Time) Result {
@@ -28,7 +34,7 @@ func Reduce(op OperationEnvelope, observations []Observation, policy Policy, now
 		return result
 	}
 
-	domains := map[string]ObservationState{}
+	domains := map[string]domainVote{}
 	var invalidBinding, stale bool
 	for _, obs := range observations {
 		if !obs.Authoritative {
@@ -56,12 +62,26 @@ func Reduce(op OperationEnvelope, observations []Observation, policy Policy, now
 			invalidBinding = true
 			continue
 		}
-		// A trust domain contributes at most one semantic vote. If one domain
-		// reports mutually exclusive terminal states, preserve the conflict.
-		if previous, exists := domains[obs.TrustDomain]; exists && previous != obs.State {
-			domains[obs.TrustDomain] = ""
-		} else if !exists {
-			domains[obs.TrustDomain] = obs.State
+
+		previous, exists := domains[obs.TrustDomain]
+		if !exists {
+			domains[obs.TrustDomain] = domainVote{state: obs.State, observedAt: obs.ObservedAt}
+			continue
+		}
+		if isTerminal(previous.state) && isTerminal(obs.State) && previous.state != obs.State {
+			previous.conflict = true
+			domains[obs.TrustDomain] = previous
+			continue
+		}
+		if obs.ObservedAt.Equal(previous.observedAt) && previous.state != obs.State {
+			previous.conflict = true
+			domains[obs.TrustDomain] = previous
+			continue
+		}
+		// Non-terminal lifecycle progression is resolved by observation time.
+		// A trust domain still contributes only one vote to the final result.
+		if obs.ObservedAt.After(previous.observedAt) {
+			domains[obs.TrustDomain] = domainVote{state: obs.State, observedAt: obs.ObservedAt}
 		}
 	}
 
@@ -76,8 +96,13 @@ func Reduce(op OperationEnvelope, observations []Observation, policy Policy, now
 	}
 
 	var effectDomains, noEffectDomains, dispatchedDomains, attemptedDomains []string
-	for domain, state := range domains {
-		switch state {
+	for domain, vote := range domains {
+		if vote.conflict {
+			result.State = StateConflicting
+			result.Reason = "one trust domain supplied contradictory terminal observations"
+			return result
+		}
+		switch vote.state {
 		case ObservationEffect:
 			effectDomains = append(effectDomains, domain)
 		case ObservationNoEffect:
@@ -86,10 +111,6 @@ func Reduce(op OperationEnvelope, observations []Observation, policy Policy, now
 			dispatchedDomains = append(dispatchedDomains, domain)
 		case ObservationAttempted:
 			attemptedDomains = append(attemptedDomains, domain)
-		case "":
-			result.State = StateConflicting
-			result.Reason = "one trust domain supplied contradictory terminal observations"
-			return result
 		}
 	}
 	if len(effectDomains) > 0 && len(noEffectDomains) > 0 {
@@ -123,6 +144,10 @@ func Reduce(op OperationEnvelope, observations []Observation, policy Policy, now
 	}
 	result.Reason = "insufficient independent authoritative evidence"
 	return result
+}
+
+func isTerminal(state ObservationState) bool {
+	return state == ObservationEffect || state == ObservationNoEffect
 }
 
 func validateInputs(op OperationEnvelope, policy Policy) error {
