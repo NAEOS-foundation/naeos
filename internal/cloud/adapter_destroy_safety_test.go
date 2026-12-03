@@ -36,7 +36,8 @@ func TestDestroyAdapterPooledFailureDoesNotLaunchFallback(t *testing.T) {
 	pool := newIsolatedRunnerPool()
 	runner := &destroyFailureRunner{}
 	pool.Put(project, AWS, NewTerraformRunnerWithRunner(t.TempDir(), runner), true)
-	state := NewStateManagerWithDir(t.TempDir())
+	stateDir := t.TempDir()
+	state := NewStateManagerWithDir(stateDir)
 
 	adapter := &AWSAdapter{Runner: runner}
 	config := &DeployConfig{
@@ -58,12 +59,22 @@ func TestDestroyAdapterPooledFailureDoesNotLaunchFallback(t *testing.T) {
 	if _, ok := pool.Get(project, AWS); !ok {
 		t.Fatal("expected failed pooled runner to remain available for explicit reconciliation")
 	}
+
+	// A new StateManager instance simulates a later request or process.
+	retryState := NewStateManagerWithDir(stateDir)
+	if err := destroyAdapterWithDependencies(adapter, config, AWS, "test", pool, retryState); err == nil {
+		t.Fatal("expected subsequent pooled destroy to be quarantined")
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("quarantined retry must not invoke Terraform again, got %v", runner.calls)
+	}
 }
 
 func TestDestroyAdapterStateBackedFailureDoesNotRegeneratePlan(t *testing.T) {
 	project := "destroy-state-failure-test"
 	pool := newIsolatedRunnerPool()
-	state := NewStateManagerWithDir(t.TempDir())
+	stateDir := t.TempDir()
+	state := NewStateManagerWithDir(stateDir)
 	terraformDir := t.TempDir()
 	if err := state.Save(&DeploymentRecord{
 		Project:      project,
@@ -96,5 +107,14 @@ func TestDestroyAdapterStateBackedFailureDoesNotRegeneratePlan(t *testing.T) {
 	}
 	if _, err := state.Load(project, AWS); err != nil {
 		t.Fatalf("expected deployment state to be preserved after ambiguous failure: %v", err)
+	}
+
+	// The quarantine must survive a fresh manager instance.
+	retryState := NewStateManagerWithDir(stateDir)
+	if err := destroyAdapterWithDependencies(adapter, config, AWS, "test", pool, retryState); err == nil {
+		t.Fatal("expected subsequent state-backed destroy to be quarantined")
+	}
+	if len(runner.calls) != 2 {
+		t.Fatalf("quarantined retry must not invoke Terraform again, got %v", runner.calls)
 	}
 }
