@@ -91,31 +91,46 @@ func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (*Depl
 }
 
 func destroyAdapter(a CloudAdapter, config *DeployConfig, provider CloudProvider, tempDirPrefix string) error {
-	pool := GetDefaultPool()
+	return destroyAdapterWithDependencies(a, config, provider, tempDirPrefix, GetDefaultPool(), NewStateManager())
+}
+
+func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provider CloudProvider, tempDirPrefix string, pool *RunnerPool, sm *StateManager) error {
 	if tr, pooled := pool.Get(config.Project, provider); pooled {
-		if err := tr.ApplyDestroy(); err == nil {
-			pool.Remove(config.Project, provider)
-			sm := NewStateManager()
-			if err := sm.Delete(config.Project, provider); err != nil {
-				slog.Warn("failed to delete state after pool destroy", "provider", provider, "project", config.Project, "error", err)
-			}
-			return nil
+		if err := tr.ApplyDestroy(); err != nil {
+			// A failed destroy may have partially mutated provider resources. Do not
+			// fall through to another Terraform invocation without reconciliation.
+			return err
 		}
+		pool.Remove(config.Project, provider)
+		if err := sm.Delete(config.Project, provider); err != nil {
+			slog.Warn("failed to delete state after pool destroy", "provider", provider, "project", config.Project, "error", err)
+		}
+		return nil
 	}
 
-	sm := NewStateManager()
 	record, err := sm.Load(config.Project, provider)
-	if err == nil && record.TerraformDir != "" {
+	if err != nil && !naeoserr.Is(err, naeoserr.ErrNotFound) {
+		// A corrupt or unreadable state record is not evidence that no prior
+		// provider effect exists. Fail closed instead of generating a new plan.
+		return err
+	}
+	if err == nil {
+		if record.TerraformDir == "" {
+			return naeoserr.New(naeoserr.ErrCloud, "deployment state has no Terraform directory; refusing to regenerate destroy plan")
+		}
 		tr := NewTerraformRunner(record.TerraformDir)
 		if runner := getRunner(a); runner != nil {
 			tr.Runner = runner
 		}
-		if derr := tr.DestroyAll(); derr == nil {
-			if err := sm.Delete(config.Project, provider); err != nil {
-				slog.Warn("failed to delete state after destroy", "provider", provider, "project", config.Project, "error", err)
-			}
-			return nil
+		if derr := tr.DestroyAll(); derr != nil {
+			// Terraform may have completed some provider operations before failing.
+			// Preserve the state and require a separate reconciliation decision.
+			return derr
 		}
+		if err := sm.Delete(config.Project, provider); err != nil {
+			slog.Warn("failed to delete state after destroy", "provider", provider, "project", config.Project, "error", err)
+		}
+		return nil
 	}
 
 	planResult, err := a.Plan(config)
