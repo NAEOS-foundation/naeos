@@ -111,18 +111,6 @@ func (s *StateManager) BeginDestroy(project string, provider CloudProvider) erro
 		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to close destroy quarantine", closeErr)
 	}
 
-	dirHandle, err := os.Open(dir)
-	if err != nil {
-		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to open destroy quarantine directory", err)
-	}
-	syncErr = dirHandle.Sync()
-	closeErr = dirHandle.Close()
-	if syncErr != nil {
-		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to sync destroy quarantine directory", syncErr)
-	}
-	if closeErr != nil {
-		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to close destroy quarantine directory", closeErr)
-	}
 	return nil
 }
 
