@@ -28,7 +28,7 @@ type DeploymentRecord struct {
 	Status       string             `json:"status"`
 }
 
-// DestroyPendingPath is a durable quarantine marker for ambiguous destroy outcomes.
+// destroyPendingFile is a durable quarantine marker for ambiguous destroy outcomes.
 const destroyPendingFile = "destroy.pending"
 
 // StateManager persists deployment records to disk.
