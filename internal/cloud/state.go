@@ -28,6 +28,9 @@ type DeploymentRecord struct {
 	Status       string             `json:"status"`
 }
 
+// DestroyPendingPath is a durable quarantine marker for ambiguous destroy outcomes.
+const destroyPendingFile = "destroy.pending"
+
 // StateManager persists deployment records to disk.
 type StateManager struct {
 	mu      sync.RWMutex
@@ -48,6 +51,79 @@ func NewStateManagerWithDir(baseDir string) *StateManager {
 
 func (s *StateManager) deploymentPath(project, provider string) string {
 	return filepath.Join(s.baseDir, project, provider, "deployment.json")
+}
+
+// CheckDestroyPending rejects normal operations while a previous destroy is unresolved.
+func (s *StateManager) CheckDestroyPending(project string, provider CloudProvider) error {
+	if err := securityext.ValidatePluginName(project); err != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid project name", err)
+	}
+	if err := securityext.ValidatePluginName(string(provider)); err != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid provider name", err)
+	}
+
+	path := filepath.Join(s.baseDir, project, string(provider), destroyPendingFile)
+	_, err := os.Stat(path)
+	if err == nil {
+		return naeoserrors.New(naeoserrors.ErrConflict, "destroy outcome is unresolved; explicit operator reconciliation is required")
+	}
+	if !os.IsNotExist(err) {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to inspect destroy quarantine", err)
+	}
+	return nil
+}
+
+// BeginDestroy atomically creates a durable quarantine before any destroy command.
+// The marker is intentionally not cleared by retries; successful destroy cleanup
+// removes it together with the deployment state.
+func (s *StateManager) BeginDestroy(project string, provider CloudProvider) error {
+	if err := securityext.ValidatePluginName(project); err != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid project name", err)
+	}
+	if err := securityext.ValidatePluginName(string(provider)); err != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid provider name", err)
+	}
+
+	dir := filepath.Join(s.baseDir, project, string(provider))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to create destroy quarantine directory", err)
+	}
+
+	path := filepath.Join(dir, destroyPendingFile)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if os.IsExist(err) {
+			return naeoserrors.New(naeoserrors.ErrConflict, "destroy outcome is unresolved; explicit operator reconciliation is required")
+		}
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to create destroy quarantine", err)
+	}
+
+	_, writeErr := file.WriteString(time.Now().UTC().Format(time.RFC3339Nano) + "\n")
+	syncErr := file.Sync()
+	closeErr := file.Close()
+	if writeErr != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to write destroy quarantine", writeErr)
+	}
+	if syncErr != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to sync destroy quarantine", syncErr)
+	}
+	if closeErr != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to close destroy quarantine", closeErr)
+	}
+
+	dirHandle, err := os.Open(dir)
+	if err != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to open destroy quarantine directory", err)
+	}
+	syncErr = dirHandle.Sync()
+	closeErr = dirHandle.Close()
+	if syncErr != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to sync destroy quarantine directory", syncErr)
+	}
+	if closeErr != nil {
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to close destroy quarantine directory", closeErr)
+	}
+	return nil
 }
 
 // Save persists a deployment record to disk.
