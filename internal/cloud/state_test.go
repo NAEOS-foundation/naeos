@@ -257,3 +257,27 @@ func TestSaveSetsTimestamp(t *testing.T) {
 		t.Error("expected timestamp to be set")
 	}
 }
+
+func TestDestroyPendingQuarantineSurvivesManagerInstances(t *testing.T) {
+	dir := t.TempDir()
+	first := NewStateManagerWithDir(dir)
+	second := NewStateManagerWithDir(dir)
+
+	if err := first.BeginDestroy("quarantined", AWS); err != nil {
+		t.Fatalf("begin destroy: %v", err)
+	}
+	if err := second.CheckDestroyPending("quarantined", AWS); err == nil {
+		t.Fatal("expected fresh manager to observe durable destroy quarantine")
+	}
+	if err := second.BeginDestroy("quarantined", AWS); err == nil {
+		t.Fatal("expected second manager to be denied destroy admission")
+	}
+
+	// Successful cleanup is the only normal path that removes the marker.
+	if err := first.Delete("quarantined", AWS); err != nil {
+		t.Fatalf("cleanup destroy state: %v", err)
+	}
+	if err := second.CheckDestroyPending("quarantined", AWS); err != nil {
+		t.Fatalf("expected quarantine to clear after successful cleanup: %v", err)
+	}
+}
