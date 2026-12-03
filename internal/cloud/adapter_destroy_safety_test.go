@@ -57,7 +57,7 @@ func TestDestroyAdapterPooledFailureDoesNotLaunchFallback(t *testing.T) {
 		t.Fatalf("expected exactly one destroy invocation, got %v", runner.calls)
 	}
 	if _, ok := pool.Get(project, AWS); !ok {
-		t.Fatal("expected failed pooled runner to remain available for explicit reconciliation")
+		t.Fatal("expected failed pooled runner to remain available for inspection")
 	}
 
 	// A new StateManager instance simulates a later request or process.
