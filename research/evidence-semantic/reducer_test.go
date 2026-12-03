@@ -110,4 +110,24 @@ func TestProviderOutageOrNoEvidenceIsIndeterminate(t *testing.T) {
 	if got.State != StateIndeterminate {
 		t.Fatalf("no evidence must be indeterminate, got %s", got.State)
 	}
+
+func TestSameDomainLifecycleProgressionUsesLatestObservation(t *testing.T) {
+	op, policy, now := fixture()
+	dispatched := observation(op, "provider-a", ObservationDispatched, now.Add(-20*time.Second))
+	attempted := observation(op, "provider-a", ObservationAttempted, now.Add(-10*time.Second))
+	got := Reduce(op, []Observation{dispatched, attempted}, policy, now)
+	if got.State != StateAttempted {
+		t.Fatalf("later attempt should supersede earlier dispatch within one domain, got %s", got.State)
+	}
+}
+
+func TestSameDomainContradictoryTerminalStatesConflict(t *testing.T) {
+	op, policy, now := fixture()
+	effect := observation(op, "provider-a", ObservationEffect, now.Add(-10*time.Second))
+	noEffect := observation(op, "provider-a", ObservationNoEffect, now)
+	got := Reduce(op, []Observation{effect, noEffect}, policy, now)
+	if got.State != StateConflicting {
+		t.Fatalf("contradictory terminal states in one trust domain must conflict, got %s", got.State)
+	}
+}
 }
