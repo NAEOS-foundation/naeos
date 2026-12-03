@@ -5,6 +5,7 @@ package cloud
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -279,5 +280,34 @@ func TestDestroyPendingQuarantineSurvivesManagerInstances(t *testing.T) {
 	}
 	if err := second.CheckDestroyPending("quarantined", AWS); err != nil {
 		t.Fatalf("expected quarantine to clear after successful cleanup: %v", err)
+	}
+}
+
+func TestDestroyPendingQuarantineIsExclusiveAcrossProcesses(t *testing.T) {
+	dir := t.TempDir()
+	runHelper := func() error {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestDestroyPendingHelperProcess$")
+		cmd.Env = append(os.Environ(),
+			"NAEOS_DESTROY_PENDING_HELPER=1",
+			"NAEOS_DESTROY_PENDING_DIR="+dir,
+		)
+		return cmd.Run()
+	}
+
+	if err := runHelper(); err != nil {
+		t.Fatalf("first process should acquire destroy admission: %v", err)
+	}
+	if err := runHelper(); err == nil {
+		t.Fatal("second process must not acquire destroy admission while quarantine exists")
+	}
+}
+
+func TestDestroyPendingHelperProcess(t *testing.T) {
+	if os.Getenv("NAEOS_DESTROY_PENDING_HELPER") != "1" {
+		return
+	}
+	sm := NewStateManagerWithDir(os.Getenv("NAEOS_DESTROY_PENDING_DIR"))
+	if err := sm.BeginDestroy("process-quarantine", AWS); err != nil {
+		t.Fatalf("begin destroy in helper process: %v", err)
 	}
 }
