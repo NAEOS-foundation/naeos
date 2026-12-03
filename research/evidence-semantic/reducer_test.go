@@ -110,6 +110,7 @@ func TestProviderOutageOrNoEvidenceIsIndeterminate(t *testing.T) {
 	if got.State != StateIndeterminate {
 		t.Fatalf("no evidence must be indeterminate, got %s", got.State)
 	}
+}
 
 func TestSameDomainLifecycleProgressionUsesLatestObservation(t *testing.T) {
 	op, policy, now := fixture()
@@ -129,5 +130,4 @@ func TestSameDomainContradictoryTerminalStatesConflict(t *testing.T) {
 	if got.State != StateConflicting {
 		t.Fatalf("contradictory terminal states in one trust domain must conflict, got %s", got.State)
 	}
-}
 }
