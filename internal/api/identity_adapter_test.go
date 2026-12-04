@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,7 +84,15 @@ func TestJWKSValidatorValidateAndResolvePrincipalRejectsUnverifiedOrAmbiguousTok
 	t.Run("invalid signature", func(t *testing.T) {
 		validator, key := newTestJWKSValidator(t)
 		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token[:len(token)-1]+"A", testCanonicalRegistry(t, nil), time.Now()); err == nil {
+		parts := strings.Split(token, ".")
+		signature := []byte(parts[2])
+		if signature[0] == 'A' {
+			signature[0] = 'B'
+		} else {
+			signature[0] = 'A'
+		}
+		parts[2] = string(signature)
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), strings.Join(parts, "."), testCanonicalRegistry(t, nil), time.Now()); err == nil {
 			t.Fatal("accepted token with invalid signature")
 		}
 	})
@@ -106,6 +115,19 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
 		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
 			profile.JWKSURL = "https://other.example/jwks"
+		})
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
+		}
+	})
+
+	t.Run("forbidden client id", func(t *testing.T) {
+		validator, key := newTestJWKSValidator(t)
+		claims := defaultTestServiceClaims()
+		claims.ClientID = "oauth-client-01"
+		token := makeTestServiceToken(t, key, claims)
+		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+			profile.ClientIDRule = identity.ClientIDForbidden
 		})
 		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
