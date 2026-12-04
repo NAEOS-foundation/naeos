@@ -1,0 +1,125 @@
+// Copyright 2026 NAEOS contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package api
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/NAEOS-foundation/naeos/internal/identity"
+)
+
+func testCanonicalRegistry(t *testing.T, mutate func(*identity.TokenProfile)) *identity.TokenProfileRegistry {
+	t.Helper()
+	profile := identity.TokenProfile{
+		ID:                "supabase-service-v1",
+		Version:           1,
+		Issuer:            "https://issuer.example",
+		Audience:          "naeos-core",
+		JWKSURL:           "https://issuer.example/jwks",
+		AllowedAlgorithms: []string{"RS256"},
+		PrincipalKind:     identity.PrincipalService,
+		SubjectSemantics:  identity.SubjectServicePrincipal,
+		ClientIDRule:      identity.ClientIDOptional,
+		Active:            true,
+	}
+	if mutate != nil {
+		mutate(&profile)
+	}
+	registry, err := identity.NewTokenProfileRegistry([]identity.TokenProfile{profile})
+	if err != nil {
+		t.Fatalf("NewTokenProfileRegistry: %v", err)
+	}
+	return registry
+}
+
+func TestJWKSValidatorValidateAndResolvePrincipalUsesVerifiedTokenAndTrustedProfile(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	claims := defaultTestServiceClaims()
+	claims.Subject = "service:naeos-core"
+	claims.ClientID = "oauth-client-01"
+	claims.PrincipalKind = "human"
+	token := makeTestServiceToken(t, key, claims)
+
+	principal, err := validator.ValidateAndResolvePrincipal(
+		context.Background(), token, testCanonicalRegistry(t, nil), time.Now(),
+	)
+	if err != nil {
+		t.Fatalf("ValidateAndResolvePrincipal: %v", err)
+	}
+	if principal.Kind != identity.PrincipalService {
+		t.Fatalf("principal kind = %q; want trusted profile kind %q", principal.Kind, identity.PrincipalService)
+	}
+	if principal.SubjectID != claims.Subject || principal.ClientID != claims.ClientID {
+		t.Fatalf("subject/client identity not preserved: %+v", principal)
+	}
+	if principal.ProfileID != "supabase-service-v1" || principal.ProfileVersion != 1 {
+		t.Fatalf("profile provenance missing: %+v", principal)
+	}
+}
+
+func TestJWKSValidatorValidateAndResolvePrincipalRejectsUnverifiedOrAmbiguousTokens(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(*testServiceClaims)
+	}{
+		{name: "multiple audiences", mutate: func(c *testServiceClaims) { c.Audience = []string{"naeos-core", "other-api"} }},
+		{name: "missing subject", mutate: func(c *testServiceClaims) { c.Subject = "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			validator, key := newTestJWKSValidator(t)
+			claims := defaultTestServiceClaims()
+			tc.mutate(&claims)
+			token := makeTestServiceToken(t, key, claims)
+			if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, testCanonicalRegistry(t, nil), time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+				t.Fatalf("ValidateAndResolvePrincipal error = %v; want ErrCanonicalPrincipalInvalid", err)
+			}
+		})
+	}
+
+	t.Run("invalid signature", func(t *testing.T) {
+		validator, key := newTestJWKSValidator(t)
+		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token[:len(token)-1]+"A", testCanonicalRegistry(t, nil), time.Now()); err == nil {
+			t.Fatal("accepted token with invalid signature")
+		}
+	})
+}
+
+func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *testing.T) {
+	t.Run("required client id", func(t *testing.T) {
+		validator, key := newTestJWKSValidator(t)
+		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
+		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+			profile.ClientIDRule = identity.ClientIDRequired
+		})
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
+		}
+	})
+
+	t.Run("profile JWKS endpoint must match validator trust anchor", func(t *testing.T) {
+		validator, key := newTestJWKSValidator(t)
+		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
+		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+			profile.JWKSURL = "https://other.example/jwks"
+		})
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
+		}
+	})
+
+	t.Run("profile algorithm allowlist", func(t *testing.T) {
+		validator, key := newTestJWKSValidator(t)
+		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
+		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+			profile.AllowedAlgorithms = []string{"ES256"}
+		})
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
+		}
+	})
+}
