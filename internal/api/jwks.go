@@ -260,7 +260,14 @@ func (v *JWKSValidator) key(ctx context.Context, kid string) (crypto.PublicKey, 
 		return nil, errors.New("JWKS response invalid")
 	}
 	keys := make(map[string]crypto.PublicKey)
+	seenKids := make(map[string]struct{}, len(document.Keys))
 	for _, item := range document.Keys {
+		if item.Kid != "" {
+			if _, exists := seenKids[item.Kid]; exists {
+				return nil, errors.New("JWKS contains duplicate key identifier")
+			}
+			seenKids[item.Kid] = struct{}{}
+		}
 		if (item.Use != "" && item.Use != "sig") || item.Kid == "" {
 			continue
 		}
