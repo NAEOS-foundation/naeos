@@ -45,6 +45,13 @@ func profiledTestValidator(t *testing.T, validator *JWKSValidator, mutate func(*
 	}
 }
 
+func TestCanonicalPrincipalZeroValueIsInvalid(t *testing.T) {
+	var principal CanonicalPrincipal
+	if principal.Valid() {
+		t.Fatal("zero-value canonical principal must not be considered valid")
+	}
+}
+
 func TestJWKSValidatorValidateAndResolvePrincipalUsesVerifiedTokenAndTrustedProfile(t *testing.T) {
 	validator, key := newTestJWKSValidator(t)
 	claims := defaultTestServiceClaims()
