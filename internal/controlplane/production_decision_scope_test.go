@@ -12,7 +12,7 @@ import (
 
 func TestProductionAuthorizationRequiresDecisionWriteScopeBeforeGateway(t *testing.T) {
 	for _, scopes := range [][]string{nil, {"naeos:control-plane:decision:read"}, {"naeos:execution:reconcile"}} {
-		runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "agent-gateway", Scopes: scopes}, nil)
+		runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Issuer: "https://issuer.example", Sub: "subject-123", Scopes: scopes}, nil)
 		response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
 		if response.Code != http.StatusForbidden {
 			t.Fatalf("scopes %v: status = %d, want 403; body=%s", scopes, response.Code, response.Body.String())
@@ -33,7 +33,7 @@ func TestProductionAuthorizationRequiresDecisionWriteScopeBeforeGateway(t *testi
 
 func TestProductionAuthorizationAcceptsDecisionWriteScopeInScopeString(t *testing.T) {
 	runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{
-		Sub: "agent-gateway", Scope: "profile naeos:control-plane:decision:write",
+		Issuer: "https://issuer.example", Sub: "subject-123", Scope: "profile naeos:control-plane:decision:write",
 	}, nil)
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
 	if response.Code != http.StatusOK {

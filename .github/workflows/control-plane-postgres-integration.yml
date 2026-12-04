@@ -75,6 +75,7 @@ jobs:
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_control_plane_ledger_head_reader.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261202000100_control_plane_principal_agent_bindings.sql
           done
           psql "postgres://postgres@localhost:5432/postgres?sslmode=disable" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE naeos_control_plane_login LOGIN INHERIT PASSWORD 'ephemeral-ci-only';
@@ -250,4 +251,4 @@ jobs:
         env:
           NAEOS_CONTROLPLANE_TEST_DATABASE_URL: postgres://naeos_control_plane_login:ephemeral-ci-only@localhost:5432/naeos_control_plane_go_test?sslmode=disable
           NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/naeos_control_plane_go_test?sslmode=disable
-        run: go test -race -count=1 -timeout 120s -run '^TestPostgres(LedgerIntegrationConcurrentAppendAndReload|RepositoriesIntegrationLifecycleAndSingleUse)$' ./internal/controlplane/
+        run: go test -race -count=1 -timeout 120s -run '^TestPostgres(LedgerIntegrationConcurrentAppendAndReload|RepositoriesIntegrationLifecycleAndSingleUse|PrincipalAgentBindingResolution)$' ./internal/controlplane/
