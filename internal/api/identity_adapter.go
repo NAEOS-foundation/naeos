@@ -33,13 +33,13 @@ func (p CanonicalPrincipal) Valid() bool {
 		p.profileVersion != 0 && p.subjectID != ""
 }
 
-func (p CanonicalPrincipal) Issuer() string { return p.issuer }
-func (p CanonicalPrincipal) Audience() string { return p.audience }
-func (p CanonicalPrincipal) ProfileID() string { return p.profileID }
-func (p CanonicalPrincipal) ProfileVersion() uint64 { return p.profileVersion }
-func (p CanonicalPrincipal) Kind() identity.PrincipalKind { return p.kind }
-func (p CanonicalPrincipal) SubjectID() string { return p.subjectID }
-func (p CanonicalPrincipal) ClientID() string { return p.clientID }
+func (p CanonicalPrincipal) Issuer() string                              { return p.issuer }
+func (p CanonicalPrincipal) Audience() string                            { return p.audience }
+func (p CanonicalPrincipal) ProfileID() string                           { return p.profileID }
+func (p CanonicalPrincipal) ProfileVersion() uint64                      { return p.profileVersion }
+func (p CanonicalPrincipal) Kind() identity.PrincipalKind                { return p.kind }
+func (p CanonicalPrincipal) SubjectID() string                           { return p.subjectID }
+func (p CanonicalPrincipal) ClientID() string                            { return p.clientID }
 func (p CanonicalPrincipal) SubjectSemantics() identity.SubjectSemantics { return p.subjectSemantics }
 
 var ErrCanonicalPrincipalInvalid = errors.New("verified token does not satisfy canonical identity profile")
