@@ -44,32 +44,56 @@ func (p CanonicalPrincipal) SubjectSemantics() identity.SubjectSemantics { retur
 
 var ErrCanonicalPrincipalInvalid = errors.New("verified token does not satisfy canonical identity profile")
 
+// ProfiledJWKSValidator binds a cryptographic JWKS validator to an immutable
+// deployment-governed profile registry. The registry is fixed at construction
+// time and cannot be replaced per request.
+type ProfiledJWKSValidator struct {
+	validator *JWKSValidator
+	registry  *identity.TokenProfileRegistry
+}
+
+// NewProfiledJWKSValidator constructs the validator and pins its trusted
+// profile registry. The registry must come from trusted deployment config.
+func NewProfiledJWKSValidator(
+	issuer string,
+	audience string,
+	jwksURL string,
+	registry *identity.TokenProfileRegistry,
+) (*ProfiledJWKSValidator, error) {
+	if registry == nil {
+		return nil, ErrCanonicalPrincipalInvalid
+	}
+	validator, err := NewJWKSValidator(issuer, audience, jwksURL)
+	if err != nil {
+		return nil, err
+	}
+	return &ProfiledJWKSValidator{validator: validator, registry: registry}, nil
+}
+
 // ValidateAndResolvePrincipal accepts only the raw bearer credential. It
-// performs cryptographic JWT validation itself before resolving trusted
-// profile configuration; callers cannot supply a claims DTO as proof of
-// verification.
-func (v *JWKSValidator) ValidateAndResolvePrincipal(
+// performs cryptographic JWT validation itself before resolving the pinned
+// trusted profile registry; callers cannot supply claims or replace profiles.
+func (v *ProfiledJWKSValidator) ValidateAndResolvePrincipal(
 	ctx context.Context,
 	token string,
-	registry *identity.TokenProfileRegistry,
 ) (CanonicalPrincipal, error) {
-	if v == nil || registry == nil {
+	if v == nil || v.validator == nil || v.registry == nil {
 		return CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 	}
-	claims, err := v.Validate(ctx, token)
+	claims, err := v.validator.Validate(ctx, token)
 	if err != nil || claims == nil {
 		return CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 	}
 	if len(claims.Audiences) != 1 {
 		return CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 	}
-	profile, err := registry.Resolve(claims.Issuer, claims.Audiences[0], time.Now().UTC())
+	profile, err := v.registry.Resolve(claims.Issuer, claims.Audiences[0], time.Now().UTC())
 	if err != nil {
 		return CanonicalPrincipal{}, err
 	}
 	// The selected profile and the validator must share the same trust anchors.
 	// A profile cannot redirect validation to a caller-selected JWKS endpoint.
-	if profile.Issuer != v.issuer || profile.Audience != v.audience || profile.JWKSURL != v.url ||
+	if profile.Issuer != v.validator.issuer || profile.Audience != v.validator.audience || profile.JWKSURL != v.validator.url ||
 		!identityProfileAllowsAlgorithm(profile.AllowedAlgorithms, claims.Algorithm) ||
 		(claims.Sub == "" || hasCanonicalSurroundingWhitespace(claims.Sub)) {
 		return CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
