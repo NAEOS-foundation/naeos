@@ -51,7 +51,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalUsesVerifiedTokenAndTrustedProf
 		t.Fatalf("ValidateAndResolvePrincipal: %v", err)
 	}
 	if !principal.Valid() || principal.Kind() != identity.PrincipalService {
-		t.Fatalf("principal kind = %q; want trusted profile kind %q", principal.Kind, identity.PrincipalService)
+		t.Fatalf("principal kind = %q; want trusted profile kind %q", principal.Kind(), identity.PrincipalService)
 	}
 	if principal.SubjectID() != claims.Subject || principal.ClientID() != claims.ClientID {
 		t.Fatalf("subject/client identity not preserved: %+v", principal)
