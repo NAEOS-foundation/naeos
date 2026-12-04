@@ -97,8 +97,8 @@ func (s *StateManager) CheckDestroyPending(project string, provider CloudProvide
 }
 
 // BeginDestroy atomically creates a durable quarantine before any destroy command.
-// The marker is intentionally not cleared by retries; successful destroy cleanup
-// removes it together with the deployment state.
+// The marker is intentionally not cleared by retries. CompleteDestroy removes it
+// only after provider success and deployment-state cleanup.
 func (s *StateManager) BeginDestroy(project string, provider CloudProvider) error {
 	dir, path, err := s.destroyPaths(project, provider)
 	if err != nil {
