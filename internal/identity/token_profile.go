@@ -128,8 +128,11 @@ func (r *TokenProfileRegistry) Resolve(issuer, audience string, now time.Time) (
 	return cloneProfile(*selected), nil
 }
 
-// VerifiedClaims contains only claims from a token whose signature and
-// registered claims have already been validated by a trusted JWT validator.
+// VerifiedClaims is a transport DTO for claims already validated by a trusted
+// JWT validator. Its fields are caller-constructible and are NOT proof of
+// verification: only the adapter immediately downstream of signature and
+// registered-claim validation may populate it. Never populate it from decoded
+// unverified claims, request fields, or caller-controlled metadata.
 // PrincipalKindClaim is deliberately ignored: principal kind comes from profile.
 type VerifiedClaims struct {
 	Issuer             string
