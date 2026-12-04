@@ -74,7 +74,9 @@ A principal kind is a NAEOS trust classification. It is derived from the uniquel
 
 ### 4.2 Token profile registry
 
-A trusted profile is selected by an exact verified issuer and audience pair. A profile contains:
+A token profile is selected in two trust stages. Before signature verification, the token's `iss` and `aud` values are untrusted and may be used only as bounded lookup hints against the locally configured profile registry. The lookup must yield exactly one candidate profile; it must never fetch a JWKS URL supplied by the token. The validator then uses only that candidate's preconfigured JWKS URL and algorithm allowlist to verify the signature and registered claims, including exact issuer and audience equality. Only after that validation succeeds may the issuer and audience be treated as verified. Zero or multiple candidate profiles fail closed.
+
+A profile contains:
 
 - immutable profile ID and monotonically increasing version;
 - exact issuer and one audience identifier;
