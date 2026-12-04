@@ -392,3 +392,33 @@ func TestJWKSValidatorWarmupLoadsES256JWKFromEndpoint(t *testing.T) {
 		t.Fatalf("loaded JWKS key type = %T; want *ecdsa.PublicKey", validator.keys["ec-key"])
 	}
 }
+
+
+// TestJWKSValidatorRejectsDuplicateKeyIdentifiers verifies that a JWKS with
+// ambiguous kid values is rejected rather than silently selecting the last key.
+func TestJWKSValidatorRejectsDuplicateKeyIdentifiers(t *testing.T) {
+	validator, err := NewJWKSValidator("https://issuer.example", "naeos-core", "https://issuer.example/jwks")
+	if err != nil {
+		t.Fatalf("create JWKS validator: %v", err)
+	}
+	document := `{"keys":[
+		{"kty":"RSA","use":"sig","alg":"RS256","kid":"duplicate-kid","n":"invalid","e":"AQAB"},
+		{"kty":"EC","use":"sig","alg":"ES256","kid":"duplicate-kid","crv":"P-256","x":"invalid","y":"invalid"}
+	]}`
+	validator.client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(document)),
+			Request:    request,
+		}, nil
+	})
+
+	if _, err := validator.key(context.Background(), "duplicate-kid"); err == nil ||
+		!strings.Contains(err.Error(), "duplicate key identifier") {
+		t.Fatalf("key lookup error = %v; want duplicate key identifier rejection", err)
+	}
+	if validator.keys != nil {
+		t.Fatal("ambiguous JWKS must not populate the trusted key cache")
+	}
+}
