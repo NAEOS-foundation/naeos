@@ -135,7 +135,8 @@ type VerifiedClaims struct {
 	Issuer             string
 	Audiences          []string
 	Subject            string
-	ClientID           string
+	ClientID            string
+	Algorithm           string
 	PrincipalKindClaim string
 }
 
@@ -150,14 +151,18 @@ type CanonicalPrincipal struct {
 	SubjectSemantics SubjectSemantics
 }
 
-// BuildCanonicalPrincipal binds validated claims to one trusted profile.
+// ResolvePrincipal resolves the trusted profile and derives the canonical
+// principal in one operation. Claims must already have a verified signature.
 // Exactly one audience is required to prevent cross-service token reuse.
-func BuildCanonicalPrincipal(profile TokenProfile, claims VerifiedClaims) (CanonicalPrincipal, error) {
-	if err := validateProfile(profile); err != nil {
+func (r *TokenProfileRegistry) ResolvePrincipal(claims VerifiedClaims, now time.Time) (CanonicalPrincipal, error) {
+	if len(claims.Audiences) != 1 {
+		return CanonicalPrincipal{}, ErrInvalidClaims
+	}
+	profile, err := r.Resolve(claims.Issuer, claims.Audiences[0], now)
+	if err != nil {
 		return CanonicalPrincipal{}, err
 	}
-	if !profile.Active || claims.Issuer != profile.Issuer || len(claims.Audiences) != 1 ||
-		claims.Audiences[0] != profile.Audience || claims.Subject == "" ||
+	if !contains(profile.AllowedAlgorithms, claims.Algorithm) || claims.Subject == "" ||
 		hasSurroundingWhitespace(claims.Subject) {
 		return CanonicalPrincipal{}, ErrInvalidClaims
 	}
@@ -243,6 +248,15 @@ func validSubjectSemantics(value SubjectSemantics) bool {
 
 func validClientIDRule(value ClientIDRule) bool {
 	return value == ClientIDRequired || value == ClientIDOptional || value == ClientIDForbidden
+}
+
+func contains(values []string, expected string) bool {
+	for _, value := range values {
+		if value == expected {
+			return true
+		}
+	}
+	return false
 }
 
 func cloneProfile(profile TokenProfile) TokenProfile {
