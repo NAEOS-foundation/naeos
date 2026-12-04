@@ -201,7 +201,9 @@ func validateProfile(profile TokenProfile) error {
 	if profile.ID == "" || hasSurroundingWhitespace(profile.ID) || profile.Version == 0 ||
 		!validHTTPSURL(profile.Issuer) || profile.Audience == "" || hasSurroundingWhitespace(profile.Audience) ||
 		!validHTTPSURL(profile.JWKSURL) || !validPrincipalKind(profile.PrincipalKind) ||
-		!validSubjectSemantics(profile.SubjectSemantics) || !validClientIDRule(profile.ClientIDRule) {
+		!validSubjectSemantics(profile.SubjectSemantics) ||
+		!validPrincipalSubjectSemantics(profile.PrincipalKind, profile.SubjectSemantics) ||
+		!validClientIDRule(profile.ClientIDRule) {
 		return ErrInvalidProfile
 	}
 	if !profile.ExpiresAt.IsZero() && !profile.NotBefore.IsZero() && !profile.ExpiresAt.After(profile.NotBefore) {
@@ -244,6 +246,21 @@ func validPrincipalKind(kind PrincipalKind) bool {
 
 func validSubjectSemantics(value SubjectSemantics) bool {
 	return value == SubjectUser || value == SubjectServicePrincipal || value == SubjectWorkload
+}
+
+// validPrincipalSubjectSemantics prevents a trusted profile from assigning
+// subject semantics that contradict its configured principal classification.
+func validPrincipalSubjectSemantics(kind PrincipalKind, semantics SubjectSemantics) bool {
+	switch kind {
+	case PrincipalHuman:
+		return semantics == SubjectUser
+	case PrincipalService:
+		return semantics == SubjectServicePrincipal
+	case PrincipalWorkload:
+		return semantics == SubjectWorkload
+	default:
+		return false
+	}
 }
 
 func validClientIDRule(value ClientIDRule) bool {
