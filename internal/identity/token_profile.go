@@ -197,14 +197,6 @@ func validClientIDRule(value ClientIDRule) bool {
 	return value == ClientIDRequired || value == ClientIDOptional || value == ClientIDForbidden
 }
 
-func contains(values []string, expected string) bool {
-	for _, value := range values {
-		if value == expected {
-			return true
-		}
-	}
-	return false
-}
 
 func cloneProfile(profile TokenProfile) TokenProfile {
 	profile.AllowedAlgorithms = append([]string(nil), profile.AllowedAlgorithms...)
