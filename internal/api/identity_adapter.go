@@ -22,7 +22,6 @@ func (v *JWKSValidator) ValidateAndResolvePrincipal(
 	ctx context.Context,
 	token string,
 	registry *identity.TokenProfileRegistry,
-	now time.Time,
 ) (identity.CanonicalPrincipal, error) {
 	if v == nil || registry == nil {
 		return identity.CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
@@ -34,10 +33,7 @@ func (v *JWKSValidator) ValidateAndResolvePrincipal(
 	if len(claims.Audiences) != 1 {
 		return identity.CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 	}
-	if now.IsZero() {
-		now = time.Now()
-	}
-	profile, err := registry.Resolve(claims.Issuer, claims.Audiences[0], now)
+	profile, err := registry.Resolve(claims.Issuer, claims.Audiences[0], time.Now().UTC())
 	if err != nil {
 		return identity.CanonicalPrincipal{}, err
 	}
