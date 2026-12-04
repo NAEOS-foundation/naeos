@@ -1,7 +1,7 @@
 // Copyright 2025 NAEOS contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//go:build !android && !darwin && !dragonfly && !freebsd && !linux && !netbsd && !openbsd
+//go:build !android && !darwin && !dragonfly && !freebsd && !linux && !netbsd && !openbsd && !windows
 
 package cloud
 
