@@ -18,7 +18,6 @@ var (
 	ErrProfileNotFound  = errors.New("token profile not found")
 	ErrProfileAmbiguous = errors.New("token profile is ambiguous")
 	ErrProfileInactive  = errors.New("token profile is inactive or outside its validity window")
-	ErrInvalidClaims    = errors.New("verified identity claims do not satisfy token profile")
 )
 
 type PrincipalKind string
@@ -128,21 +127,6 @@ func (r *TokenProfileRegistry) Resolve(issuer, audience string, now time.Time) (
 	return cloneProfile(*selected), nil
 }
 
-// VerifiedClaims is a transport DTO for claims already validated by a trusted
-// JWT validator. Its fields are caller-constructible and are NOT proof of
-// verification: only the adapter immediately downstream of signature and
-// registered-claim validation may populate it. Never populate it from decoded
-// unverified claims, request fields, or caller-controlled metadata.
-// PrincipalKindClaim is deliberately ignored: principal kind comes from profile.
-type VerifiedClaims struct {
-	Issuer             string
-	Audiences          []string
-	Subject            string
-	ClientID           string
-	Algorithm          string
-	PrincipalKindClaim string
-}
-
 type CanonicalPrincipal struct {
 	Issuer           string
 	Audience         string
@@ -152,52 +136,6 @@ type CanonicalPrincipal struct {
 	SubjectID        string
 	ClientID         string
 	SubjectSemantics SubjectSemantics
-}
-
-// ResolvePrincipal resolves the trusted profile and derives the canonical
-// principal in one operation. Claims must already have a verified signature.
-// Exactly one audience is required to prevent cross-service token reuse.
-func (r *TokenProfileRegistry) ResolvePrincipal(claims VerifiedClaims, now time.Time) (CanonicalPrincipal, error) {
-	if len(claims.Audiences) != 1 {
-		return CanonicalPrincipal{}, ErrInvalidClaims
-	}
-	profile, err := r.Resolve(claims.Issuer, claims.Audiences[0], now)
-	if err != nil {
-		return CanonicalPrincipal{}, err
-	}
-	if !contains(profile.AllowedAlgorithms, claims.Algorithm) || claims.Subject == "" ||
-		hasSurroundingWhitespace(claims.Subject) {
-		return CanonicalPrincipal{}, ErrInvalidClaims
-	}
-
-	clientID := claims.ClientID
-	switch profile.ClientIDRule {
-	case ClientIDRequired:
-		if clientID == "" || hasSurroundingWhitespace(clientID) {
-			return CanonicalPrincipal{}, ErrInvalidClaims
-		}
-	case ClientIDOptional:
-		if hasSurroundingWhitespace(clientID) {
-			return CanonicalPrincipal{}, ErrInvalidClaims
-		}
-	case ClientIDForbidden:
-		if clientID != "" {
-			return CanonicalPrincipal{}, ErrInvalidClaims
-		}
-	default:
-		return CanonicalPrincipal{}, ErrInvalidProfile
-	}
-
-	return CanonicalPrincipal{
-		Issuer:           profile.Issuer,
-		Audience:         profile.Audience,
-		ProfileID:        profile.ID,
-		ProfileVersion:   profile.Version,
-		Kind:             profile.PrincipalKind,
-		SubjectID:        claims.Subject,
-		ClientID:         clientID,
-		SubjectSemantics: profile.SubjectSemantics,
-	}, nil
 }
 
 func validateProfile(profile TokenProfile) error {
