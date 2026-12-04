@@ -34,6 +34,7 @@ func newIsolatedRunnerPool() *RunnerPool {
 func TestDeployAdapterRejectsConcurrentDestroyLease(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	project := "deploy-lock-conflict-test"
 	state := NewStateManager()
 	release, err := state.AcquireOperationLock(project, AWS)
