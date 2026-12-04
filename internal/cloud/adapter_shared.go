@@ -159,7 +159,10 @@ func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provid
 			// Preserve the state and require a separate reconciliation decision.
 			return derr
 		}
-		if err := sm.Delete(config.Project, provider); err != nil {
+		if err := sm.Delete(config.Project, provider); err != nil && !naeoserr.Is(err, naeoserr.ErrNotFound) {
+			return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but deployment-state cleanup failed; project remains quarantined", err)
+		}
+		if err := sm.CompleteDestroy(config.Project, provider); err != nil {
 			return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but quarantine cleanup failed; project remains blocked", err)
 		}
 		return nil
