@@ -127,16 +127,6 @@ func (r *TokenProfileRegistry) Resolve(issuer, audience string, now time.Time) (
 	return cloneProfile(*selected), nil
 }
 
-type CanonicalPrincipal struct {
-	Issuer           string
-	Audience         string
-	ProfileID        string
-	ProfileVersion   uint64
-	Kind             PrincipalKind
-	SubjectID        string
-	ClientID         string
-	SubjectSemantics SubjectSemantics
-}
 
 func validateProfile(profile TokenProfile) error {
 	if profile.ID == "" || hasSurroundingWhitespace(profile.ID) || profile.Version == 0 ||
