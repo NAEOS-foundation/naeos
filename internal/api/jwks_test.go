@@ -23,13 +23,13 @@ import (
 )
 
 type testServiceClaims struct {
-	Issuer    string   `json:"iss"`
-	Subject   string   `json:"sub"`
-	ClientID  string   `json:"client_id,omitempty"`
-	Audience  []string `json:"aud"`
-	Expires   int64    `json:"exp"`
-	NotBefore int64    `json:"nbf,omitempty"`
-	IssuedAt  int64    `json:"iat,omitempty"`
+	Issuer        string   `json:"iss"`
+	Subject       string   `json:"sub"`
+	ClientID      string   `json:"client_id,omitempty"`
+	Audience      []string `json:"aud"`
+	Expires       int64    `json:"exp"`
+	NotBefore     int64    `json:"nbf,omitempty"`
+	IssuedAt      int64    `json:"iat,omitempty"`
 	Scope         string   `json:"scope,omitempty"`
 	PrincipalKind string   `json:"principal_kind,omitempty"`
 }
