@@ -393,7 +393,6 @@ func TestJWKSValidatorWarmupLoadsES256JWKFromEndpoint(t *testing.T) {
 	}
 }
 
-
 // TestJWKSValidatorRejectsDuplicateKeyIdentifiers verifies that a JWKS with
 // ambiguous kid values is rejected rather than silently selecting the last key.
 func TestJWKSValidatorRejectsDuplicateKeyIdentifiers(t *testing.T) {
