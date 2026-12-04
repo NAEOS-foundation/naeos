@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NAEOS-foundation/naeos/internal/identity"
 )
@@ -137,6 +138,17 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		})
 		if _, err := profiled.ValidateAndResolvePrincipal(context.Background(), token); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
+		}
+	})
+
+	t.Run("future profile activation uses server time", func(t *testing.T) {
+		validator, key := newTestJWKSValidator(t)
+		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
+		profiled := profiledTestValidator(t, validator, func(profile *identity.TokenProfile) {
+			profile.NotBefore = time.Now().Add(time.Hour)
+		})
+		if _, err := profiled.ValidateAndResolvePrincipal(context.Background(), token); !errors.Is(err, identity.ErrProfileInactive) {
+			t.Fatalf("error = %v; want ErrProfileInactive", err)
 		}
 	})
 
