@@ -45,17 +45,17 @@ func (v *JWKSValidator) ValidateAndResolvePrincipal(
 	// A profile cannot redirect validation to a caller-selected JWKS endpoint.
 	if profile.Issuer != v.issuer || profile.Audience != v.audience || profile.JWKSURL != v.url ||
 		!identityProfileAllowsAlgorithm(profile.AllowedAlgorithms, claims.Algorithm) ||
-		(claims.Sub == "" || hasSurroundingWhitespace(claims.Sub)) {
+		(claims.Sub == "" || hasCanonicalSurroundingWhitespace(claims.Sub)) {
 		return identity.CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 	}
 	clientID := claims.ClientID
 	switch profile.ClientIDRule {
 	case identity.ClientIDRequired:
-		if clientID == "" || hasSurroundingWhitespace(clientID) {
+		if clientID == "" || hasCanonicalSurroundingWhitespace(clientID) {
 			return identity.CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 		}
 	case identity.ClientIDOptional:
-		if hasSurroundingWhitespace(clientID) {
+		if hasCanonicalSurroundingWhitespace(clientID) {
 			return identity.CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 		}
 	case identity.ClientIDForbidden:
@@ -87,6 +87,6 @@ func identityProfileAllowsAlgorithm(allowed []string, algorithm string) bool {
 	return false
 }
 
-func hasSurroundingWhitespace(value string) bool {
+func hasCanonicalSurroundingWhitespace(value string) bool {
 	return value != strings.TrimSpace(value)
 }
