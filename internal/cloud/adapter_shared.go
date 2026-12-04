@@ -131,7 +131,10 @@ func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provid
 			return err
 		}
 		pool.Remove(config.Project, provider)
-		if err := sm.Delete(config.Project, provider); err != nil {
+		if err := sm.Delete(config.Project, provider); err != nil && !naeoserr.Is(err, naeoserr.ErrNotFound) {
+			return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but deployment-state cleanup failed; project remains quarantined", err)
+		}
+		if err := sm.CompleteDestroy(config.Project, provider); err != nil {
 			return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but quarantine cleanup failed; project remains blocked", err)
 		}
 		return nil
@@ -191,7 +194,10 @@ func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provid
 		return err
 	}
 
-	if err := sm.Delete(config.Project, provider); err != nil {
+	if err := sm.Delete(config.Project, provider); err != nil && !naeoserr.Is(err, naeoserr.ErrNotFound) {
+		return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but deployment-state cleanup failed; project remains quarantined", err)
+	}
+	if err := sm.CompleteDestroy(config.Project, provider); err != nil {
 		return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but quarantine cleanup failed; project remains blocked", err)
 	}
 	return nil
