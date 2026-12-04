@@ -30,7 +30,8 @@ type testServiceClaims struct {
 	Expires   int64    `json:"exp"`
 	NotBefore int64    `json:"nbf,omitempty"`
 	IssuedAt  int64    `json:"iat,omitempty"`
-	Scope     string   `json:"scope,omitempty"`
+	Scope        string   `json:"scope,omitempty"`
+	PrincipalKind string   `json:"principal_kind,omitempty"`
 }
 
 func newTestJWKSValidator(t *testing.T) (*JWKSValidator, *rsa.PrivateKey) {
