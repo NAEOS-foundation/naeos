@@ -267,6 +267,9 @@ func TestDestroyPendingQuarantineSurvivesManagerInstances(t *testing.T) {
 	first := NewStateManagerWithDir(dir)
 	second := NewStateManagerWithDir(dir)
 
+	if err := first.Save(&DeploymentRecord{Project: "quarantined", Provider: AWS, Status: "deployed"}); err != nil {
+		t.Fatalf("save deployment: %v", err)
+	}
 	if err := first.BeginDestroy("quarantined", AWS); err != nil {
 		t.Fatalf("begin destroy: %v", err)
 	}
@@ -277,12 +280,18 @@ func TestDestroyPendingQuarantineSurvivesManagerInstances(t *testing.T) {
 		t.Fatal("expected second manager to be denied destroy admission")
 	}
 
-	// Successful cleanup is the only normal path that removes the marker.
+	// Removing deployment state must not remove the independent quarantine.
 	if err := first.Delete("quarantined", AWS); err != nil {
-		t.Fatalf("cleanup destroy state: %v", err)
+		t.Fatalf("delete deployment state: %v", err)
+	}
+	if err := second.CheckDestroyPending("quarantined", AWS); err == nil {
+		t.Fatal("deployment-state cleanup must not clear destroy quarantine")
+	}
+	if err := first.CompleteDestroy("quarantined", AWS); err != nil {
+		t.Fatalf("complete successful destroy: %v", err)
 	}
 	if err := second.CheckDestroyPending("quarantined", AWS); err != nil {
-		t.Fatalf("expected quarantine to clear after successful cleanup: %v", err)
+		t.Fatalf("expected quarantine to clear only after explicit completion: %v", err)
 	}
 }
 
