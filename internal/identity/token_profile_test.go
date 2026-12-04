@@ -112,9 +112,9 @@ func TestResolveRejectsInactiveAndExpiredProfiles(t *testing.T) {
 
 func TestRegistryRejectsIncompatiblePrincipalAndSubjectSemantics(t *testing.T) {
 	cases := []struct {
-		name       string
-		kind       PrincipalKind
-		semantics  SubjectSemantics
+		name      string
+		kind      PrincipalKind
+		semantics SubjectSemantics
 	}{
 		{name: "human with service subject", kind: PrincipalHuman, semantics: SubjectServicePrincipal},
 		{name: "human with workload subject", kind: PrincipalHuman, semantics: SubjectWorkload},
