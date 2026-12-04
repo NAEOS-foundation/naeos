@@ -63,7 +63,7 @@ func (s *StateManager) destroyPaths(project string, provider CloudProvider) (str
 		return "", "", naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid provider name", err)
 	}
 
-	relative := filepath.Join(project, string(provider), destroyPendingFile)
+	relative := filepath.Join(".destroy-quarantine", project, string(provider)+".pending")
 	if !filepath.IsLocal(relative) {
 		return "", "", naeoserrors.New(naeoserrors.ErrValidation, "destroy quarantine path must be local")
 	}
@@ -71,71 +71,13 @@ func (s *StateManager) destroyPaths(project string, provider CloudProvider) (str
 	if err != nil {
 		return "", "", naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to resolve cloud state root", err)
 	}
-	dir := filepath.Join(root, project, string(provider))
+	dir := filepath.Join(root, ".destroy-quarantine", project)
 	path := filepath.Join(root, relative)
 	rel, err := filepath.Rel(root, path)
 	if err != nil || !filepath.IsLocal(rel) {
 		return "", "", naeoserrors.New(naeoserrors.ErrValidation, "destroy quarantine path escapes cloud state root")
 	}
 	return dir, path, nil
-}
-
-// AcquireOperationLock obtains the exclusive per-project/provider operation lock.
-// The lock file lives outside deployment state so successful destroy cleanup cannot
-// replace its inode while another process is waiting. The file is intentionally kept.
-// Locks coordinate processes sharing this state root and filesystem; they are not
-// distributed locks across hosts with independent local state directories.
-func (s *StateManager) AcquireOperationLock(project string, provider CloudProvider) (func() error, error) {
-	if err := securityext.ValidatePluginName(project); err != nil {
-		return nil, naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid project name", err)
-	}
-	if err := securityext.ValidatePluginName(string(provider)); err != nil {
-		return nil, naeoserrors.Wrap(naeoserrors.ErrValidation, "invalid provider name", err)
-	}
-
-	root, err := filepath.Abs(s.baseDir)
-	if err != nil {
-		return nil, naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to resolve cloud state root", err)
-	}
-	relative := filepath.Join(".operation-locks", project, string(provider)+".lock")
-	if !filepath.IsLocal(relative) {
-		return nil, naeoserrors.New(naeoserrors.ErrValidation, "cloud operation lock path must be local")
-	}
-	lockPath := filepath.Join(root, relative)
-	rel, err := filepath.Rel(root, lockPath)
-	if err != nil || !filepath.IsLocal(rel) {
-		return nil, naeoserrors.New(naeoserrors.ErrValidation, "cloud operation lock path escapes state root")
-	}
-
-	// #nosec G703 -- path components are validated and containment-checked above.
-	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
-		return nil, naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to create cloud operation lock directory", err)
-	}
-	// #nosec G703 -- lockPath is derived only from validated local components beneath root.
-	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to open cloud operation lock", err)
-	}
-
-	locked, err := tryLockOperationFile(file)
-	if err != nil {
-		_ = file.Close()
-		return nil, naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to acquire cloud operation lock", err)
-	}
-	if !locked {
-		_ = file.Close()
-		return nil, naeoserrors.New(naeoserrors.ErrConflict, "another cloud operation is already in progress")
-	}
-
-	release := func() error {
-		unlockErr := unlockOperationFile(file)
-		closeErr := file.Close()
-		if unlockErr != nil {
-			return errors.Join(unlockErr, closeErr)
-		}
-		return closeErr
-	}
-	return release, nil
 }
 
 // CheckDestroyPending rejects normal operations while a previous destroy is unresolved.
@@ -190,6 +132,29 @@ func (s *StateManager) BeginDestroy(project string, provider CloudProvider) erro
 	}
 	if closeErr != nil {
 		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to close destroy quarantine", closeErr)
+	}
+	return nil
+}
+
+// CompleteDestroy removes the durable quarantine only after provider success and
+// deployment-state cleanup. If the marker unexpectedly disappeared, recreate it
+// and fail closed rather than allowing a later operation to proceed.
+func (s *StateManager) CompleteDestroy(project string, provider CloudProvider) error {
+	_, path, err := s.destroyPaths(project, provider)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		if os.IsNotExist(err) {
+			if beginErr := s.BeginDestroy(project, provider); beginErr != nil {
+				return errors.Join(
+					naeoserrors.Wrap(naeoserrors.ErrCloud, "destroy quarantine disappeared during completion", err),
+					beginErr,
+				)
+			}
+			return naeoserrors.New(naeoserrors.ErrConflict, "destroy quarantine was missing and has been recreated; operator reconciliation is required")
+		}
+		return naeoserrors.Wrap(naeoserrors.ErrCloud, "failed to clear destroy quarantine after successful cleanup", err)
 	}
 	return nil
 }
