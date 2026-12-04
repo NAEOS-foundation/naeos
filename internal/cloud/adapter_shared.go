@@ -88,7 +88,7 @@ func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (resul
 		Timestamp: time.Now(),
 	}
 
-	_ = sm.Save(&DeploymentRecord{
+	if err := sm.Save(&DeploymentRecord{
 		Project:      config.Project,
 		Provider:     dc.Provider,
 		Environment:  config.Environment,
@@ -97,7 +97,13 @@ func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (resul
 		TerraformDir: tr.WorkDir,
 		Timestamp:    result.Timestamp,
 		Status:       "deployed",
-	})
+	}); err != nil {
+		return nil, naeoserr.Wrap(
+			naeoserr.ErrCloud,
+			"provider deployment succeeded but deployment state could not be persisted; manual reconciliation is required",
+			err,
+		)
+	}
 
 	return result, nil
 }
