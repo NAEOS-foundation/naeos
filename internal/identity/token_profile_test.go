@@ -65,7 +65,11 @@ func TestResolveRequiresExactIssuerAndAudience(t *testing.T) {
 	for _, claims := range []VerifiedClaims{
 		func() VerifiedClaims { c := testClaims(); c.Issuer = "https://identity.example.test/"; return c }(),
 		func() VerifiedClaims { c := testClaims(); c.Audiences = []string{"naeos-intelligence"}; return c }(),
-		func() VerifiedClaims { c := testClaims(); c.Audiences = []string{"naeos-core", "naeos-intelligence"}; return c }(),
+		func() VerifiedClaims {
+			c := testClaims()
+			c.Audiences = []string{"naeos-core", "naeos-intelligence"}
+			return c
+		}(),
 	} {
 		if _, err := registry.ResolvePrincipal(claims, time.Now()); !errors.Is(err, ErrProfileNotFound) && !errors.Is(err, ErrInvalidClaims) {
 			t.Fatalf("ResolvePrincipal error = %v, want exact issuer/audience rejection", err)
