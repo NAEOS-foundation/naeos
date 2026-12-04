@@ -420,6 +420,10 @@ func TestOperationLockReleasedAfterProcessExit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create helper stdout pipe: %v", err)
 	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatalf("create helper stdin pipe: %v", err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start lock holder: %v", err)
 	}
@@ -430,9 +434,11 @@ func TestOperationLockReleasedAfterProcessExit(t *testing.T) {
 		t.Fatalf("lock holder did not report acquisition: line=%q err=%v", line, err)
 	}
 	if err := cmd.Process.Kill(); err != nil {
+		_ = stdin.Close()
 		_ = cmd.Wait()
 		t.Fatalf("simulate holder process crash: %v", err)
 	}
+	_ = stdin.Close()
 	if err := cmd.Wait(); err == nil {
 		t.Fatal("expected killed lock-holder process to exit unsuccessfully")
 	}
