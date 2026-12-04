@@ -135,8 +135,8 @@ type VerifiedClaims struct {
 	Issuer             string
 	Audiences          []string
 	Subject            string
-	ClientID            string
-	Algorithm           string
+	ClientID           string
+	Algorithm          string
 	PrincipalKindClaim string
 }
 
