@@ -24,17 +24,17 @@ var (
 type PrincipalKind string
 
 const (
-	PrincipalHuman     PrincipalKind = "human"
-	PrincipalService   PrincipalKind = "service"
-	PrincipalWorkload  PrincipalKind = "workload"
+	PrincipalHuman    PrincipalKind = "human"
+	PrincipalService  PrincipalKind = "service"
+	PrincipalWorkload PrincipalKind = "workload"
 )
 
 type SubjectSemantics string
 
 const (
-	SubjectUser              SubjectSemantics = "user_subject"
-	SubjectServicePrincipal  SubjectSemantics = "service_principal_subject"
-	SubjectWorkload          SubjectSemantics = "workload_subject"
+	SubjectUser             SubjectSemantics = "user_subject"
+	SubjectServicePrincipal SubjectSemantics = "service_principal_subject"
+	SubjectWorkload         SubjectSemantics = "workload_subject"
 )
 
 type ClientIDRule string
@@ -70,12 +70,13 @@ type profileKey struct {
 // TokenProfileRegistry is immutable after construction. It contains only
 // deployment-governed profiles; it has no registration or mutation methods.
 type TokenProfileRegistry struct {
-	profiles map[profileKey]TokenProfile
+	profiles map[profileKey][]TokenProfile
 }
 
 func NewTokenProfileRegistry(profiles []TokenProfile) (*TokenProfileRegistry, error) {
-	registry := &TokenProfileRegistry{profiles: make(map[profileKey]TokenProfile, len(profiles))}
+	registry := &TokenProfileRegistry{profiles: make(map[profileKey][]TokenProfile, len(profiles))}
 	seenIDs := make(map[string]struct{}, len(profiles))
+	activeKeys := make(map[profileKey]struct{}, len(profiles))
 	for _, input := range profiles {
 		profile := cloneProfile(input)
 		if err := validateProfile(profile); err != nil {
@@ -89,41 +90,53 @@ func NewTokenProfileRegistry(profiles []TokenProfile) (*TokenProfileRegistry, er
 
 		key := profileKey{issuer: profile.Issuer, audience: profile.Audience}
 		if profile.Active {
-			if _, exists := registry.profiles[key]; exists {
+			if _, exists := activeKeys[key]; exists {
 				return nil, ErrProfileAmbiguous
 			}
-			registry.profiles[key] = profile
+			activeKeys[key] = struct{}{}
 		}
+		registry.profiles[key] = append(registry.profiles[key], profile)
 	}
 	return registry, nil
 }
 
-// Resolve requires an exact issuer/audience match and an active profile whose
-// validity interval contains now. It performs no URL or case normalization.
+// Resolve requires an exact issuer/audience match and exactly one active
+// profile whose validity interval contains now. It performs no normalization.
 func (r *TokenProfileRegistry) Resolve(issuer, audience string, now time.Time) (TokenProfile, error) {
 	if r == nil || issuer == "" || audience == "" || hasSurroundingWhitespace(issuer) || hasSurroundingWhitespace(audience) {
 		return TokenProfile{}, ErrProfileNotFound
 	}
-	profile, ok := r.profiles[profileKey{issuer: issuer, audience: audience}]
-	if !ok {
+	profiles := r.profiles[profileKey{issuer: issuer, audience: audience}]
+	if len(profiles) == 0 {
 		return TokenProfile{}, ErrProfileNotFound
 	}
-	if !profile.Active || (!profile.NotBefore.IsZero() && now.Before(profile.NotBefore)) ||
-		(!profile.ExpiresAt.IsZero() && !now.Before(profile.ExpiresAt)) {
+	var selected *TokenProfile
+	for i := range profiles {
+		profile := &profiles[i]
+		if !profile.Active || (!profile.NotBefore.IsZero() && now.Before(profile.NotBefore)) ||
+			(!profile.ExpiresAt.IsZero() && !now.Before(profile.ExpiresAt)) {
+			continue
+		}
+		if selected != nil {
+			return TokenProfile{}, ErrProfileAmbiguous
+		}
+		selected = profile
+	}
+	if selected == nil {
 		return TokenProfile{}, ErrProfileInactive
 	}
-	return cloneProfile(profile), nil
+	return cloneProfile(*selected), nil
 }
 
 // VerifiedClaims contains only claims from a token whose signature and
 // registered claims have already been validated by a trusted JWT validator.
 // PrincipalKindClaim is deliberately ignored: principal kind comes from profile.
 type VerifiedClaims struct {
-	Issuer              string
-	Audiences           []string
-	Subject             string
-	ClientID            string
-	PrincipalKindClaim  string
+	Issuer             string
+	Audiences          []string
+	Subject            string
+	ClientID           string
+	PrincipalKindClaim string
 }
 
 type CanonicalPrincipal struct {
@@ -138,8 +151,7 @@ type CanonicalPrincipal struct {
 }
 
 // BuildCanonicalPrincipal binds validated claims to one trusted profile.
-// For service profiles, exactly one audience is required to prevent
-// cross-service multi-audience token reuse.
+// Exactly one audience is required to prevent cross-service token reuse.
 func BuildCanonicalPrincipal(profile TokenProfile, claims VerifiedClaims) (CanonicalPrincipal, error) {
 	if err := validateProfile(profile); err != nil {
 		return CanonicalPrincipal{}, err
