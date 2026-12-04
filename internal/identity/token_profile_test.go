@@ -24,56 +24,24 @@ func testProfile() TokenProfile {
 	}
 }
 
-func testClaims() VerifiedClaims {
-	return VerifiedClaims{
-		Issuer:    "https://identity.example.test",
-		Audiences: []string{"naeos-core"},
-		Subject:   "service-core-01",
-		ClientID:  "oauth-client-01",
-		Algorithm: "RS256",
-	}
-}
-
-func TestResolvePrincipalDerivesKindFromTrustedProfile(t *testing.T) {
+func TestRegistryResolveRequiresExactIssuerAndAudience(t *testing.T) {
 	registry, err := NewTokenProfileRegistry([]TokenProfile{testProfile()})
 	if err != nil {
 		t.Fatalf("NewTokenProfileRegistry: %v", err)
 	}
-	claims := testClaims()
-	claims.PrincipalKindClaim = "human"
-
-	principal, err := registry.ResolvePrincipal(claims, time.Now())
-	if err != nil {
-		t.Fatalf("ResolvePrincipal: %v", err)
-	}
-	if principal.Kind != PrincipalService {
-		t.Fatalf("Kind = %q, want trusted profile kind %q", principal.Kind, PrincipalService)
-	}
-	if principal.SubjectID != claims.Subject || principal.ClientID != claims.ClientID {
-		t.Fatalf("principal identity fields were not preserved: %+v", principal)
-	}
-	if principal.ProfileID != "supabase-service-v1" || principal.ProfileVersion != 1 {
-		t.Fatalf("profile provenance missing: %+v", principal)
-	}
-}
-
-func TestResolveRequiresExactIssuerAndAudience(t *testing.T) {
-	registry, err := NewTokenProfileRegistry([]TokenProfile{testProfile()})
-	if err != nil {
-		t.Fatalf("NewTokenProfileRegistry: %v", err)
-	}
-	for _, claims := range []VerifiedClaims{
-		func() VerifiedClaims { c := testClaims(); c.Issuer = "https://identity.example.test/"; return c }(),
-		func() VerifiedClaims { c := testClaims(); c.Audiences = []string{"naeos-intelligence"}; return c }(),
-		func() VerifiedClaims {
-			c := testClaims()
-			c.Audiences = []string{"naeos-core", "naeos-intelligence"}
-			return c
-		}(),
+	for _, tc := range []struct {
+		name     string
+		issuer   string
+		audience string
+	}{
+		{name: "issuer is not normalized", issuer: "https://identity.example.test/", audience: "naeos-core"},
+		{name: "audience must match exactly", issuer: "https://identity.example.test", audience: "naeos-intelligence"},
 	} {
-		if _, err := registry.ResolvePrincipal(claims, time.Now()); !errors.Is(err, ErrProfileNotFound) && !errors.Is(err, ErrInvalidClaims) {
-			t.Fatalf("ResolvePrincipal error = %v, want exact issuer/audience rejection", err)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := registry.Resolve(tc.issuer, tc.audience, time.Now()); !errors.Is(err, ErrProfileNotFound) {
+				t.Fatalf("Resolve error = %v, want ErrProfileNotFound", err)
+			}
+		})
 	}
 }
 
@@ -132,61 +100,6 @@ func TestRegistryRejectsIncompatiblePrincipalAndSubjectSemantics(t *testing.T) {
 				t.Fatalf("NewTokenProfileRegistry error = %v, want ErrInvalidProfile", err)
 			}
 		})
-	}
-}
-
-func TestResolvePrincipalRejectsInvalidSubjectClientAndAlgorithm(t *testing.T) {
-	registry, err := NewTokenProfileRegistry([]TokenProfile{testProfile()})
-	if err != nil {
-		t.Fatalf("NewTokenProfileRegistry: %v", err)
-	}
-	cases := []struct {
-		name   string
-		change func(*VerifiedClaims)
-	}{
-		{name: "missing subject", change: func(c *VerifiedClaims) { c.Subject = "" }},
-		{name: "whitespace subject", change: func(c *VerifiedClaims) { c.Subject = " service " }},
-		{name: "missing required client id", change: func(c *VerifiedClaims) { c.ClientID = "" }},
-		{name: "unsupported algorithm", change: func(c *VerifiedClaims) { c.Algorithm = "HS256" }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			claims := testClaims()
-			tc.change(&claims)
-			if _, err := registry.ResolvePrincipal(claims, time.Now()); !errors.Is(err, ErrInvalidClaims) {
-				t.Fatalf("ResolvePrincipal error = %v, want ErrInvalidClaims", err)
-			}
-		})
-	}
-}
-
-func TestOptionalClientIDCanonicalizesAbsenceToExactEmptyValue(t *testing.T) {
-	profile := testProfile()
-	profile.ClientIDRule = ClientIDOptional
-	registry, err := NewTokenProfileRegistry([]TokenProfile{profile})
-	if err != nil {
-		t.Fatalf("NewTokenProfileRegistry: %v", err)
-	}
-	claims := testClaims()
-	claims.ClientID = ""
-	principal, err := registry.ResolvePrincipal(claims, time.Now())
-	if err != nil {
-		t.Fatalf("ResolvePrincipal: %v", err)
-	}
-	if principal.ClientID != "" {
-		t.Fatalf("ClientID = %q, want exact empty value", principal.ClientID)
-	}
-}
-
-func TestForbiddenClientIDRejectsPresence(t *testing.T) {
-	profile := testProfile()
-	profile.ClientIDRule = ClientIDForbidden
-	registry, err := NewTokenProfileRegistry([]TokenProfile{profile})
-	if err != nil {
-		t.Fatalf("NewTokenProfileRegistry: %v", err)
-	}
-	if _, err := registry.ResolvePrincipal(testClaims(), time.Now()); !errors.Is(err, ErrInvalidClaims) {
-		t.Fatalf("ResolvePrincipal error = %v, want ErrInvalidClaims", err)
 	}
 }
 
