@@ -30,7 +30,7 @@ type CanonicalPrincipal struct {
 // provenance required by downstream authorization code.
 func (p CanonicalPrincipal) Valid() bool {
 	return p.issuer != "" && p.audience != "" && p.profileID != "" &&
-		p.profileVersion != 0 && p.subjectID != ""
+		p.profileVersion != 0 && p.kind != "" && p.subjectID != "" && p.subjectSemantics != ""
 }
 
 func (p CanonicalPrincipal) Issuer() string                              { return p.issuer }
