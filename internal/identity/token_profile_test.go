@@ -110,6 +110,31 @@ func TestResolveRejectsInactiveAndExpiredProfiles(t *testing.T) {
 	}
 }
 
+func TestRegistryRejectsIncompatiblePrincipalAndSubjectSemantics(t *testing.T) {
+	cases := []struct {
+		name       string
+		kind       PrincipalKind
+		semantics  SubjectSemantics
+	}{
+		{name: "human with service subject", kind: PrincipalHuman, semantics: SubjectServicePrincipal},
+		{name: "human with workload subject", kind: PrincipalHuman, semantics: SubjectWorkload},
+		{name: "service with user subject", kind: PrincipalService, semantics: SubjectUser},
+		{name: "service with workload subject", kind: PrincipalService, semantics: SubjectWorkload},
+		{name: "workload with user subject", kind: PrincipalWorkload, semantics: SubjectUser},
+		{name: "workload with service subject", kind: PrincipalWorkload, semantics: SubjectServicePrincipal},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := testProfile()
+			profile.PrincipalKind = tc.kind
+			profile.SubjectSemantics = tc.semantics
+			if _, err := NewTokenProfileRegistry([]TokenProfile{profile}); !errors.Is(err, ErrInvalidProfile) {
+				t.Fatalf("NewTokenProfileRegistry error = %v, want ErrInvalidProfile", err)
+			}
+		})
+	}
+}
+
 func TestResolvePrincipalRejectsInvalidSubjectClientAndAlgorithm(t *testing.T) {
 	registry, err := NewTokenProfileRegistry([]TokenProfile{testProfile()})
 	if err != nil {
