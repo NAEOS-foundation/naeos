@@ -500,7 +500,7 @@ func TestOperationLockHelperProcess(t *testing.T) {
 		_ = release()
 		t.Fatalf("unknown operation lock helper mode %q", mode)
 	}
-	fmt.Fprintln(os.Stdout, "LOCKED")
+	_, _ = fmt.Fprintln(os.Stdout, "LOCKED")
 	_, _ = os.Stdin.Read(make([]byte, 1))
 	if err := release(); err != nil {
 		t.Fatalf("lock holder release failed: %v", err)
