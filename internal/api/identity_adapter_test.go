@@ -50,13 +50,13 @@ func TestJWKSValidatorValidateAndResolvePrincipalUsesVerifiedTokenAndTrustedProf
 	if err != nil {
 		t.Fatalf("ValidateAndResolvePrincipal: %v", err)
 	}
-	if principal.Kind != identity.PrincipalService {
+	if !principal.Valid() || principal.Kind() != identity.PrincipalService {
 		t.Fatalf("principal kind = %q; want trusted profile kind %q", principal.Kind, identity.PrincipalService)
 	}
-	if principal.SubjectID != claims.Subject || principal.ClientID != claims.ClientID {
+	if principal.SubjectID() != claims.Subject || principal.ClientID() != claims.ClientID {
 		t.Fatalf("subject/client identity not preserved: %+v", principal)
 	}
-	if principal.ProfileID != "supabase-service-v1" || principal.ProfileVersion != 1 {
+	if principal.ProfileID() != "supabase-service-v1" || principal.ProfileVersion() != 1 {
 		t.Fatalf("profile provenance missing: %+v", principal)
 	}
 }
