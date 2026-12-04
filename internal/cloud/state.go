@@ -29,9 +29,6 @@ type DeploymentRecord struct {
 	Status       string             `json:"status"`
 }
 
-// destroyPendingFile is a durable quarantine marker for ambiguous destroy outcomes.
-const destroyPendingFile = "destroy.pending"
-
 // StateManager persists deployment records to disk.
 type StateManager struct {
 	mu      sync.RWMutex
