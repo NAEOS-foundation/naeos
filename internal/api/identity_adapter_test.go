@@ -36,6 +36,14 @@ func testCanonicalRegistry(t *testing.T, mutate func(*identity.TokenProfile)) *i
 	return registry
 }
 
+func profiledTestValidator(t *testing.T, validator *JWKSValidator, mutate func(*identity.TokenProfile)) *ProfiledJWKSValidator {
+	t.Helper()
+	return &ProfiledJWKSValidator{
+		validator: validator,
+		registry:  testCanonicalRegistry(t, mutate),
+	}
+}
+
 func TestJWKSValidatorValidateAndResolvePrincipalUsesVerifiedTokenAndTrustedProfile(t *testing.T) {
 	validator, key := newTestJWKSValidator(t)
 	claims := defaultTestServiceClaims()
@@ -44,9 +52,8 @@ func TestJWKSValidatorValidateAndResolvePrincipalUsesVerifiedTokenAndTrustedProf
 	claims.PrincipalKind = "human"
 	token := makeTestServiceToken(t, key, claims)
 
-	principal, err := validator.ValidateAndResolvePrincipal(
-		context.Background(), token, testCanonicalRegistry(t, nil),
-	)
+	profiled := profiledTestValidator(t, validator, nil)
+	principal, err := profiled.ValidateAndResolvePrincipal(context.Background(), token)
 	if err != nil {
 		t.Fatalf("ValidateAndResolvePrincipal: %v", err)
 	}
@@ -74,7 +81,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalRejectsUnverifiedOrAmbiguousTok
 			claims := defaultTestServiceClaims()
 			tc.mutate(&claims)
 			token := makeTestServiceToken(t, key, claims)
-			if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, testCanonicalRegistry(t, nil)); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+			if _, err := profiledTestValidator(t, validator, nil).ValidateAndResolvePrincipal(context.Background(), token); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 				t.Fatalf("ValidateAndResolvePrincipal error = %v; want ErrCanonicalPrincipalInvalid", err)
 			}
 		})
@@ -91,7 +98,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalRejectsUnverifiedOrAmbiguousTok
 			signature[0] = 'A'
 		}
 		parts[2] = string(signature)
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), strings.Join(parts, "."), testCanonicalRegistry(t, nil)); err == nil {
+		if _, err := profiledTestValidator(t, validator, nil).ValidateAndResolvePrincipal(context.Background(), strings.Join(parts, ".")); err == nil {
 			t.Fatal("accepted token with invalid signature")
 		}
 	})
@@ -101,10 +108,10 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 	t.Run("required client id", func(t *testing.T) {
 		validator, key := newTestJWKSValidator(t)
 		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
-		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+		profiled := profiledTestValidator(t, validator, func(profile *identity.TokenProfile) {
 			profile.ClientIDRule = identity.ClientIDRequired
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := profiled.ValidateAndResolvePrincipal(context.Background(), token); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
@@ -112,10 +119,10 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 	t.Run("profile JWKS endpoint must match validator trust anchor", func(t *testing.T) {
 		validator, key := newTestJWKSValidator(t)
 		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
-		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+		profiled := profiledTestValidator(t, validator, func(profile *identity.TokenProfile) {
 			profile.JWKSURL = "https://other.example/jwks"
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := profiled.ValidateAndResolvePrincipal(context.Background(), token); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
@@ -125,10 +132,10 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		claims := defaultTestServiceClaims()
 		claims.ClientID = "oauth-client-01"
 		token := makeTestServiceToken(t, key, claims)
-		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+		profiled := profiledTestValidator(t, validator, func(profile *identity.TokenProfile) {
 			profile.ClientIDRule = identity.ClientIDForbidden
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := profiled.ValidateAndResolvePrincipal(context.Background(), token); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
@@ -136,10 +143,10 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 	t.Run("profile algorithm allowlist", func(t *testing.T) {
 		validator, key := newTestJWKSValidator(t)
 		token := makeTestServiceToken(t, key, defaultTestServiceClaims())
-		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
+		profiled := profiledTestValidator(t, validator, func(profile *identity.TokenProfile) {
 			profile.AllowedAlgorithms = []string{"ES256"}
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := profiled.ValidateAndResolvePrincipal(context.Background(), token); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
