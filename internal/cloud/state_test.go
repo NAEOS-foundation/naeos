@@ -412,6 +412,58 @@ func TestOperationLockExcludesOtherProcesses(t *testing.T) {
 	}
 }
 
+func TestOperationLockReleasedAfterProcessExit(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestOperationLockHelperProcess$")
+	cmd.Env = append(os.Environ(), "NAEOS_OPERATION_LOCK_HELPER=hold", "NAEOS_OPERATION_LOCK_DIR="+dir)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatalf("create helper stdout pipe: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start lock holder: %v", err)
+	}
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || line != "LOCKED\n" {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatalf("lock holder did not report acquisition: line=%q err=%v", line, err)
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		_ = cmd.Wait()
+		t.Fatalf("simulate holder process crash: %v", err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("expected killed lock-holder process to exit unsuccessfully")
+	}
+
+	contender := exec.Command(os.Args[0], "-test.run=^TestOperationLockHelperProcess$")
+	contender.Env = append(os.Environ(), "NAEOS_OPERATION_LOCK_HELPER=acquire", "NAEOS_OPERATION_LOCK_DIR="+dir)
+	if output, err := contender.CombinedOutput(); err != nil {
+		t.Fatalf("OS lock must be released after holder process exit: %v; output=%s", err, output)
+	}
+}
+
+func TestCompleteDestroyRecreatesMissingQuarantine(t *testing.T) {
+	sm := NewStateManagerWithDir(t.TempDir())
+	if err := sm.BeginDestroy("missing-marker", AWS); err != nil {
+		t.Fatalf("begin destroy: %v", err)
+	}
+	_, marker, err := sm.destroyPaths("missing-marker", AWS)
+	if err != nil {
+		t.Fatalf("resolve marker path: %v", err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatalf("simulate unexpected marker removal: %v", err)
+	}
+	if err := sm.CompleteDestroy("missing-marker", AWS); err == nil {
+		t.Fatal("completion must fail closed when quarantine disappeared")
+	}
+	if err := sm.CheckDestroyPending("missing-marker", AWS); err == nil {
+		t.Fatal("missing quarantine must be recreated before returning")
+	}
+}
+
 func TestOperationLockHelperProcess(t *testing.T) {
 	mode := os.Getenv("NAEOS_OPERATION_LOCK_HELPER")
 	if mode == "" {
@@ -431,6 +483,16 @@ func TestOperationLockHelperProcess(t *testing.T) {
 	}
 	if err != nil {
 		t.Fatalf("lock holder could not acquire operation lock: %v", err)
+	}
+	if mode == "acquire" {
+		if err := release(); err != nil {
+			t.Fatalf("one-shot lock release failed: %v", err)
+		}
+		return
+	}
+	if mode != "hold" {
+		_ = release()
+		t.Fatalf("unknown operation lock helper mode %q", mode)
 	}
 	fmt.Fprintln(os.Stdout, "LOCKED")
 	_, _ = os.Stdin.Read(make([]byte, 1))
