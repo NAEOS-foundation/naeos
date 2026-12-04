@@ -144,6 +144,7 @@ func (s *StateManager) CompleteDestroy(project string, provider CloudProvider) e
 	if err != nil {
 		return err
 	}
+	// #nosec G703 -- path is returned by destroyPaths after local-path and containment validation.
 	if err := os.Remove(path); err != nil {
 		if os.IsNotExist(err) {
 			if beginErr := s.BeginDestroy(project, provider); beginErr != nil {
