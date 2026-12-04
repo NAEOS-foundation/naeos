@@ -4,7 +4,6 @@
 package cloud
 
 import (
-	"log/slog"
 	"time"
 
 	naeoserr "github.com/NAEOS-foundation/naeos/internal/errors"
@@ -16,7 +15,21 @@ type deployConfig struct {
 	ResourceIDFunc func(name, resType string) string
 }
 
-func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (*DeployResult, error) {
+func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (result *DeployResult, retErr error) {
+	sm := NewStateManager()
+	release, err := sm.AcquireOperationLock(config.Project, dc.Provider)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := release(); err != nil && retErr == nil {
+			retErr = naeoserr.Wrap(naeoserr.ErrCloud, "failed to release cloud operation lock", err)
+		}
+	}()
+
+	if err := sm.CheckDestroyPending(config.Project, dc.Provider); err != nil {
+		return nil, err
+	}
 	if err := a.Validate(config); err != nil {
 		return nil, err
 	}
@@ -67,7 +80,7 @@ func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (*Depl
 		})
 	}
 
-	result := &DeployResult{
+	result = &DeployResult{
 		Provider:  dc.Provider,
 		Resources: deployed,
 		Terraform: tf,
@@ -75,7 +88,6 @@ func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (*Depl
 		Timestamp: time.Now(),
 	}
 
-	sm := NewStateManager()
 	_ = sm.Save(&DeploymentRecord{
 		Project:      config.Project,
 		Provider:     dc.Provider,
@@ -91,31 +103,63 @@ func deployAdapter(a CloudAdapter, config *DeployConfig, dc deployConfig) (*Depl
 }
 
 func destroyAdapter(a CloudAdapter, config *DeployConfig, provider CloudProvider, tempDirPrefix string) error {
-	pool := GetDefaultPool()
-	if tr, pooled := pool.Get(config.Project, provider); pooled {
-		if err := tr.ApplyDestroy(); err == nil {
-			pool.Remove(config.Project, provider)
-			sm := NewStateManager()
-			if err := sm.Delete(config.Project, provider); err != nil {
-				slog.Warn("failed to delete state after pool destroy", "provider", provider, "project", config.Project, "error", err)
-			}
-			return nil
+	return destroyAdapterWithDependencies(a, config, provider, tempDirPrefix, GetDefaultPool(), NewStateManager())
+}
+
+func destroyAdapterWithDependencies(a CloudAdapter, config *DeployConfig, provider CloudProvider, tempDirPrefix string, pool *RunnerPool, sm *StateManager) (retErr error) {
+	// Deploy and destroy share this exclusive lock. Keep it through provider
+	// execution and state cleanup so neither operation can overlap the other.
+	release, err := sm.AcquireOperationLock(config.Project, provider)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := release(); err != nil && retErr == nil {
+			retErr = naeoserr.Wrap(naeoserr.ErrCloud, "failed to release cloud operation lock", err)
 		}
+	}()
+
+	// The durable marker remains until successful destroy cleanup, including
+	// across process restarts. The transient operation lock is released on return.
+	if err := sm.BeginDestroy(config.Project, provider); err != nil {
+		return err
+	}
+	if tr, pooled := pool.Get(config.Project, provider); pooled {
+		if err := tr.ApplyDestroy(); err != nil {
+			// A failed destroy may have partially mutated provider resources. Do not
+			// fall through to another Terraform invocation without reconciliation.
+			return err
+		}
+		pool.Remove(config.Project, provider)
+		if err := sm.Delete(config.Project, provider); err != nil {
+			return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but quarantine cleanup failed; project remains blocked", err)
+		}
+		return nil
 	}
 
-	sm := NewStateManager()
 	record, err := sm.Load(config.Project, provider)
-	if err == nil && record.TerraformDir != "" {
+	if err != nil && !naeoserr.Is(err, naeoserr.ErrNotFound) {
+		// A corrupt or unreadable state record is not evidence that no prior
+		// provider effect exists. Fail closed instead of generating a new plan.
+		return err
+	}
+	if err == nil {
+		if record.TerraformDir == "" {
+			return naeoserr.New(naeoserr.ErrCloud, "deployment state has no Terraform directory; refusing to regenerate destroy plan")
+		}
 		tr := NewTerraformRunner(record.TerraformDir)
 		if runner := getRunner(a); runner != nil {
 			tr.Runner = runner
 		}
-		if derr := tr.DestroyAll(); derr == nil {
-			if err := sm.Delete(config.Project, provider); err != nil {
-				slog.Warn("failed to delete state after destroy", "provider", provider, "project", config.Project, "error", err)
-			}
-			return nil
+		if derr := tr.DestroyAll(); derr != nil {
+			// Terraform may have completed some provider operations before failing.
+			// Preserve the state and require a separate reconciliation decision.
+			return derr
 		}
+		if err := sm.Delete(config.Project, provider); err != nil {
+			return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but quarantine cleanup failed; project remains blocked", err)
+		}
+		return nil
 	}
 
 	planResult, err := a.Plan(config)
@@ -148,7 +192,7 @@ func destroyAdapter(a CloudAdapter, config *DeployConfig, provider CloudProvider
 	}
 
 	if err := sm.Delete(config.Project, provider); err != nil {
-		slog.Warn("failed to delete state after terraform destroy", "provider", provider, "project", config.Project, "error", err)
+		return naeoserr.Wrap(naeoserr.ErrCloud, "destroy completed but quarantine cleanup failed; project remains blocked", err)
 	}
 	return nil
 }
