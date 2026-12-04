@@ -198,3 +198,89 @@ Open decisions requiring named owners and ratification:
 - whether administrative and reconciliation services use separate database projects or independently isolated roles/functions.
 
 Until these decisions and tests are complete, binding lifecycle writes and production reconciliation remain disabled.
+
+
+## 10. Concrete design: trusted token profiles and operator authority
+
+This section narrows implementation choices for the next design review. It remains a proposal: it adds no executable schema, migration, endpoint, credential, or authority grant.
+
+### 10.1 Token-profile registry (Design A)
+
+A token profile is a trusted configuration record selected by the exact verified pair **(issuer, audience)**. The registry is controlled by deployment configuration or a separately governed trust-administration process; callers cannot register or select arbitrary profiles.
+
+Each profile defines:
+
+- immutable profile ID and version;
+- exact issuer and one configured audience value;
+- trusted JWKS endpoint and allowed signing algorithms;
+- expected principal kind (human, service, or workload);
+- subject semantics (user_subject, service_principal_subject, or workload_subject);
+- required and optional claims, including the sub requirement and the profile's client_id rule;
+- permitted scope claim representation and allowed capabilities;
+- activation state and validity window.
+
+The profile resolver must require exactly one active profile matching the validated issuer and audience. Zero matches, multiple matches, profile-version mismatch, unsupported algorithm, missing required claim, or invalid claim type is an authentication failure. No fallback profile is permitted.
+
+**Principal-kind derivation:** principal_kind is assigned from the selected trusted profile, never from JWT-controlled principal_kind, the shape of sub, or whether client_id is present. The token's iss, sub, aud, and client_id are preserved as distinct values.
+
+**Subject and client semantics:** sub is mandatory and non-empty for every profile. client_id is handled according to an explicit profile rule: required, optional, or forbidden. For optional, absence is canonicalized to the exact empty value and remains an exact-match component, never a wildcard. A profile that cannot guarantee stable subject semantics is not eligible for agent or operator binding.
+
+**Canonicalization:** issuer and audience are compared as exact configured identifiers after rejecting whitespace/control characters; do not silently lowercase, strip path components, normalize trailing slashes, or rewrite URLs. Subject and client identifiers are opaque, case-sensitive identifiers; trim only surrounding transport whitespace if the token parser's contract explicitly permits it, then reject empty or malformed values. Persist the profile ID/version alongside the derived principal identity in future authorization records so profile changes are auditable.
+
+**Current implementation gap:** the present JWKS validator accepts one configured issuer/audience pair and validates signature and standard claims, but it does not implement a versioned profile registry or derive a principal kind. The proposed registry must be introduced as a separate, tested trust-boundary component before any four-part identity is persisted or consumed.
+
+### 10.2 Canonical principal key
+
+The future canonical key is:
+
+**(issuer, audience, token_profile_id, principal_kind, subject_id, client_id)**
+
+Audience and profile ID are included to prevent identities authenticated under different trust contracts from collapsing into one authority record. The existing PR #927 agent-binding table remains explicitly three-part (issuer, subject_id, client_id) until a separately reviewed migration changes it. Do not silently reinterpret existing rows or backfill principal kind by inference.
+
+For a migration, require an explicit mapping plan for every existing active row, collision analysis under the expanded key, a rollback strategy, and disposable PostgreSQL tests. Ambiguous legacy rows remain unresolved and fail closed; they must not be auto-classified.
+
+### 10.3 Operator authority model (Design B)
+
+Operator authority is a separate registry and never inferred from an agent binding. A future authority record should contain:
+
+- stable authority ID and monotonically increasing version;
+- canonical principal key from §10.2;
+- authority class (binding_admin or execution_reconciler);
+- explicit capability set, not a caller-provided role string;
+- exact tenant scope and environment scope;
+- target scope: explicit agent IDs for binding administration, and explicit execution IDs or a separately approved bounded selector for reconciliation;
+- status (active, disabled, revoked), validity interval, and reason;
+- grantor/approver evidence and change reference;
+- creation metadata and the last committed authority version.
+
+No implicit global wildcard is allowed. Empty scope means no authority, not all resources. Wildcard or organization-wide access requires a separately ratified scope model and independent security review. Binding administration and execution reconciliation require distinct authority classes; possession of one does not imply the other.
+
+An authorization query must match the full canonical principal key, requested capability, tenant, environment, target, active status, and validity interval. It must return exactly one applicable authority decision. Zero or multiple matches deny. A request cannot broaden its own scope by supplying a different tenant, environment, execution, actor, or capability.
+
+### 10.4 Authorization at the final mutation boundary
+
+The trusted service may perform preliminary checks, but the final write boundary must revalidate the authority version and target scope in the same transaction as the compare-and-set state transition and append-only audit insert. A stale authority version, revoked authority, expired validity, changed target scope, or concurrent lifecycle update aborts the transaction.
+
+The audit event records the canonical principal key, profile ID/version, authority ID/version, requested capability, tenant/environment/target, policy decision reference, prior/resulting state version, idempotency key, and server-generated timestamp. The receipt is returned only after commit. A timeout after a possible commit produces UNKNOWN; resolve through the durable idempotency key and audit record rather than replaying the mutation.
+
+### 10.5 First-admin bootstrap boundary
+
+The first binding administrator cannot be created through the API it is meant to authorize. Bootstrap must be out-of-band, dual-controlled, time-bounded, and independently evidenced. The bootstrap process must establish the trusted token profile and canonical principal key before issuing the minimum scoped authority. It must not create a default administrator, accept a self-grant, or rely on a user-supplied email/name as identity proof.
+
+Until the bootstrap owner, second approver, credential custody, expiry, revocation, and audit receipt are explicitly ratified, no binding-administration writer is deployable.
+
+### 10.6 Design acceptance criteria
+
+Design A and B are ready for implementation planning only when reviewers can verify:
+
+1. A deterministic, unique profile lookup for each issuer/audience pair and explicit subject/client claim rules.
+2. No principal-kind inference from token-controlled values or claim presence.
+3. A canonical identity key that cannot collide across trust profiles.
+4. Explicit, non-wildcard operator scope across capability, tenant, environment, and target.
+5. Independent binding-admin and reconciliation authorities.
+6. Final-boundary revalidation coupled atomically to CAS and append-only audit.
+7. A dual-control bootstrap procedure and a tested revocation path.
+8. A migration/backfill plan that treats ambiguous legacy rows as unresolved.
+9. Disposable PostgreSQL tests for duplicate profiles, ambiguous authority, expired/revoked authority, scope mismatch, stale authority version, concurrent mutation, and unknown commit outcome.
+
+No item in this section authorizes implementation against shared staging or production. The production reconciliation route remains HTTP 503 until the complete operator-authority and attribution path passes its independent security gates.
