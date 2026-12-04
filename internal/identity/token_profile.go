@@ -127,7 +127,6 @@ func (r *TokenProfileRegistry) Resolve(issuer, audience string, now time.Time) (
 	return cloneProfile(*selected), nil
 }
 
-
 func validateProfile(profile TokenProfile) error {
 	if profile.ID == "" || hasSurroundingWhitespace(profile.ID) || profile.Version == 0 ||
 		!validHTTPSURL(profile.Issuer) || profile.Audience == "" || hasSurroundingWhitespace(profile.Audience) ||
