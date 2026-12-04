@@ -197,7 +197,6 @@ func validClientIDRule(value ClientIDRule) bool {
 	return value == ClientIDRequired || value == ClientIDOptional || value == ClientIDForbidden
 }
 
-
 func cloneProfile(profile TokenProfile) TokenProfile {
 	profile.AllowedAlgorithms = append([]string(nil), profile.AllowedAlgorithms...)
 	return profile
