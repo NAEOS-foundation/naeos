@@ -23,13 +23,13 @@ import (
 )
 
 type testServiceClaims struct {
-	Issuer        string   `json:"iss"`
-	Subject       string   `json:"sub"`
-	ClientID      string   `json:"client_id,omitempty"`
-	Audience      []string `json:"aud"`
-	Expires       int64    `json:"exp"`
-	NotBefore     int64    `json:"nbf,omitempty"`
-	IssuedAt      int64    `json:"iat,omitempty"`
+	Issuer    string   `json:"iss"`
+	Subject   string   `json:"sub"`
+	ClientID  string   `json:"client_id,omitempty"`
+	Audience  []string `json:"aud"`
+	Expires   int64    `json:"exp"`
+	NotBefore int64    `json:"nbf,omitempty"`
+	IssuedAt  int64    `json:"iat,omitempty"`
 	Scope         string   `json:"scope,omitempty"`
 	PrincipalKind string   `json:"principal_kind,omitempty"`
 }
@@ -92,6 +92,45 @@ func TestJWKSValidatorValidatesServiceJWT(t *testing.T) {
 	}
 	if claims.Sub != "naeos-intelligence" || !hasJWTClaimScope(claims, "naeos:repository:read") {
 		t.Fatalf("unexpected service identity or scope: %+v", claims)
+	}
+}
+
+func TestJWKSValidatorPreservesSubjectAndClientIDSeparately(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	raw := defaultTestServiceClaims()
+	raw.ClientID = "oauth-client-01"
+	token := makeTestServiceToken(t, key, raw)
+
+	claims, err := validator.Validate(context.Background(), token)
+	if err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if claims.Sub != raw.Subject {
+		t.Fatalf("Sub = %q, want JWT sub %q", claims.Sub, raw.Subject)
+	}
+	if claims.ClientID != raw.ClientID {
+		t.Fatalf("ClientID = %q, want JWT client_id %q", claims.ClientID, raw.ClientID)
+	}
+	if claims.Sub == claims.ClientID {
+		t.Fatal("JWT subject was collapsed into client_id")
+	}
+	if claims.Issuer != raw.Issuer || len(claims.Audiences) != 1 || claims.Audiences[0] != raw.Audience[0] {
+		t.Fatalf("verified trust metadata not preserved: %+v", claims)
+	}
+	if claims.Algorithm != "RS256" {
+		t.Fatalf("Algorithm = %q, want RS256", claims.Algorithm)
+	}
+}
+
+func TestJWKSValidatorRejectsMissingSubjectEvenWhenClientIDExists(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	raw := defaultTestServiceClaims()
+	raw.Subject = ""
+	raw.ClientID = "oauth-client-01"
+	token := makeTestServiceToken(t, key, raw)
+
+	if _, err := validator.Validate(context.Background(), token); err == nil {
+		t.Fatal("Validate accepted service JWT without sub")
 	}
 }
 
@@ -391,5 +430,34 @@ func TestJWKSValidatorWarmupLoadsES256JWKFromEndpoint(t *testing.T) {
 	}
 	if _, ok := validator.keys["ec-key"].(*ecdsa.PublicKey); !ok {
 		t.Fatalf("loaded JWKS key type = %T; want *ecdsa.PublicKey", validator.keys["ec-key"])
+	}
+}
+
+// TestJWKSValidatorRejectsDuplicateKeyIdentifiers verifies that a JWKS with
+// ambiguous kid values is rejected rather than silently selecting the last key.
+func TestJWKSValidatorRejectsDuplicateKeyIdentifiers(t *testing.T) {
+	validator, err := NewJWKSValidator("https://issuer.example", "naeos-core", "https://issuer.example/jwks")
+	if err != nil {
+		t.Fatalf("create JWKS validator: %v", err)
+	}
+	document := `{"keys":[
+		{"kty":"RSA","use":"sig","alg":"RS256","kid":"duplicate-kid","n":"invalid","e":"AQAB"},
+		{"kty":"EC","use":"sig","alg":"ES256","kid":"duplicate-kid","crv":"P-256","x":"invalid","y":"invalid"}
+	]}`
+	validator.client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(document)),
+			Request:    request,
+		}, nil
+	})
+
+	if _, err := validator.key(context.Background(), "duplicate-kid"); err == nil ||
+		!strings.Contains(err.Error(), "duplicate key identifier") {
+		t.Fatalf("key lookup error = %v; want duplicate key identifier rejection", err)
+	}
+	if validator.keys != nil {
+		t.Fatal("ambiguous JWKS must not populate the trusted key cache")
 	}
 }
