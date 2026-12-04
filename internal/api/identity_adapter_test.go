@@ -8,7 +8,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/NAEOS-foundation/naeos/internal/identity"
 )
@@ -46,7 +45,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalUsesVerifiedTokenAndTrustedProf
 	token := makeTestServiceToken(t, key, claims)
 
 	principal, err := validator.ValidateAndResolvePrincipal(
-		context.Background(), token, testCanonicalRegistry(t, nil), time.Now(),
+		context.Background(), token, testCanonicalRegistry(t, nil),
 	)
 	if err != nil {
 		t.Fatalf("ValidateAndResolvePrincipal: %v", err)
@@ -75,7 +74,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalRejectsUnverifiedOrAmbiguousTok
 			claims := defaultTestServiceClaims()
 			tc.mutate(&claims)
 			token := makeTestServiceToken(t, key, claims)
-			if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, testCanonicalRegistry(t, nil), time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+			if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, testCanonicalRegistry(t, nil)); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 				t.Fatalf("ValidateAndResolvePrincipal error = %v; want ErrCanonicalPrincipalInvalid", err)
 			}
 		})
@@ -92,7 +91,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalRejectsUnverifiedOrAmbiguousTok
 			signature[0] = 'A'
 		}
 		parts[2] = string(signature)
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), strings.Join(parts, "."), testCanonicalRegistry(t, nil), time.Now()); err == nil {
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), strings.Join(parts, "."), testCanonicalRegistry(t, nil)); err == nil {
 			t.Fatal("accepted token with invalid signature")
 		}
 	})
@@ -105,7 +104,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
 			profile.ClientIDRule = identity.ClientIDRequired
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
@@ -116,7 +115,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
 			profile.JWKSURL = "https://other.example/jwks"
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
@@ -129,7 +128,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
 			profile.ClientIDRule = identity.ClientIDForbidden
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
@@ -140,7 +139,7 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		registry := testCanonicalRegistry(t, func(profile *identity.TokenProfile) {
 			profile.AllowedAlgorithms = []string{"ES256"}
 		})
-		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry, time.Now()); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
+		if _, err := validator.ValidateAndResolvePrincipal(context.Background(), token, registry); !errors.Is(err, ErrCanonicalPrincipalInvalid) {
 			t.Fatalf("error = %v; want ErrCanonicalPrincipalInvalid", err)
 		}
 	})
