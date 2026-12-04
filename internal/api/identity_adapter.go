@@ -70,6 +70,15 @@ func NewProfiledJWKSValidator(
 	return &ProfiledJWKSValidator{validator: validator, registry: registry}, nil
 }
 
+// Warmup initializes the configured JWKS cache before the validator is
+// considered ready by a server composition root.
+func (v *ProfiledJWKSValidator) Warmup(ctx context.Context) error {
+	if v == nil || v.validator == nil || v.registry == nil {
+		return ErrCanonicalPrincipalInvalid
+	}
+	return v.validator.Warmup(ctx)
+}
+
 // ValidateAndResolvePrincipal accepts only the raw bearer credential. It
 // performs cryptographic JWT validation itself before resolving the pinned
 // trusted profile registry; callers cannot supply claims or replace profiles.
