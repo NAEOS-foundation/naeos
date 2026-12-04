@@ -1,8 +1,8 @@
 // Copyright 2026 NAEOS contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package identity contains side-effect-free trust-profile and canonical
-// principal primitives. It does not validate JWT signatures or grant authority.
+// Package identity contains side-effect-free token trust-profile primitives.
+// It does not validate JWT signatures or grant authority.
 package identity
 
 import (
@@ -125,17 +125,6 @@ func (r *TokenProfileRegistry) Resolve(issuer, audience string, now time.Time) (
 		return TokenProfile{}, ErrProfileInactive
 	}
 	return cloneProfile(*selected), nil
-}
-
-type CanonicalPrincipal struct {
-	Issuer           string
-	Audience         string
-	ProfileID        string
-	ProfileVersion   uint64
-	Kind             PrincipalKind
-	SubjectID        string
-	ClientID         string
-	SubjectSemantics SubjectSemantics
 }
 
 func validateProfile(profile TokenProfile) error {
