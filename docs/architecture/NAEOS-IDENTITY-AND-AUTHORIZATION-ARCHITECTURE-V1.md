@@ -226,19 +226,22 @@ Use deterministic unit tests and disposable integration infrastructure. Shared S
 
 - Implement a side-effect-free, immutable profile registry and deterministic resolver.
 - Derive principal kind from the selected profile.
-- Validate explicit subject/client claim rules and exact issuer/audience matching.
-- Add unit/security tests for ambiguous, missing, malformed, and adversarial profiles.
+- Keep the registry limited to trusted profile configuration and exact issuer/audience profile selection.
+- Do not accept decoded JWT claims or a caller-constructible `VerifiedClaims` DTO in this package.
+- Add unit/security tests for ambiguous, inactive, expired, malformed, and adversarial profile configuration.
 - Do not wire it into production routes yet.
 
-**Exit gate:** all profile resolver tests pass; compatibility with existing JWKS validation is demonstrated; no authorization or runtime behavior changes.
+**Exit gate:** all profile resolver tests pass; the registry has no API that turns caller-supplied claims into a canonical principal; no authorization or runtime behavior changes.
 
 ### Phase 2 — Canonical authentication context
 
-- Adapt validated claims into a canonical principal context containing profile ID/version.
+- Implement the canonical-principal adapter at the JWT verification boundary. Its public entry point accepts the raw credential and invokes the configured cryptographic validator internally.
+- Only after signature and registered-claim validation may the adapter resolve the exact trusted profile and apply subject/client-ID semantics.
+- Do not expose an API that accepts caller-constructed verified-claim structs as proof of validation.
 - Keep existing binding persistence unchanged.
 - Add read-only/shadow comparison tests and explicit mismatch telemetry without logging tokens or sensitive claims.
 
-**Exit gate:** deterministic mapping, no identity collision, no inferred principal kind.
+**Exit gate:** an unverified or malformed token cannot reach canonical principal resolution; deterministic mapping, no identity collision, and no inferred principal kind.
 
 ### Phase 3 — NAEOS service/workload issuer
 
