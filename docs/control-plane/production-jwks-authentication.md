@@ -2,7 +2,7 @@
 
 This document describes the current authentication-to-authorization binding for the
 dedicated production Control Plane. The runtime is not the investor demo and does not
-mount demo reset, scenario, or execution routes.
+mount demo reset or scenario routes. Its reconciliation route is documented below.
 
 ## Required runtime configuration
 
