@@ -24,7 +24,7 @@ The current repository contains multiple JWT-related paths that must not be conf
 2. `internal/api/jwks.go` contains a JWKS-backed service-token validator. It accepts RS256 and ES256 and validates the configured issuer/audience, expiry, not-before, and issued-at claims. PR #937 is merged: the validator preserves the signed `sub` and `client_id` as distinct fields, along with verified issuer, audience, and signing algorithm. It does not substitute `client_id` for `sub`.
 3. PR #940 adds `ProfiledJWKSValidator` and the immutable token-profile registry adapter. These primitives validate a raw bearer credential before resolving a canonical principal, but they are not yet wired into the production Control Plane runtime composition. `ProductionIdentityConfig` in `internal/controlplane/production_auth.go` still configures a single issuer, audience, and JWKS endpoint; the production runtime therefore does not yet enforce the versioned profile registry or profile-derived principal kind.
 4. The control-plane binding model currently uses the issuer/subject/client tuple. It must not be silently reinterpreted as already persisting audience, profile ID, or principal kind.
-5. Production reconciliation is deliberately unavailable (HTTP 503) until persisted operator authorization and canonical attribution are implemented.
+5. `ProductionRuntime.ProductionHandler` currently registers `POST /api/control-plane/executions/{executionID}/reconcile`. The handler requires a configured evidence verifier and the `naeos:execution:reconcile` token scope, then records the token subject as the reconciler identity. The inspected handler does not establish a separate persisted operator-authority decision or use the profiled canonical-principal adapter. Therefore the route cannot be described as categorically unavailable (HTTP 503); its current conditional exposure is a Phase 0 security gap that must be resolved before the route is enabled for operational use.
 
 These facts imply a staged architecture. The legacy HS256 path must not become the NAEOS service issuer merely because token generation already exists. Existing user-token consumers and compatibility requirements need a separate inventory and migration plan.
 
@@ -159,7 +159,7 @@ Required controls:
 - idempotency and explicit UNKNOWN outcome after ambiguous commit;
 - revocation and expiry checks at authorization time.
 
-The control-plane reconciliation route remains HTTP 503 until its independent persisted operator-authority and canonical-attribution requirements are satisfied. Binding lifecycle writes remain disabled until their own authorization, bootstrap, persistence, and audit requirements pass.
+The control-plane reconciliation route must not be exposed for operational use until its independent persisted operator-authority and canonical-attribution requirements are satisfied. The current repository registers this route behind a configured evidence verifier and a token-scope check, but that is not equivalent to persisted operator authorization or canonical principal attribution; treat this as a security gap requiring a separately reviewed remediation before enabling or relying on the route. Binding lifecycle writes remain disabled until their own authorization, bootstrap, persistence, and audit requirements pass.
 
 ## 7. Supabase coexistence and migration
 
