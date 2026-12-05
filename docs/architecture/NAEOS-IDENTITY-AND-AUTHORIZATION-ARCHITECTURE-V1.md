@@ -275,3 +275,22 @@ Any change to issuer, audience, profile semantics, allowed algorithms, principal
 A profile change must not silently reinterpret already-issued tokens or persisted principal bindings. Unsupported profile versions fail closed. Rollback must restore a known-good profile/key configuration without reactivating revoked principals or authorities.
 
 This ADR does not ratify the design or authorize schema changes, secret creation, deployment, or production use. Keep all implementation PRs draft until tests, threat-model review, DCO/sign-off, and CI gates pass.
+
+### 10.1 Accountable operational ownership
+
+**Founder-designated accountable owner:** Bayu (GitHub: `@bayu911-source`).  
+**Acceptance recorded:** 2026-12-05, by explicit owner confirmation in the project conversation.
+
+The accountable owner is responsible for governance and operational sign-off across:
+- issuer operations and lifecycle;
+- signing-key custody policy, access governance, rotation/revocation approval, and incident accountability;
+- token-profile governance and approval of trust-semantic changes;
+- service/workload identity bootstrap and lifecycle governance;
+- audit-retention policy, access oversight, and evidence-review accountability.
+
+This designation establishes one accountable decision owner; it does not imply that the owner personally handles raw private keys or bypasses separation of duties. Any production signing key must remain in an approved managed KMS/HSM or equivalent controlled service, with least-privilege access, auditable operations, recovery controls, and independently verifiable evidence. Technical operators or service providers may perform delegated tasks only under the owner's approved policy and access controls.
+
+The following remain explicit pre-deployment decisions and are not inferred by this appointment: issuer hosting boundary, KMS/HSM provider and key configuration, operational access principals, audit storage/retention duration, incident escalation contacts, recovery objectives, and production approval authority. Record those decisions and evidence before enabling any deployed issuer.
+
+Owner acceptance does **not** ratify this ADR, select a KMS vendor, authorize creation or export of signing keys, authorize database or staging changes, enable token issuance, or approve production deployment. Those remain separate gated decisions.
+
