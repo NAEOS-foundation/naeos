@@ -1,6 +1,6 @@
 # NAEOS Identity and Authorization Architecture v1
 
-**Status:** PROPOSED — NOT RATIFIED  
+**Status:** RATIFIED — ARCHITECTURE BASELINE; IMPLEMENTATION AND DEPLOYMENT REMAIN GATED  
 **Scope:** Architecture decision record and implementation boundaries  
 **Target:** Staging-first design; production separately gated  
 **Related work:** PRs #926, #927, #928, and #929  
@@ -21,10 +21,10 @@ This is an architecture decision, not approval to replace the current Supabase i
 The current repository contains multiple JWT-related paths that must not be conflated:
 
 1. `internal/api/jwt.go` contains a legacy HS256 `JWTValidator` that can generate and validate tokens. It validates signature and temporal claims, but it is not an adequate cross-service trust architecture by itself: it does not establish an explicit issuer/audience trust profile or asymmetric public-key distribution.
-2. `internal/api/jwks.go` contains a separate JWKS-backed service-token validator. It currently accepts RS256 and ES256 and validates configured issuer and audience, expiry/not-before/issued-at. **Current defect identified during this ADR implementation:** its returned `JWTClaims.Sub` is populated from `client_id` when present, otherwise from `sub`. This collapses two distinct identity attributes. PR #937 proposes preserving the original `sub`, `client_id`, issuer, audience, and signing algorithm independently. Until that fix is merged and verified, do not adapt JWKS output into the canonical principal registry.
-3. `ProductionIdentityConfig` in `internal/controlplane/production_auth.go` configures one issuer, audience, and JWKS endpoint. There is no versioned token-profile registry or trusted principal-kind derivation in that runtime path.
+2. `internal/api/jwks.go` contains a JWKS-backed service-token validator. It accepts RS256 and ES256 and validates the configured issuer/audience, expiry, not-before, and issued-at claims. PR #937 is merged: the validator preserves the signed `sub` and `client_id` as distinct fields, along with verified issuer, audience, and signing algorithm. It does not substitute `client_id` for `sub`.
+3. PR #940 adds `ProfiledJWKSValidator` and the immutable token-profile registry adapter. These primitives validate a raw bearer credential before resolving a canonical principal, but they are not yet wired into the production Control Plane runtime composition. `ProductionIdentityConfig` in `internal/controlplane/production_auth.go` still configures a single issuer, audience, and JWKS endpoint; the production runtime therefore does not yet enforce the versioned profile registry or profile-derived principal kind.
 4. The control-plane binding model currently uses the issuer/subject/client tuple. It must not be silently reinterpreted as already persisting audience, profile ID, or principal kind.
-5. Production reconciliation is deliberately unavailable (HTTP 503) until persisted operator authorization and canonical attribution are implemented.
+5. `ProductionRuntime.ProductionHandler` currently registers `POST /api/control-plane/executions/{executionID}/reconcile`. The handler requires a configured evidence verifier and the `naeos:execution:reconcile` token scope, then records the token subject as the reconciler identity. The inspected handler does not establish a separate persisted operator-authority decision or use the profiled canonical-principal adapter. Therefore the route cannot be described as categorically unavailable (HTTP 503); its current conditional exposure is a Phase 0 security gap that must be resolved before the route is enabled for operational use.
 
 These facts imply a staged architecture. The legacy HS256 path must not become the NAEOS service issuer merely because token generation already exists. Existing user-token consumers and compatibility requirements need a separate inventory and migration plan.
 
@@ -159,7 +159,7 @@ Required controls:
 - idempotency and explicit UNKNOWN outcome after ambiguous commit;
 - revocation and expiry checks at authorization time.
 
-The control-plane reconciliation route remains HTTP 503 until its independent persisted operator-authority and canonical-attribution requirements are satisfied. Binding lifecycle writes remain disabled until their own authorization, bootstrap, persistence, and audit requirements pass.
+The control-plane reconciliation route must not be exposed for operational use until its independent persisted operator-authority and canonical-attribution requirements are satisfied. The current repository registers this route behind a configured evidence verifier and a token-scope check, but that is not equivalent to persisted operator authorization or canonical principal attribution; treat this as a security gap requiring a separately reviewed remediation before enabling or relying on the route. Binding lifecycle writes remain disabled until their own authorization, bootstrap, persistence, and audit requirements pass.
 
 ## 7. Supabase coexistence and migration
 
@@ -215,7 +215,7 @@ Use deterministic unit tests and disposable integration infrastructure. Shared S
 
 ### Phase 0 — Architecture and inventory
 
-- Ratify this ADR and identify accountable owners for issuer operations, key custody, profile governance, operator bootstrap, and audit retention.
+- Record the explicit architecture ratification and maintain accountable ownership for issuer operations, key custody, profile governance, operator bootstrap, and audit retention.
 - Inventory JWT generation/validation and all consumers.
 - Verify the actual Supabase claim contract without exposing secrets.
 - Decide issuer hosting boundary and KMS/HSM availability.
@@ -274,4 +274,13 @@ Any change to issuer, audience, profile semantics, allowed algorithms, principal
 
 A profile change must not silently reinterpret already-issued tokens or persisted principal bindings. Unsupported profile versions fail closed. Rollback must restore a known-good profile/key configuration without reactivating revoked principals or authorities.
 
-This ADR does not ratify the design or authorize schema changes, secret creation, deployment, or production use. Keep all implementation PRs draft until tests, threat-model review, DCO/sign-off, and CI gates pass.
+### 10.1 Ratification record
+
+**Decision:** RATIFIED as the NAEOS Identity and Authorization Architecture v1 baseline.  
+**Ratified by:** Founder / accountable project owner (`@bayu911-source`).  
+**Ratification date:** 2026-12-05.  
+**Evidence:** Explicit approval in the NAEOS project conversation on 2026-12-05.
+
+Ratification approves this document as the governing architecture baseline for staged implementation and design conformance. It does not waive any phase exit gate, security review, test requirement, or change-control requirement. In particular, it does **not** select an issuer hosting provider or KMS/HSM vendor, create or authorize creation/export of signing keys, authorize database or shared-staging changes, enable token issuance, approve privileged-route activation, or authorize production deployment. Those actions require their own documented decisions and approvals.
+
+Implementation remains incremental and fail-closed. Each implementation PR must identify its phase, remain isolated to its approved scope, include relevant threat-model and negative-test evidence, carry DCO/sign-off, and pass required CI before merge. Production use remains separately gated.
