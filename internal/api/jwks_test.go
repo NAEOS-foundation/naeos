@@ -94,6 +94,45 @@ func TestJWKSValidatorValidatesServiceJWT(t *testing.T) {
 	}
 }
 
+func TestJWKSValidatorPreservesSubjectAndClientIDSeparately(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	raw := defaultTestServiceClaims()
+	raw.ClientID = "oauth-client-01"
+	token := makeTestServiceToken(t, key, raw)
+
+	claims, err := validator.Validate(context.Background(), token)
+	if err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if claims.Sub != raw.Subject {
+		t.Fatalf("Sub = %q, want JWT sub %q", claims.Sub, raw.Subject)
+	}
+	if claims.ClientID != raw.ClientID {
+		t.Fatalf("ClientID = %q, want JWT client_id %q", claims.ClientID, raw.ClientID)
+	}
+	if claims.Sub == claims.ClientID {
+		t.Fatal("JWT subject was collapsed into client_id")
+	}
+	if claims.Issuer != raw.Issuer || len(claims.Audiences) != 1 || claims.Audiences[0] != raw.Audience[0] {
+		t.Fatalf("verified trust metadata not preserved: %+v", claims)
+	}
+	if claims.Algorithm != "RS256" {
+		t.Fatalf("Algorithm = %q, want RS256", claims.Algorithm)
+	}
+}
+
+func TestJWKSValidatorRejectsMissingSubjectEvenWhenClientIDExists(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	raw := defaultTestServiceClaims()
+	raw.Subject = ""
+	raw.ClientID = "oauth-client-01"
+	token := makeTestServiceToken(t, key, raw)
+
+	if _, err := validator.Validate(context.Background(), token); err == nil {
+		t.Fatal("Validate accepted service JWT without sub")
+	}
+}
+
 func TestJWKSValidatorRejectsWrongIssuerAudienceAndExpiredToken(t *testing.T) {
 	for _, test := range []struct {
 		name   string
