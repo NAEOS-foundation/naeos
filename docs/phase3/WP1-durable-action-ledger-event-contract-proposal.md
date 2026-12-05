@@ -3,7 +3,7 @@
 
 # Phase 3 WP1 — Durable Action Ledger Event Contract (Proposal)
 
-**Status: DRAFT — NOT RATIFIED.** This document defines a reviewable contract proposal only. It does not authorize persistence, schema creation, database access, credentials, provisioning, deployment, endpoint activation, provider/tool dispatch, or production activity.
+**Status: PARTIALLY RATIFIED — F-09 ONLY; ALL OTHER WP0/WP1 DECISIONS REMAIN OPEN.** This document defines a reviewable contract proposal only. It does not authorize persistence, schema creation, database access, credentials, provisioning, deployment, endpoint activation, provider/tool dispatch, or production activity.
 
 **Depends on:** Phase 3 implementation plan (PR #903), WP0 architecture ratification proposal, and the side-effect-free lifecycle prototype merged in PR #905.
 
