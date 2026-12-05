@@ -401,3 +401,42 @@ Each test record must include exact commit SHA, test command, toolchain, environ
 This amendment refines the WP1 proposal but does not decide the open WP0 choices, including canonicalization, idempotency scope, identity/tenant trust, policy freshness, lifecycle semantics, dispatch ownership, adapter uncertainty boundary, reconciliation authority, DB roles, retention, staging topology, and evidence integrity. Each affected WP0 item still requires an explicit APPROVE / AMEND / REJECT decision with rationale, reviewer, and date.
 
 Until that decision record is complete and explicitly ratified, this remains documentation-only. No runtime implementation, persistence, database/schema/role change, credential use, provisioning, staging connection, deployment, endpoint activation, provider/tool dispatch, or production activity is authorized. Merge, CI success, or silence is not ratification.
+
+
+---
+
+## 15. Maintainer ratification record — F-09 operator resolution
+
+**Decision:** APPROVED / RATIFIED for F-09 only  
+**Decision date:** 2026-12-05  
+**Decision authority:** NAEOS maintainer, explicit approval recorded in the project decision conversation  
+**Scope:** Governance semantics for recording an authenticated human operator's administrative resolution when a dispatch outcome remains `UNKNOWN`.
+
+This ratification resolves the F-09 design question: an operator may record a separate administrative resolution for an `UNKNOWN` action only when all of the following controls are satisfied:
+
+1. **Authenticated human principal:** the operator identity is verified using the native NAEOS JWT trust/validation path. An unverified token, provider token accepted without the NAEOS trust contract, static bearer token, agent-supplied identity, or caller-supplied subject is not sufficient.
+2. **Dedicated authorization:** the authenticated operator must hold a dedicated, explicit NAEOS permission for operator resolution. General read, deploy, destroy, or ordinary reconciliation permissions do not imply this authority. Authorization is tenant-scoped and revalidated at the final controllable boundary.
+3. **Explicit decision record:** the immutable event records the canonical operator issuer and subject, permission/authorization decision reference, action and attempt scope, rationale, decision basis, evidence reviewed (references and digests), timestamp, and correlation/causation references. Secrets and bearer tokens are prohibited from the event.
+4. **Append-only semantics:** the operator decision is a new, durable event. It never edits, deletes, replaces, or backdates the original `UNKNOWN` event, raw observations, or provider evidence.
+5. **Provider-fact separation:** operator resolution is never represented as a provider receipt, provider observation, validated provider evidence, or provider-authoritative success/failure. The provider outcome remains `UNKNOWN` unless separately resolved by valid provider-authoritative evidence.
+6. **Separate administrative disposition:** any administrative closure, accepted-risk, or manual-handling disposition is represented separately from provider outcome and is explicitly labeled as an operator disposition. It cannot authorize redispatch, retry, or a new provider side effect.
+7. **Fail-closed behavior:** missing/invalid identity, permission, tenant/action/attempt binding, rationale, evidence references, or durable append causes rejection. No local marker deletion, direct database edit, or natural-language assertion substitutes for the authorized event.
+
+The ratification authorizes **design finalization and a separately reviewed pure-model/interface implementation plan only**. It does not itself authorize a reconciliation endpoint or CLI command, provider adapter invocation, retry, persistent storage, SQL/schema/role changes, staging connectivity, credential use, deployment, or production activity. Those remain subject to implementation review, reproducible tests, and their own explicit environment/operational gates.
+
+### Required implementation evidence
+
+Before any operator-resolution path is enabled, tests must prove:
+
+- unauthenticated, invalid-signature, wrong-issuer/audience, expired, unsupported-algorithm, and unknown-key JWTs are rejected;
+- a valid NAEOS JWT without the dedicated permission is denied;
+- permission is tenant-scoped and revalidated immediately before append;
+- operator identity cannot be supplied or overridden by an agent or request payload;
+- missing rationale or evidence-reviewed references are rejected;
+- accepted operator events are append-only and durably auditable;
+- original `UNKNOWN` and provider observations remain unchanged;
+- operator disposition cannot be consumed as provider evidence or trigger dispatch/retry;
+- concurrent and stale operator resolutions cannot overwrite or duplicate a winning resolution;
+- storage failure returns unavailable and cannot be reported as accepted.
+
+**Decision boundary:** F-09 is ratified. All other unresolved WP0/WP1 decisions remain open unless separately recorded. This record does not convert the entire WP1 proposal into an implementation authorization.
