@@ -1,6 +1,6 @@
 # NAEOS Identity and Authorization Architecture v1
 
-**Status:** PROPOSED — NOT RATIFIED  
+**Status:** RATIFIED — ARCHITECTURE BASELINE; IMPLEMENTATION AND DEPLOYMENT REMAIN GATED  
 **Scope:** Architecture decision record and implementation boundaries  
 **Target:** Staging-first design; production separately gated  
 **Related work:** PRs #926, #927, #928, and #929  
@@ -215,7 +215,7 @@ Use deterministic unit tests and disposable integration infrastructure. Shared S
 
 ### Phase 0 — Architecture and inventory
 
-- Ratify this ADR and identify accountable owners for issuer operations, key custody, profile governance, operator bootstrap, and audit retention.
+- Record the explicit architecture ratification and maintain accountable ownership for issuer operations, key custody, profile governance, operator bootstrap, and audit retention.
 - Inventory JWT generation/validation and all consumers.
 - Verify the actual Supabase claim contract without exposing secrets.
 - Decide issuer hosting boundary and KMS/HSM availability.
@@ -274,4 +274,13 @@ Any change to issuer, audience, profile semantics, allowed algorithms, principal
 
 A profile change must not silently reinterpret already-issued tokens or persisted principal bindings. Unsupported profile versions fail closed. Rollback must restore a known-good profile/key configuration without reactivating revoked principals or authorities.
 
-This ADR does not ratify the design or authorize schema changes, secret creation, deployment, or production use. Keep all implementation PRs draft until tests, threat-model review, DCO/sign-off, and CI gates pass.
+### 10.1 Ratification record
+
+**Decision:** RATIFIED as the NAEOS Identity and Authorization Architecture v1 baseline.  
+**Ratified by:** Founder / accountable project owner (`@bayu911-source`).  
+**Ratification date:** 2026-12-05.  
+**Evidence:** Explicit approval in the NAEOS project conversation on 2026-12-05.
+
+Ratification approves this document as the governing architecture baseline for staged implementation and design conformance. It does not waive any phase exit gate, security review, test requirement, or change-control requirement. In particular, it does **not** select an issuer hosting provider or KMS/HSM vendor, create or authorize creation/export of signing keys, authorize database or shared-staging changes, enable token issuance, approve privileged-route activation, or authorize production deployment. Those actions require their own documented decisions and approvals.
+
+Implementation remains incremental and fail-closed. Each implementation PR must identify its phase, remain isolated to its approved scope, include relevant threat-model and negative-test evidence, carry DCO/sign-off, and pass required CI before merge. Production use remains separately gated.
