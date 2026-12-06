@@ -75,3 +75,10 @@ The register is a template and partial baseline, not a completed SBOM or exhaust
 ## 8. Privacy and security
 
 Do not place credentials, private keys, personal identity records, confidential contracts, or customer data in this public register. Use access-controlled evidence storage and reference evidence IDs/digests here.
+
+
+## 9. Maintainer audit addendum — 7 December 2026
+
+A targeted review of the repository's `go.mod` baseline identified `github.com/go-sql-driver/mysql` at version **v1.10.1**. The repository `NOTICE` identifies the MySQL driver as **MPL-2.0** and describes it as unmodified. This is a targeted dependency observation, not a complete dependency or license reconciliation.
+
+The full Go module graph, web/build-time dependencies, runtime and development dependency sets, vendored assets, generated artifacts, fonts/images/icons, datasets, API/service terms, and contract materials remain to be reconciled against a pinned repository snapshot. A complete SBOM has not been produced or verified in this audit. Third-party completeness therefore remains **NOT VERIFIED**. Do not infer that the identified MySQL driver is the only third-party obligation.
