@@ -82,3 +82,21 @@ Do not place credentials, private keys, personal identity records, confidential 
 A targeted review of the repository's `go.mod` baseline identified `github.com/go-sql-driver/mysql` at version **v1.10.1**. The repository `NOTICE` identifies the MySQL driver as **MPL-2.0** and describes it as unmodified. This is a targeted dependency observation, not a complete dependency or license reconciliation.
 
 The full Go module graph, web/build-time dependencies, runtime and development dependency sets, vendored assets, generated artifacts, fonts/images/icons, datasets, API/service terms, and contract materials remain to be reconciled against a pinned repository snapshot. A complete SBOM has not been produced or verified in this audit. Third-party completeness therefore remains **NOT VERIFIED**. Do not infer that the identified MySQL driver is the only third-party obligation.
+
+
+## 10. Dependency manifest and notice coverage audit — 7 December 2026
+
+The current `main` tree was enumerated recursively (2,754 entries; response not truncated). Dependency/build manifests identified include:
+
+- Root Go module: `go.mod` + `go.sum`.
+- Outreach service: `services/naeos-outreach/go.mod` (module currently declares no third-party requirements).
+- Website: `site/package.json` + `site/package-lock.json`.
+- WebSocket worker: `infra/ws-worker/package.json` + `infra/ws-worker/package-lock.json`.
+- Additional example manifests: `examples/demo-cli/.run/generated/go.mod` and `examples/demo-cli/.run/generated/package.json`; `examples/templates/microservices-go/go.mod`.
+- Container/build contexts include root `Dockerfile`, `Dockerfile.control-plane`, `Dockerfile.evidence-verifier`, `Dockerfile.release`, and service/example Dockerfiles.
+
+The root `NOTICE` states that a machine-readable CycloneDX SBOM is published with each release and describes selected Go/npm/CDN licensing. `site/THIRD-PARTY-NOTICES.md` separately lists runtime CDN assets (fonts, Umami, xterm.js, swagger-ui). The repository also contains a CycloneDX license-completeness release gate (historical NOTICE change: 3 October 2026). These repository declarations and gates are useful evidence of intended controls, but they are not a substitute for inspecting a pinned release SBOM and matching it to the current manifests and distributed artifacts.
+
+A targeted read of the current root `go.mod` confirms direct and indirect modules including `github.com/go-sql-driver/mysql` v1.10.1; root `NOTICE` identifies this dependency as MPL-2.0 and unmodified. Website package metadata includes build-time dependencies such as `sharp`; root `NOTICE` identifies `@img/sharp-libvips-*` as LGPL-3.0-or-later build-time binaries, and records other selected npm licensing. This audit did not independently resolve every transitive package license, all platform-specific optional packages, generated/example dependencies, container base-image licenses, or CDN/provider terms.
+
+**Disposition:** manifest discovery is expanded, but a reproducible SBOM-to-lockfile-to-artifact reconciliation was not generated or independently verified in this pass. Third-party completeness remains **NOT VERIFIED**. Obtain a pinned release SBOM, verify its digest and CycloneDX contents, compare against all manifests/lockfiles and shipped artifacts, and record unresolved/unknown licenses before any asset is marked eligible.
