@@ -93,3 +93,8 @@ Public repository copies must contain templates, policy, and non-sensitive statu
 ## 10. Change control
 
 Any change to transferor, recipient, scope, execution model, ownership conclusion, valuation, share/capital treatment, or approval status requires a dated change record and explicit confirmation. This document does not authorize legal transfer or corporate capital changes.
+
+
+## 11. Maintainer audit addendum — 7 December 2026
+
+The current single-shareholder position and the company's authority to accept a non-cash contribution are founder-provided planning assumptions only. They have not been verified against current official PT Velora Teknologi Indonesia records, the latest AHU/company profile, or notarial records. Do not treat the statement in Section 2 as a verified corporate fact. Before any transaction drafting, obtain and reconcile current official company records and obtain Indonesian notarial advice on the applicable Perseroan Perorangan procedure, capital/share implications, and authority to accept inbreng. No shareholding or capital change is authorized by this document.
