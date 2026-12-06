@@ -113,3 +113,62 @@ A complete pagination pass of the GitHub Commits API for the current `main` ref 
 Targeted per-path histories returned: `README.md` 54 commits; `NOTICE` 7; root `go.mod` 46; `site/package-lock.json` 21; `infra/ws-worker/package-lock.json` 9; `legal/IP-OWNERSHIP.md` 2; and `legal/THIRD-PARTY.md` 1. These are path-history observations, not title findings.
 
 **Limitations:** the commit-list pagination establishes the set of commits reachable from the queried `main` ref at audit time; it does not enumerate unreachable commits, deleted refs, private forks, external source repositories, all file-level histories, or prove the identity/legal capacity of any author. Merge commits, imported material, generated artifacts, external contributions, and work created under employment/contract obligations still require asset-level attribution. The repository-wide history pagination is therefore complete for the queried ref, but chain-of-title remains **NOT VERIFIED**.
+
+
+## 11. Core security code provenance sample — 7 December 2026
+
+### Scope and method
+
+A read-only, targeted path-history review was performed against the current `main` tree for selected identity, authentication, policy, control-plane, runtime-evidence, and capability-boundary files. For each selected path, the GitHub Commits API path filter was queried with up to 100 records; all returned histories in this sample were below that page limit. File headers and current blob identifiers were also inspected. This is a targeted sample, not a complete `git blame` or every-line authorship analysis.
+
+### Selected file-history observations
+
+| File | Returned path commits | Observed author-account names |
+|---|---:|---|
+| `internal/api/identity_adapter.go` | 1 | bayu priatno |
+| `internal/api/jwt.go` | 14 | bayu priatno; Bayu; ubet1303 |
+| `internal/identity/token_profile.go` | 1 | bayu priatno |
+| `internal/governance/policy/evaluator.go` | 14 | bayu priatno; velora-OS; Bayu; NAEOS Core Team |
+| `internal/governance/policy/context.go` | 5 | bayu priatno |
+| `internal/governance/policy/registry.go` | 5 | bayu priatno; Bayu |
+| `internal/controlplane/evaluator.go` | 8 | bayu priatno; Bayu; indoblockforge |
+| `internal/controlplane/gateway.go` | 15 | bayu priatno; Bayu; indoblockforge |
+| `internal/controlplane/model.go` | 6 | bayu priatno; Bayu; indoblockforge |
+| `internal/controlplane/authorization_decision_service.go` | 1 | bayu priatno |
+| `internal/controlplane/production_auth.go` | 5 | bayu priatno |
+| `internal/controlplane/production_runtime.go` | 6 | bayu priatno |
+| `internal/runtime/gateway/runtime_evidence.go` | 2 | bayu priatno |
+| `internal/evidence/durable_runtime_event_ledger.go` | 7 | bayu priatno |
+| `internal/pluginhost/capability.go` | 1 | bayu priatno |
+| `internal/auth/auth.go` | 12 | bayu priatno; Bayu; ubet1303; velora-OS |
+| `internal/auth/rbac.go` | 5 | bayu priatno; Bayu; ubet1303 |
+| `internal/auth/oidc_provider.go` | 4 | bayu priatno; Bayu |
+| `internal/auth/sso.go` | 4 | bayu priatno; Bayu |
+| `internal/controlplane/repository_evaluator.go` | 1 | bayu priatno |
+
+The current file headers inspected in this sample carry Apache-2.0 SPDX identifiers and contributor/project copyright notices. Such headers identify the repository's licensing declaration; they do not independently establish the natural-person owner or prove a valid assignment.
+
+### Specific provenance exceptions observed
+
+- Control-plane introduction commits `65b111df276b118549ca0f0b504e775387287fe8`, `7825d22f473a828b603a1c5edc14b2ac65d800f6`, and `3ca01110a998acab3310261db6097de35883bfe6` are attributed in GitHub metadata to `indoblockforge` and each message contains `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`. These are direct AI-assistance indicators for the affected control-plane changes. The exact human creative contribution and code-level AI-generated portions have not yet been independently mapped.
+- Commit `727548b82911dd7641b596e3891664fb308dff75`, touching `internal/api/jwt.go`, `internal/auth/auth.go`, and `internal/auth/rbac.go` among other files, is attributed to `ubet1303`.
+- Commit `bb0f1a87cb5a93abe05fada1a1ed4bcbb17120d7`, touching `internal/auth/auth.go` and other files, and commit `2a581cabbefcb03f61165f281350ed2007d58a70`, touching `internal/governance/policy/evaluator.go`, are attributed to `velora-OS`.
+- Commit `615904d4d9c36a3e12b61048b77b95642c4e37ac` is attributed to the Git author label `NAEOS Core Team`; the GitHub commit response did not resolve a corresponding GitHub user ID for that author. The commit includes policy and governance files, including `internal/governance/policy/evaluator.go`.
+- The inspected commit messages for the specific commits above did not contain a `Signed-off-by` trailer. This is a bounded observation about those commit objects, not a statement about every historical commit or any separate attestation outside the commit message.
+
+### Founder account-control statement and limits
+
+The founder previously stated that the GitHub accounts contributing to the project, including historical accounts, are controlled by the founder. This is recorded as a founder attestation (evidence grade C) and is not independently verified by this repository review. It does not, by itself, establish that every line was personally authored, resolve the `NAEOS Core Team` author label, establish rights in AI-assisted material, eliminate employer/contractor or third-party rights, or prove a copyright assignment.
+
+### Updated finding and required action
+
+**NAEOS-001 remains MIXED / HOLD.** The selected histories show multiple Git author labels and explicit Copilot co-author metadata in early control-plane commits. Before any asset is marked ELIGIBLE:
+
+1. Map each affected file/line range to the introducing and materially modifying commits, including merge/import/generated history.
+2. Reconcile the account labels above to the founder's private account-control evidence; resolve the `NAEOS Core Team` author identity or keep the affected portions unresolved.
+3. Inventory AI-assisted code changes and document human direction, review, modification, and protectable human contribution; retain relevant tool terms and source provenance.
+4. Review the missing `Signed-off-by` trailers on the sampled historical commits against the repository contribution policy and determine whether separate reliable attestations or permissions exist. Do not backfill or fabricate historical sign-offs.
+5. Review contracts, employment obligations, upstream sources, dependencies, and any third-party rights for the affected modules.
+6. Preserve Apache-2.0 and all existing third-party grants; do not treat DCO as an assignment.
+
+No code ownership conclusion or transaction eligibility is established by this sample. No rights transfer, license grant, corporate change, or filing is authorized by this report.
