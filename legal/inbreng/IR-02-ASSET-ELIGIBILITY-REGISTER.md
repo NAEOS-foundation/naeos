@@ -71,3 +71,8 @@ Exclude or hold:
 ## 7. Approval rule
 
 IR-02 is a working register. Approval of this register does not itself authorize assignment, licensing, capital contribution, or change of legal ownership. A separate versioned Eligible Asset Schedule must be approved at G4 and referenced by the final transaction approval at G5.
+
+
+## 8. Maintainer audit correction — 7 December 2026
+
+**NAEOS-008 status is HOLD, not NOT APPLICABLE.** The earlier NOT APPLICABLE classification was unsupported. The absence of an executed assignment or license in this documentation package does not establish that no customer, partner, contractor, collaborator, or commercialization agreement exists. IR-05 record TP-007 explicitly records that contract materials have not yet been reconciled. Keep NAEOS-008 on HOLD until an actual executed-agreement inventory and a documented search for relevant obligations are completed, reviewed, and evidenced. A NOT APPLICABLE conclusion may be considered only after a sufficiently scoped negative search is documented. This correction supersedes the initial NAEOS-008 row in Section 3.
