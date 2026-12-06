@@ -95,3 +95,12 @@ No blanket statement that all NAEOS source code, documentation, architecture, br
 ## 8. Approval boundary
 
 A completed provenance report is an input to legal clearance. It does not itself assign rights, authorize a capital contribution, or establish company ownership.
+
+
+## 9. Maintainer audit addendum — 7 December 2026
+
+A preliminary repository-history review sampled 300 commits. This is a bounded sample only; it is not a complete review of repository history from inception and does not establish title to any file, module, design, or invention. It must not be described as a full chain-of-title audit.
+
+Remaining work includes complete commit-history pagination to repository inception, per-file/module introduction and material-change mapping, contributor and account identity reconciliation in restricted storage, upstream/copied-source checks, AI-assisted artifact provenance, and review of employment, contractor, collaboration, and other assignment obligations. The current founder statement that contributing GitHub accounts are controlled by one individual remains C-grade retrospective evidence and does not by itself prove copyright ownership or inventorship.
+
+Corporate status note: any statement that PT Velora Teknologi Indonesia currently has a single shareholder or has authority to accept an inbreng is founder-provided pending verification against current official corporate records and notarial advice. Do not infer corporate authority from GitHub account control or project administration.
