@@ -172,3 +172,22 @@ The founder previously stated that the GitHub accounts contributing to the proje
 6. Preserve Apache-2.0 and all existing third-party grants; do not treat DCO as an assignment.
 
 No code ownership conclusion or transaction eligibility is established by this sample. No rights transfer, license grant, corporate change, or filing is authorized by this report.
+
+
+## 12. DCO trailer reconciliation for sampled core paths — 7 December 2026
+
+A second pass checked the current path-history responses for seven core files. This pass refines Section 11: absence of a DCO trailer is commit-specific and must not be generalized to an entire file or all contributors.
+
+### Observations
+
+- The three sampled Copilot-co-authored control-plane introduction commits (`65b111d`, `7825d22`, `3ca0111`) have no `Signed-off-by` trailer in their commit messages.
+- The sampled historical commits attributed to `ubet1303` (`727548b`) and `velora-OS` (`bb0f1a8`, `2a581ca`) also have no `Signed-off-by` trailer in their commit messages.
+- The sampled `NAEOS Core Team` policy/specification commit (`615904d`) has no `Signed-off-by` trailer in its commit message.
+- The initial sampled `internal/auth/auth.go` and `internal/auth/rbac.go` changes attributed to `ubet1303` / `Bayu` in July 2026, and the September 2026 commit that introduced SPDX/NOTICE/DCO governance (`c351227`), have no `Signed-off-by` trailer in their commit messages.
+- Later material changes by the founder-attributed GitHub account do include sign-off trailers. Examples include `internal/controlplane/evaluator.go` commits `36d96c7`, `8acb19a`, `9184633`; `internal/controlplane/gateway.go` commits `0f4fca4`, `7a9f436`, `a6180b6`, `c322bf9`; `internal/governance/policy/evaluator.go` commits `8160501`, `daf7981`, `0ddad07`; and `internal/api/jwt.go` commits `0813171`, `7b6cd6c`, `9eee8ca`. These later trailers evidence sign-off on those particular commits only; they do not retroactively sign off earlier commits or transfer copyright.
+
+### Interpretation
+
+The repository history shows a mixed chronology: some early commits lack DCO trailers, while later commits include them. The absence of a trailer is not by itself proof that a contributor did not agree to project terms or that the project lacks a license grant; equally, a later trailer cannot be treated as a retroactive cure or assignment. Review the contribution policy in force at each contribution date, PR records, any contemporaneous attestations, and applicable license/contract evidence.
+
+**Required disposition:** retain the affected early changes as provenance exceptions pending evidence review. Do not amend historical commit messages, fabricate attestations, rewrite history, or claim retroactive DCO compliance. Keep NAEOS-001 MIXED / HOLD until the legal effect and rights chain for each affected contribution are established.
