@@ -31,7 +31,7 @@ No item may be marked ELIGIBLE without evidence references and reviewer sign-off
 | NAEOS-005 | Patentable inventions / invention disclosures | Patent NOT FILED; inventorship and ownership require claim-level assessment | HOLD | Identify each invention, human inventors, conception evidence, public disclosures, and prior-art review |
 | NAEOS-006 | Domain and web assets | Domain/registrant and account ownership evidence not yet reconciled | HOLD | Obtain registrar account, registrant, invoices, terms, and transfer restrictions |
 | NAEOS-007 | Know-how / confidential methods | No finalized trade-secret inventory or access/control evidence | HOLD | Identify specific confidential information, secrecy measures, lawful origin, and economic value |
-| NAEOS-008 | Commercialization rights / contracts | No executed assignment or license established by this package | NOT APPLICABLE | Determine only after ownership audit and separate commercial/legal review |
+| NAEOS-008 | Commercialization rights / contracts | Executed customer, partner, contractor, collaborator, and commercialization agreement inventory not yet reconciled | HOLD | Inventory executed agreements and document a scoped negative search before any NOT APPLICABLE conclusion |
 
 ## 4. Required fields for every asset
 
