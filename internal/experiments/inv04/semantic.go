@@ -89,24 +89,24 @@ type Dimension struct {
 }
 
 type Verdict struct {
-	State	EvidenceState	`json:"state"`
-	ContractVersion	string	`json:"contract_version"`
-	AuthorizationID	string	`json:"authorization_id"`
-	AuthorizationVersion	string	`json:"authorization_version"`
-	AuthorizationBindingSHA256	string	`json:"authorization_binding_sha256"`
-	ExpectedEffectSHA256	string	`json:"expected_effect_sha256"`
-	ObservationSHA256	string	`json:"observation_sha256"`
-	SemanticSHA256	string	`json:"semantic_sha256"`
-	RawEvidenceSHA256	string	`json:"raw_evidence_sha256"`
-	Provider	string	`json:"provider"`
-	EventID	string	`json:"event_id"`
-	SchemaVersion	string	`json:"schema_version"`
-	AdapterVersion	string	`json:"adapter_version"`
-	MappingVersion	string	`json:"mapping_version"`
-	CanonicalizationVersion	string	`json:"canonicalization_version"`
-	PolicyVersion	string	`json:"policy_version"`
-	Dimensions	[]Dimension	`json:"dimensions"`
-	Explanation	string	`json:"explanation"`
+	State                      EvidenceState `json:"state"`
+	ContractVersion            string        `json:"contract_version"`
+	AuthorizationID            string        `json:"authorization_id"`
+	AuthorizationVersion       string        `json:"authorization_version"`
+	AuthorizationBindingSHA256 string        `json:"authorization_binding_sha256"`
+	ExpectedEffectSHA256       string        `json:"expected_effect_sha256"`
+	ObservationSHA256          string        `json:"observation_sha256"`
+	SemanticSHA256             string        `json:"semantic_sha256"`
+	RawEvidenceSHA256          string        `json:"raw_evidence_sha256"`
+	Provider                   string        `json:"provider"`
+	EventID                    string        `json:"event_id"`
+	SchemaVersion              string        `json:"schema_version"`
+	AdapterVersion             string        `json:"adapter_version"`
+	MappingVersion             string        `json:"mapping_version"`
+	CanonicalizationVersion    string        `json:"canonicalization_version"`
+	PolicyVersion              string        `json:"policy_version"`
+	Dimensions                 []Dimension   `json:"dimensions"`
+	Explanation                string        `json:"explanation"`
 }
 
 func Digest(v any) (string, error) {
