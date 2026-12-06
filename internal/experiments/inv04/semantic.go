@@ -18,7 +18,11 @@ import (
 const ContractVersion = "inv04-effect-contract-v0"
 const CanonicalizationVersion = "json-struct-v1"
 
+const expectedEffectDigestDomain = "NAEOS/INV04/EXPECTED-EFFECT"
+const authorizationBindingDigestDomain = "NAEOS/INV04/AUTHORIZATION-BINDING"
+
 type ExpectedEffect struct {
+	ContractVersion       string            `json:"contract_version"`
 	TenantScope           string            `json:"tenant_scope"`
 	ProviderAccountScopes map[string]string `json:"provider_account_scopes"`
 	PrincipalIssuer       string            `json:"principal_issuer"`
@@ -85,8 +89,12 @@ type Dimension struct {
 }
 
 type Verdict struct {
-	State                   EvidenceState `json:"state"`
-	ExpectedEffectSHA256    string        `json:"expected_effect_sha256"`
+	State                       EvidenceState `json:"state"`
+	ContractVersion             string        `json:"contract_version"`
+	AuthorizationID             string        `json:"authorization_id"`
+	AuthorizationVersion        string        `json:"authorization_version"`
+	AuthorizationBindingSHA256  string        `json:"authorization_binding_sha256"`
+	ExpectedEffectSHA256        string        `json:"expected_effect_sha256"`
 	ObservationSHA256       string        `json:"observation_sha256"`
 	SemanticSHA256          string        `json:"semantic_sha256"`
 	RawEvidenceSHA256       string        `json:"raw_evidence_sha256"`
@@ -110,6 +118,21 @@ func Digest(v any) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// digestWithDomain prevents a digest created for one semantic purpose or
+// contract version from being reused as another purpose/version.
+func digestWithDomain(domain, version string, value any) (string, error) {
+	if strings.TrimSpace(domain) == "" || strings.TrimSpace(version) == "" {
+		return "", errors.New("digest domain and version are required")
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	framed := append([]byte(domain+"\x00"+version+"\x00"), data...)
+	sum := sha256.Sum256(framed)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 func ValidSHA256(value string) bool {
 	if len(value) != 64 {
 		return false
@@ -121,6 +144,9 @@ func ValidSHA256(value string) bool {
 func verify(expected ExpectedEffect, obs Observation, now time.Time, maxAge time.Duration, policyVersion string) Verdict {
 	verdict := Verdict{
 		State:                   Unknown,
+		ContractVersion:         expected.ContractVersion,
+		AuthorizationID:         expected.AuthorizationID,
+		AuthorizationVersion:    expected.AuthorizationVersion,
 		Provider:                obs.Provenance.Provider,
 		EventID:                 obs.Provenance.EventID,
 		SchemaVersion:           obs.Provenance.SchemaVersion,
@@ -130,7 +156,16 @@ func verify(expected ExpectedEffect, obs Observation, now time.Time, maxAge time
 		PolicyVersion:           policyVersion,
 		RawEvidenceSHA256:       obs.Provenance.RawEvidenceSHA256,
 	}
-	verdict.ExpectedEffectSHA256, _ = Digest(expected)
+	verdict.ExpectedEffectSHA256, _ = digestWithDomain(expectedEffectDigestDomain, expected.ContractVersion, expected)
+	authorizationBinding := struct {
+		AuthorizationID      string
+		AuthorizationVersion string
+	}{expected.AuthorizationID, expected.AuthorizationVersion}
+	verdict.AuthorizationBindingSHA256, _ = digestWithDomain(
+		authorizationBindingDigestDomain,
+		expected.ContractVersion,
+		authorizationBinding,
+	)
 	verdict.ObservationSHA256, _ = Digest(obs)
 
 	semantic := struct {
@@ -144,9 +179,12 @@ func verify(expected ExpectedEffect, obs Observation, now time.Time, maxAge time
 	}
 	verdict.SemanticSHA256, _ = Digest(semantic)
 
-	if policyVersion == "" || maxAge <= 0 || expected.ExecutionID == "" || expected.AttemptID == "" || expected.AuthorizationID == "" || expected.AuthorizationVersion == "" {
+	if policyVersion == "" || maxAge <= 0 || expected.ContractVersion == "" ||
+		expected.ContractVersion != ContractVersion ||
+		expected.ExecutionID == "" || expected.AttemptID == "" ||
+		expected.AuthorizationID == "" || expected.AuthorizationVersion == "" {
 		verdict.State = Incomplete
-		verdict.Explanation = "required policy, freshness bound, execution, or attempt binding is missing"
+		verdict.Explanation = "required policy, supported contract version, freshness bound, execution, attempt, or authorization reference binding is missing"
 		return verdict
 	}
 	if !ValidSHA256(obs.Provenance.RawEvidenceSHA256) ||

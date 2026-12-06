@@ -14,6 +14,7 @@ var fixedNow = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 
 func expected() ExpectedEffect {
 	return ExpectedEffect{
+		ContractVersion:       ContractVersion,
 		TenantScope:           "tenant-7",
 		ProviderAccountScopes: map[string]string{"synthetic-a": "account-a", "synthetic-b": "account-b"},
 		PrincipalIssuer:       "https://issuer.example",
@@ -286,5 +287,65 @@ func TestMissingAuthorizationBindingFailsClosed(t *testing.T) {
 	effect.AuthorizationVersion = ""
 	if verdict := verify(effect, obs, fixedNow, 5*time.Minute, "policy-v1"); verdict.State != Incomplete {
 		t.Fatalf("missing authorization version state=%s", verdict.State)
+	}
+}
+
+func TestVerdictBindsAuthorizationReferencesAndContractVersion(t *testing.T) {
+	obs, err := providerA{}.Normalize(fixture(t, "provider-a.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := expected()
+	first := verify(base, obs, fixedNow, 5*time.Minute, "policy-v1")
+	if first.State != Supported {
+		t.Fatalf("baseline state=%s", first.State)
+	}
+	if first.ContractVersion != ContractVersion ||
+		first.AuthorizationID != base.AuthorizationID ||
+		first.AuthorizationVersion != base.AuthorizationVersion ||
+		!ValidSHA256(first.AuthorizationBindingSHA256) {
+		t.Fatalf("verdict authorization/contract binding missing: %+v", first)
+	}
+
+	changedID := base
+	changedID.AuthorizationID = "authz-other"
+	second := verify(changedID, obs, fixedNow, 5*time.Minute, "policy-v1")
+	if first.ExpectedEffectSHA256 == second.ExpectedEffectSHA256 ||
+		first.AuthorizationBindingSHA256 == second.AuthorizationBindingSHA256 {
+		t.Fatal("authorization ID change did not change bound fingerprints")
+	}
+
+	changedVersion := base
+	changedVersion.AuthorizationVersion = "policy-13"
+	third := verify(changedVersion, obs, fixedNow, 5*time.Minute, "policy-v1")
+	if first.ExpectedEffectSHA256 == third.ExpectedEffectSHA256 ||
+		first.AuthorizationBindingSHA256 == third.AuthorizationBindingSHA256 {
+		t.Fatal("authorization version change did not change bound fingerprints")
+	}
+
+	changedContract := base
+	changedContract.ContractVersion = "inv04-effect-contract-v1"
+	fourth := verify(changedContract, obs, fixedNow, 5*time.Minute, "policy-v1")
+	if fourth.State != Incomplete {
+		t.Fatalf("unsupported contract version state=%s; want INCOMPLETE", fourth.State)
+	}
+	if first.ExpectedEffectSHA256 == fourth.ExpectedEffectSHA256 ||
+		fourth.ContractVersion != changedContract.ContractVersion {
+		t.Fatal("contract version change was not reflected in verdict fingerprint")
+	}
+}
+
+func TestAuthorizationBindingIsNotProviderObservation(t *testing.T) {
+	obs, err := providerA{}.Normalize(fixture(t, "provider-a.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	verdict := verify(expected(), obs, fixedNow, 5*time.Minute, "policy-v1")
+	if verdict.AuthorizationID == "" || verdict.AuthorizationVersion == "" {
+		t.Fatal("expected authorization references absent from verdict")
+	}
+	if obs.Provenance.EventID == verdict.AuthorizationID ||
+		obs.ExecutionID == verdict.AuthorizationVersion {
+		t.Fatal("authorization references must remain separate from provider observation fields")
 	}
 }
