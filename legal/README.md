@@ -66,3 +66,16 @@ The following require confirmation by the appropriate rights holder or qualified
 7. Indonesian corporate, notarial, valuation, and tax requirements for a non-cash contribution to PT Velora Teknologi Indonesia.
 
 No unresolved item should be represented publicly as legally settled.
+
+
+## AI-assisted documentation provenance
+
+The IR-01 through IR-05 documentation drafts were prepared with assistance from **ChatGPT (OpenAI)** using founder-provided scope/decision instructions and existing NAEOS repository legal and governance materials as source context. The affected artifacts are exactly:
+
+- `legal/inbreng/IR-01-INBRENG-MASTER-PLAN.md`
+- `legal/inbreng/IR-02-ASSET-ELIGIBILITY-REGISTER.md`
+- `legal/inbreng/IR-03-OWNERSHIP-PROVENANCE-REPORT.md`
+- `legal/inbreng/IR-04-IP-LEGAL-CLEARANCE-REPORT.md`
+- `legal/inbreng/IR-05-THIRD-PARTY-LICENSE-REGISTER.md`
+
+The AI tool is recorded as an assistance/provenance fact, not as a human author, inventor, rights holder, or DCO signatory. Human review, verification of factual claims and source rights, and the founder's personal DCO attestation remain distinct responsibilities. Private prompts, private identity records, and confidential source materials are intentionally not reproduced in this public repository.
