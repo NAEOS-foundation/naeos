@@ -101,3 +101,10 @@ All candidate assets remain HOLD at this stage. No legal clearance, transfer, ca
 ## 7. Approval boundary
 
 This report is a checklist and working assessment. It must not be used as a substitute for an Indonesian legal opinion, notarial advice, tax advice, or a signed transaction instrument.
+
+
+## 8. Maintainer audit correction — 7 December 2026
+
+NAEOS-008 remains **HOLD** for contract/commercialization rights. The executed customer, partner, contractor, collaborator, and commercialization agreement inventory has not been reconciled. The absence of an agreement from this package is not evidence that no agreement exists. A NOT APPLICABLE disposition is permissible only after a documented, appropriately scoped negative search and reviewer sign-off. This section supersedes any earlier explanation that implied the category was NOT APPLICABLE merely because no assignment or license was established by this package.
+
+The current single-shareholder position and company authority to accept non-cash contributions are not independently verified in this report. Obtain current official corporate records and Indonesian notarial advice before relying on either assumption.
