@@ -104,3 +104,12 @@ A preliminary repository-history review sampled 300 commits. This is a bounded s
 Remaining work includes complete commit-history pagination to repository inception, per-file/module introduction and material-change mapping, contributor and account identity reconciliation in restricted storage, upstream/copied-source checks, AI-assisted artifact provenance, and review of employment, contractor, collaboration, and other assignment obligations. The current founder statement that contributing GitHub accounts are controlled by one individual remains C-grade retrospective evidence and does not by itself prove copyright ownership or inventorship.
 
 Corporate status note: any statement that PT Velora Teknologi Indonesia currently has a single shareholder or has authority to accept an inbreng is founder-provided pending verification against current official corporate records and notarial advice. Do not infer corporate authority from GitHub account control or project administration.
+
+
+## 10. Repository-wide history pagination — 7 December 2026
+
+A complete pagination pass of the GitHub Commits API for the current `main` ref returned **1,606 commit records across 17 pages** (16 pages of 100 and a final page of 6). The oldest reachable commit returned was `679a3fe4f070adefaefc6029182e298d6ad49acf`, dated 9 July 2026; the first page begins at the then-current `main` head `9c4648b149891f5d082ad29f13ba1be73ba6e06b`. This replaces the earlier 300-commit sample as a repository-wide commit-list inventory for the queried ref.
+
+Targeted per-path histories returned: `README.md` 54 commits; `NOTICE` 7; root `go.mod` 46; `site/package-lock.json` 21; `infra/ws-worker/package-lock.json` 9; `legal/IP-OWNERSHIP.md` 2; and `legal/THIRD-PARTY.md` 1. These are path-history observations, not title findings.
+
+**Limitations:** the commit-list pagination establishes the set of commits reachable from the queried `main` ref at audit time; it does not enumerate unreachable commits, deleted refs, private forks, external source repositories, all file-level histories, or prove the identity/legal capacity of any author. Merge commits, imported material, generated artifacts, external contributions, and work created under employment/contract obligations still require asset-level attribution. The repository-wide history pagination is therefore complete for the queried ref, but chain-of-title remains **NOT VERIFIED**.
