@@ -90,7 +90,16 @@ jobs:
       - name: Demo module tests (investordemo + naeos-demo)
         run: go test -race -count=1 -timeout 300s ./internal/investordemo/ ./cmd/naeos-demo/
       - name: Test with race detector
+        env:
+          INV04_EVALUATION_REPORT: ${{ runner.temp }}/inv04-evaluation/held-out-report.json
         run: go test -race -count=1 -timeout 300s ./...
+      - name: Upload INV-04 held-out evaluation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: inv04-heldout-evaluation-${{ github.sha }}
+          path: ${{ runner.temp }}/inv04-evaluation/held-out-report.json
+          if-no-files-found: warn
       - name: Vet
         run: go vet ./...
 
