@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 )
 
@@ -130,6 +131,15 @@ func (a providerA) Normalize(raw []byte) (Observation, error) {
 	if payload.Execution == "" || payload.Receipt.ID == "" {
 		return Observation{}, errors.New("required provider A fields missing")
 	}
+	var sequenceNumber uint64
+	sequencePresent := payload.Receipt.Sequence != ""
+	if sequencePresent {
+		parsed, err := strconv.ParseUint(payload.Receipt.Sequence, 10, 64)
+		if err != nil {
+			return Observation{}, fmt.Errorf("invalid provider A receipt sequence: %w", err)
+		}
+		sequenceNumber = parsed
+	}
 	sum := sha256.Sum256(raw)
 	return Observation{
 		TenantScope:      payload.Tenant,
@@ -151,6 +161,8 @@ func (a providerA) Normalize(raw []byte) (Observation, error) {
 			AdapterVersion:    a.AdapterVersion(),
 			MappingVersion:    "mapping-a.v1",
 			SourceSequence:    payload.Receipt.Sequence,
+			SequenceNumber:    sequenceNumber,
+			SequencePresent:   sequencePresent,
 			OccurredAt:        payload.Receipt.Occurred,
 			ObservedAt:        payload.Receipt.Observed,
 			RawEvidenceSHA256: hex.EncodeToString(sum[:]),
