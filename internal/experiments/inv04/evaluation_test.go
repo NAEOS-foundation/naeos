@@ -21,10 +21,10 @@ type heldOutCase struct {
 }
 
 type heldOutCaseResult struct {
-	Name          string       `json:"name"`
-	Expected      string       `json:"expected"`
-	Actual        EvidenceState `json:"actual"`
-	Classification string      `json:"classification"`
+	Name           string        `json:"name"`
+	Expected       string        `json:"expected"`
+	Actual         EvidenceState `json:"actual"`
+	Classification string        `json:"classification"`
 }
 
 type evaluationThreshold struct {
@@ -33,22 +33,22 @@ type evaluationThreshold struct {
 }
 
 type heldOutEvaluationReport struct {
-	SchemaVersion string                `json:"schema_version"`
-	EvaluationID  string                `json:"evaluation_id"`
-	Dataset       string                `json:"dataset"`
-	Synthetic     bool                  `json:"synthetic"`
-	SampleCount   int                   `json:"sample_count"`
-	PositiveCount int                   `json:"positive_count"`
-	NegativeCount int                   `json:"negative_count"`
-	TruePositive  int                   `json:"true_positive"`
-	TrueNegative  int                   `json:"true_negative"`
-	FalsePositiveSupported int          `json:"false_positive_supported"`
-	FalseNegative int                   `json:"false_negative"`
-	UnknownCount  int                   `json:"unknown_count"`
-	UnknownRate   float64               `json:"unknown_rate"`
-	FalseNegativeRate float64           `json:"false_negative_rate"`
-	Thresholds    map[string]evaluationThreshold `json:"thresholds"`
-	CaseResults   []heldOutCaseResult    `json:"case_results"`
+	SchemaVersion          string                         `json:"schema_version"`
+	EvaluationID           string                         `json:"evaluation_id"`
+	Dataset                string                         `json:"dataset"`
+	Synthetic              bool                           `json:"synthetic"`
+	SampleCount            int                            `json:"sample_count"`
+	PositiveCount          int                            `json:"positive_count"`
+	NegativeCount          int                            `json:"negative_count"`
+	TruePositive           int                            `json:"true_positive"`
+	TrueNegative            int                            `json:"true_negative"`
+	FalsePositiveSupported int                            `json:"false_positive_supported"`
+	FalseNegative          int                            `json:"false_negative"`
+	UnknownCount           int                            `json:"unknown_count"`
+	UnknownRate            float64                        `json:"unknown_rate"`
+	FalseNegativeRate      float64                        `json:"false_negative_rate"`
+	Thresholds             map[string]evaluationThreshold `json:"thresholds"`
+	CaseResults            []heldOutCaseResult            `json:"case_results"`
 }
 
 func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
@@ -69,13 +69,13 @@ func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
 	zeroFalsePositives := 0
 	report := heldOutEvaluationReport{
 		SchemaVersion: "1.0",
-		EvaluationID: "inv04-heldout-semantic-v1",
-		Dataset: "synthetic-heldout-v1",
-		Synthetic: true,
+		EvaluationID:  "inv04-heldout-semantic-v1",
+		Dataset:       "synthetic-heldout-v1",
+		Synthetic:     true,
 		Thresholds: map[string]evaluationThreshold{
 			"false_positive_supported": {Max: &zeroFalsePositives, Gate: true},
-			"false_negative": {Gate: false},
-			"unknown_rate": {Gate: false},
+			"false_negative":           {Gate: false},
+			"unknown_rate":             {Gate: false},
 		},
 	}
 	for _, tc := range cases {
