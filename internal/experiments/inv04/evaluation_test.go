@@ -87,7 +87,9 @@ func TestReducerReplayDeterministicAcrossInputOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := NormalizeAndVerify(providerB{}, fixture(t, "provider-b.json"), expected(), fixedNow, 5*time.Minute, "replay-policy")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	policy := ReducerPolicy{Version: "reducer-heldout-v1", Sources: map[string]SourceRule{
 		"synthetic-a": {Authority: AuthorityAuthoritative, Required: true},
 		"synthetic-b": {Authority: AuthorityAuthoritative, Required: true},
