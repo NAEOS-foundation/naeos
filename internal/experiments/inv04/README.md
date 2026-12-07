@@ -40,18 +40,18 @@ The test suite covers:
 - cross-execution, cross-attempt and cross-tenant replay binding;
 - version-bound verdicts;
 - raw-evidence digest shape and captured-byte consistency;
-- deterministic replay and empty/invalid policy inputs.
+- deterministic replay across reordered source inputs and empty/invalid policy inputs;\n- a separately labeled synthetic held-out evaluation reporting false-positive SUPPORTED, false-negative and UNKNOWN counts independently;\n- fuzz seeds for malformed JSON, duplicate keys, type confusion and trailing data.
 
 ## Limitations / next evidence required
 
 - No real provider adapter or provider conformance corpus.
-- No signature, mTLS, authenticated provider event retrieval, source sequence continuity, or trusted raw-evidence store.
+- No independently verified authorization evidence, signature, mTLS, authenticated provider event retrieval, source sequence continuity, or trusted raw-evidence store. Authorization ID/version are bound as references and fingerprints only; their authenticity and decision semantics are not verified by this prototype.
 - `ReduceWithPolicy` is a deterministic research reducer only; its authority map must be supplied out-of-band and is not proof of source authenticity.
 - Sequence continuity is validated only when a typed numeric sequence and expected predecessor are explicitly supplied by the pinned reducer policy. Existing provider sequence strings remain opaque and are not interpreted.
 - No proof that every provider exposes actor, operation, target, causation or state-transition fields.
 - The current `Reduce` is a deliberately conservative research sketch, not a production conflict-resolution protocol.
 - A supported result is a test verdict only; it is not authorization, proof of real-world effect, or a patentability conclusion.
 
-Acceptance target: zero false-positive SUPPORTED results in the negative fixtures. Positive cross-provider normalization must preserve source identity and provenance.
+Acceptance target: zero false-positive SUPPORTED results in the held-out negative set. False negatives and UNKNOWN rates are reported separately and must not be hidden by aggregate accuracy. The corpus is synthetic and small; it is a regression gate, not statistically meaningful provider validation.
 
-The normalized semantic digest intentionally excludes provider-specific provenance, while the full observation digest retains it. The reducer therefore permits equivalent semantic observations from different providers to corroborate without erasing their distinct source records.
+Strict decoding rejects duplicate JSON object keys before struct decoding to avoid last-key-wins ambiguity.\n\nThe normalized semantic digest intentionally excludes provider-specific provenance, while the full observation digest retains it. The reducer therefore permits equivalent semantic observations from different providers to corroborate without erasing their distinct source records.
