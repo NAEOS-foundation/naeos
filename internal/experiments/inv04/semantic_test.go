@@ -322,7 +322,6 @@ func TestReducerFailsClosedOnUnknownAuthorityAndMissingRequiredSource(t *testing
 	}
 }
 
-
 func TestProviderAdaptersCarryOnlyTypedSequenceEvidenceIntoReducer(t *testing.T) {
 	providerAVerdict, err := NormalizeAndVerify(providerA{}, fixture(t, "provider-a.json"), expected(), fixedNow, 5*time.Minute, "policy-v1")
 	if err != nil {
