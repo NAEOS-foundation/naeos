@@ -4,6 +4,8 @@ package inv04
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -16,6 +18,37 @@ type heldOutCase struct {
 	positive bool
 	mutate   func(*Observation)
 	stale    bool
+}
+
+type heldOutCaseResult struct {
+	Name          string       `json:"name"`
+	Expected      string       `json:"expected"`
+	Actual        EvidenceState `json:"actual"`
+	Classification string      `json:"classification"`
+}
+
+type evaluationThreshold struct {
+	Max int  `json:"max"`
+	Gate bool `json:"gate"`
+}
+
+type heldOutEvaluationReport struct {
+	SchemaVersion string                `json:"schema_version"`
+	EvaluationID  string                `json:"evaluation_id"`
+	Dataset       string                `json:"dataset"`
+	Synthetic     bool                  `json:"synthetic"`
+	SampleCount   int                   `json:"sample_count"`
+	PositiveCount int                   `json:"positive_count"`
+	NegativeCount int                   `json:"negative_count"`
+	TruePositive  int                   `json:"true_positive"`
+	TrueNegative  int                   `json:"true_negative"`
+	FalsePositiveSupported int          `json:"false_positive_supported"`
+	FalseNegative int                   `json:"false_negative"`
+	UnknownCount  int                   `json:"unknown_count"`
+	UnknownRate   float64               `json:"unknown_rate"`
+	FalseNegativeRate float64           `json:"false_negative_rate"`
+	Thresholds    map[string]evaluationThreshold `json:"thresholds"`
+	CaseResults   []heldOutCaseResult    `json:"case_results"`
 }
 
 func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
@@ -32,52 +65,94 @@ func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
 		{name: "missing-principal", mutate: func(o *Observation) { o.PrincipalIssuer = "" }},
 		{name: "stale-observation", stale: true},
 	}
-	var falsePositive, falseNegative, unknown, positiveCount, negativeCount int
+
+	report := heldOutEvaluationReport{
+		SchemaVersion: "1.0",
+		EvaluationID: "inv04-heldout-semantic-v1",
+		Dataset: "synthetic-heldout-v1",
+		Synthetic: true,
+		Thresholds: map[string]evaluationThreshold{
+			"false_positive_supported": {Max: 0, Gate: true},
+			"false_negative": {Gate: false},
+			"unknown_rate": {Gate: false},
+		},
+	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			adapter := Adapter(providerA{})
-			if tc.name == "provider-b-positive" {
-				adapter = providerB{}
-			}
-			file := "provider-a.json"
-			if tc.name == "provider-b-positive" {
-				file = "provider-b.json"
-			}
-			obs, err := adapter.Normalize(fixture(t, file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tc.mutate != nil {
-				tc.mutate(&obs)
-			}
-			now := fixedNow
-			if tc.stale {
-				obs.Provenance.ObservedAt = fixedNow.Add(-10 * time.Minute)
-			}
-			got := verify(expected(), obs, now, 5*time.Minute, "heldout-policy-v1")
-			if tc.positive {
-				positiveCount++
-				if got.State != Supported {
-					falseNegative++
-				}
-			} else {
-				negativeCount++
-				if got.State == Supported {
-					falsePositive++
-				}
-			}
-			if got.State == Unknown {
-				unknown++
-			}
+		adapter := Adapter(providerA{})
+		file := "provider-a.json"
+		if tc.name == "provider-b-positive" {
+			adapter = providerB{}
+			file = "provider-b.json"
+		}
+		obs, err := adapter.Normalize(fixture(t, file))
+		if err != nil {
+			t.Fatalf("%s: normalize fixture: %v", tc.name, err)
+		}
+		if tc.mutate != nil {
+			tc.mutate(&obs)
+		}
+		now := fixedNow
+		if tc.stale {
+			obs.Provenance.ObservedAt = fixedNow.Add(-10 * time.Minute)
+		}
+		got := verify(expected(), obs, now, 5*time.Minute, "heldout-policy-v1")
+		expectedLabel := "NEGATIVE"
+		if tc.positive {
+			expectedLabel = "POSITIVE"
+			report.PositiveCount++
+		} else {
+			report.NegativeCount++
+		}
+
+		classification := "TRUE_NEGATIVE"
+		switch {
+		case got.State == Unknown:
+			classification = "UNKNOWN"
+			report.UnknownCount++
+		case tc.positive && got.State == Supported:
+			classification = "TRUE_POSITIVE"
+			report.TruePositive++
+		case tc.positive:
+			classification = "FALSE_NEGATIVE"
+			report.FalseNegative++
+		case !tc.positive && got.State == Supported:
+			classification = "FALSE_POSITIVE_SUPPORTED"
+			report.FalsePositiveSupported++
+		default:
+			report.TrueNegative++
+		}
+		report.CaseResults = append(report.CaseResults, heldOutCaseResult{
+			Name: tc.name, Expected: expectedLabel, Actual: got.State, Classification: classification,
 		})
 	}
-	if falsePositive != 0 {
-		t.Fatalf("false-positive SUPPORTED=%d; acceptance target is zero", falsePositive)
+	report.SampleCount = len(cases)
+	if report.PositiveCount > 0 {
+		report.FalseNegativeRate = float64(report.FalseNegative) / float64(report.PositiveCount)
 	}
-	t.Logf("held-out synthetic evaluation: positives=%d negatives=%d false_positive_supported=%d false_negative=%d unknown=%d unknown_rate=%.3f",
-		positiveCount, negativeCount, falsePositive, falseNegative, unknown, float64(unknown)/float64(len(cases)))
-	if falseNegative > 0 {
-		t.Logf("false negatives are reported separately; they are not converted into false positives")
+	if report.SampleCount > 0 {
+		report.UnknownRate = float64(report.UnknownCount) / float64(report.SampleCount)
+	}
+
+	// CI sets this path so the exact evaluation result is retained as an artifact.
+	// Local runs remain side-effect-free unless the caller explicitly opts in.
+	if outputPath := os.Getenv("INV04_EVALUATION_REPORT"); outputPath != "" {
+		if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
+			t.Fatalf("create evaluation report directory: %v", err)
+		}
+		data, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			t.Fatalf("marshal evaluation report: %v", err)
+		}
+		if err := os.WriteFile(outputPath, append(data, '\n'), 0o644); err != nil {
+			t.Fatalf("write evaluation report: %v", err)
+		}
+	}
+
+	t.Logf("held-out synthetic evaluation: samples=%d positives=%d negatives=%d true_positive=%d true_negative=%d false_positive_supported=%d false_negative=%d unknown=%d unknown_rate=%.3f false_negative_rate=%.3f",
+		report.SampleCount, report.PositiveCount, report.NegativeCount, report.TruePositive, report.TrueNegative,
+		report.FalsePositiveSupported, report.FalseNegative, report.UnknownCount, report.UnknownRate, report.FalseNegativeRate)
+	if report.FalsePositiveSupported > report.Thresholds["false_positive_supported"].Max {
+		t.Fatalf("false-positive SUPPORTED=%d; maximum allowed=%d", report.FalsePositiveSupported, report.Thresholds["false_positive_supported"].Max)
 	}
 }
 
