@@ -35,7 +35,7 @@ The test suite covers:
 - missing semantic fields and malformed, unknown-field and unsupported schemas;
 - conflicting observations, duplicate event replay and divergent duplicate identity;
 - unknown/ambiguous source authority, missing required sources and corroborating-only input;
-- explicit sequence gaps, missing sequence values and causal predecessor reordering;
+- adapter-to-reducer typed sequence propagation, malformed numeric sequence rejection, opaque version-token rejection, explicit sequence gaps, missing sequence values and causal predecessor reordering;
 - stale/future observations;
 - cross-execution, cross-attempt and cross-tenant replay binding;
 - version-bound verdicts;
@@ -47,7 +47,7 @@ The test suite covers:
 - No real provider adapter or provider conformance corpus.
 - No independently verified authorization evidence, signature, mTLS, authenticated provider event retrieval, source sequence continuity, or trusted raw-evidence store. Authorization ID/version are bound as references and fingerprints only; their authenticity and decision semantics are not verified by this prototype.
 - `ReduceWithPolicy` is a deterministic research reducer only; its authority map must be supplied out-of-band and is not proof of source authenticity.
-- Sequence continuity is validated only when a typed numeric sequence and expected predecessor are explicitly supplied by the pinned reducer policy. Existing provider sequence strings remain opaque and are not interpreted.
+- Provider A's numeric `receipt.sequence` is parsed into a typed sequence; malformed non-empty values are rejected. Provider B's `event.version` is an opaque version token (for example, `v7`) and is deliberately not treated as a numeric sequence. `SourceEvidenceFromVerdict` transfers only adapter-produced typed sequence/causality fields into the reducer; it never infers a predecessor. Neither current synthetic provider schema supplies a predecessor event ID, so policies requiring causal predecessor continuity remain INCOMPLETE for these adapter outputs. Reducer-only tests with manually supplied predecessor values do not establish provider-to-reducer causality.
 - No proof that every provider exposes actor, operation, target, causation or state-transition fields.
 - The current `Reduce` is a deliberately conservative research sketch, not a production conflict-resolution protocol.
 - A supported result is a test verdict only; it is not authorization, proof of real-world effect, or a patentability conclusion.
