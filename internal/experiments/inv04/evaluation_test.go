@@ -41,7 +41,7 @@ type heldOutEvaluationReport struct {
 	PositiveCount          int                            `json:"positive_count"`
 	NegativeCount          int                            `json:"negative_count"`
 	TruePositive           int                            `json:"true_positive"`
-	TrueNegative            int                            `json:"true_negative"`
+	TrueNegative           int                            `json:"true_negative"`
 	FalsePositiveSupported int                            `json:"false_positive_supported"`
 	FalseNegative          int                            `json:"false_negative"`
 	UnknownCount           int                            `json:"unknown_count"`
