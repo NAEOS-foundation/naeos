@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -318,6 +319,54 @@ func TestReducerFailsClosedOnUnknownAuthorityAndMissingRequiredSource(t *testing
 		},
 	}); got.State != Incomplete {
 		t.Fatalf("missing required source state=%s", got.State)
+	}
+}
+
+
+func TestProviderAdaptersCarryOnlyTypedSequenceEvidenceIntoReducer(t *testing.T) {
+	providerAVerdict, err := NormalizeAndVerify(providerA{}, fixture(t, "provider-a.json"), expected(), fixedNow, 5*time.Minute, "policy-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !providerAVerdict.SequencePresent || providerAVerdict.SequenceNumber != 104 {
+		t.Fatalf("provider A typed sequence missing or incorrect: %+v", providerAVerdict)
+	}
+	providerAEvidence := SourceEvidenceFromVerdict(providerAVerdict)
+	if !providerAEvidence.SequencePresent || providerAEvidence.SequenceNumber != 104 || providerAEvidence.PreviousEventID != "" {
+		t.Fatalf("provider A evidence unexpectedly inferred or lost fields: %+v", providerAEvidence)
+	}
+	policy := ReducerPolicy{Version: "reducer-v1", Sources: map[string]SourceRule{
+		"synthetic-a": {
+			Authority: AuthorityAuthoritative, Required: true,
+			RequireSequence: true, ExpectedSequence: 104,
+			RequirePredecessor: true, ExpectedPredecessorEventID: "event-a-000",
+		},
+	}}
+	if got := ReduceWithPolicy([]SourceEvidence{providerAEvidence}, policy); got.State != Incomplete {
+		t.Fatalf("missing provider predecessor must remain INCOMPLETE, got %s", got.State)
+	}
+
+	providerBVerdict, err := NormalizeAndVerify(providerB{}, fixture(t, "provider-b.json"), expected(), fixedNow, 5*time.Minute, "policy-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if providerBVerdict.SequencePresent || providerBVerdict.SequenceNumber != 0 {
+		t.Fatalf("opaque provider B version must not be interpreted as numeric sequence: %+v", providerBVerdict)
+	}
+	providerBEvidence := SourceEvidenceFromVerdict(providerBVerdict)
+	if got := ReduceWithPolicy([]SourceEvidence{providerBEvidence}, ReducerPolicy{
+		Version: "reducer-v1", Sources: map[string]SourceRule{
+			"synthetic-b": {Authority: AuthorityAuthoritative, RequireSequence: true, ExpectedSequence: 7},
+		},
+	}); got.State != Incomplete {
+		t.Fatalf("opaque provider B version must remain INCOMPLETE, got %s", got.State)
+	}
+}
+
+func TestProviderANonNumericSequenceFailsClosed(t *testing.T) {
+	raw := strings.Replace(string(fixture(t, "provider-a.json")), `"sequence": "104"`, `"sequence": "10x"`, 1)
+	if _, err := (providerA{}).Normalize([]byte(raw)); err == nil {
+		t.Fatal("non-numeric provider A sequence was accepted")
 	}
 }
 
