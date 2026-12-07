@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -326,6 +327,8 @@ func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
 
 	seen := make(map[string]SourceEvidence)
 	presentProviders := make(map[string]bool)
+	sequenceInvalid, predecessorInvalid := false, false
+	unknownAuthority, duplicateConflict := false, false
 	for _, item := range evidence {
 		v := item.Verdict
 		if strings.TrimSpace(v.Provider) == "" || strings.TrimSpace(v.EventID) == "" {
@@ -335,20 +338,14 @@ func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
 		}
 		rule, ok := policy.Sources[v.Provider]
 		if !ok || (rule.Authority != AuthorityAuthoritative && rule.Authority != AuthorityCorroborating) {
-			result.State = Unknown
-			result.Explanation = "source authority is absent or ambiguous in the pinned reducer policy"
-			return result
+			unknownAuthority = true
 		}
-		if rule.RequireSequence && (!item.SequencePresent || item.SequenceNumber != rule.ExpectedSequence) {
-			result.State = Incomplete
-			result.Explanation = "required source sequence is missing or does not match the expected continuity position"
-			return result
+		if ok && rule.RequireSequence && (!item.SequencePresent || item.SequenceNumber != rule.ExpectedSequence) {
+			sequenceInvalid = true
 		}
-		if rule.RequirePredecessor && (strings.TrimSpace(item.PreviousEventID) == "" ||
+		if ok && rule.RequirePredecessor && (strings.TrimSpace(item.PreviousEventID) == "" ||
 			item.PreviousEventID != rule.ExpectedPredecessorEventID) {
-			result.State = Incomplete
-			result.Explanation = "required causal predecessor is missing or does not match the expected predecessor"
-			return result
+			predecessorInvalid = true
 		}
 
 		sourceID := v.Provider + "\x00" + v.EventID
@@ -356,13 +353,11 @@ func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
 			if previous.Verdict.State != v.State ||
 				previous.Verdict.SemanticSHA256 != v.SemanticSHA256 ||
 				previous.Verdict.RawEvidenceSHA256 != v.RawEvidenceSHA256 {
-				result.State = Conflicting
-				result.Explanation = "duplicate source identity carries non-identical evidence"
-				return result
+				duplicateConflict = true
 			}
-			continue // byte-identical replay of the same source record
+		} else {
+			seen[sourceID] = item
 		}
-		seen[sourceID] = item
 		presentProviders[v.Provider] = true
 		result.Sources = append(result.Sources, SourceReference{
 			Provider: v.Provider, EventID: v.EventID, Authority: rule.Authority,
@@ -372,6 +367,16 @@ func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
 		})
 	}
 
+	sort.Slice(result.Sources, func(i, j int) bool {
+		if result.Sources[i].Provider != result.Sources[j].Provider {
+			return result.Sources[i].Provider < result.Sources[j].Provider
+		}
+		if result.Sources[i].EventID != result.Sources[j].EventID {
+			return result.Sources[i].EventID < result.Sources[j].EventID
+		}
+		return result.Sources[i].RawEvidenceSHA256 < result.Sources[j].RawEvidenceSHA256
+	})
+
 	for provider, rule := range policy.Sources {
 		if rule.Required && !presentProviders[provider] {
 			result.State = Incomplete
@@ -379,30 +384,61 @@ func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
 			return result
 		}
 	}
+	if unknownAuthority {
+		result.State = Unknown
+		result.Explanation = "one or more source authorities are absent or ambiguous in the pinned reducer policy"
+		return result
+	}
+	if sequenceInvalid || predecessorInvalid {
+		result.State = Incomplete
+		result.Explanation = "required source sequence or causal predecessor is missing or inconsistent with the pinned source contract"
+		return result
+	}
+	if duplicateConflict {
+		result.State = Conflicting
+		result.Explanation = "duplicate source identity carries non-identical evidence"
+		return result
+	}
 
 	hasAuthoritative := false
+	hasContradicted, hasConflicting := false, false
+	hasUnknown, hasIncomplete, hasStale := false, false, false
 	semanticDigest := ""
-	state := EvidenceState("")
-	for _, item := range seen {
-		v := item.Verdict
+	sourceIDs := make([]string, 0, len(seen))
+	for sourceID := range seen {
+		sourceIDs = append(sourceIDs, sourceID)
+	}
+	sort.Strings(sourceIDs)
+	for _, sourceID := range sourceIDs {
+		v := seen[sourceID].Verdict
 		rule := policy.Sources[v.Provider]
 		if rule.Authority == AuthorityAuthoritative {
 			hasAuthoritative = true
 		}
-		if v.State == Contradicted {
-			result.State = Contradicted
-			result.Explanation = "at least one policy-recognized source contradicts the expected effect"
-			return result
-		}
-		if v.State != Supported {
-			result.State = v.State
-			result.Explanation = "source evidence is not fully supported; reducer will not upgrade its state"
-			return result
-		}
-		if strings.TrimSpace(v.SemanticSHA256) == "" {
-			result.State = Incomplete
-			result.Explanation = "supported source verdict lacks a semantic digest"
-			return result
+		switch v.State {
+		case Contradicted:
+			hasContradicted = true
+			continue
+		case Conflicting:
+			hasConflicting = true
+			continue
+		case Unknown:
+			hasUnknown = true
+			continue
+		case Incomplete:
+			hasIncomplete = true
+			continue
+		case Stale:
+			hasStale = true
+			continue
+		case Supported:
+			if !ValidSHA256(v.SemanticSHA256) {
+				hasIncomplete = true
+				continue
+			}
+		default:
+			hasUnknown = true
+			continue
 		}
 		if semanticDigest == "" {
 			semanticDigest = v.SemanticSHA256
@@ -411,17 +447,40 @@ func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
 			result.Explanation = "policy-recognized sources disagree on normalized semantic effect"
 			return result
 		}
-		if state == "" {
-			state = v.State
-		} else if state != v.State {
-			result.State = Conflicting
-			result.Explanation = "policy-recognized sources disagree on evidence state"
-			return result
-		}
+	}
+	if hasContradicted {
+		result.State = Contradicted
+		result.Explanation = "at least one policy-recognized source contradicts the expected effect"
+		return result
+	}
+	if hasConflicting {
+		result.State = Conflicting
+		result.Explanation = "one or more source verdicts are already conflicting"
+		return result
+	}
+	if hasUnknown {
+		result.State = Unknown
+		result.Explanation = "one or more source verdicts remain unknown"
+		return result
+	}
+	if hasIncomplete {
+		result.State = Incomplete
+		result.Explanation = "one or more source verdicts are incomplete or lack a valid semantic digest"
+		return result
+	}
+	if hasStale {
+		result.State = Stale
+		result.Explanation = "one or more source verdicts are stale"
+		return result
 	}
 	if !hasAuthoritative {
 		result.State = Unknown
 		result.Explanation = "corroborating sources alone cannot establish an authoritative supported result"
+		return result
+	}
+	if semanticDigest == "" {
+		result.State = Incomplete
+		result.Explanation = "no supported semantic digest is available"
 		return result
 	}
 	result.State = Supported

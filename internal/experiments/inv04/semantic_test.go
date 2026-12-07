@@ -305,16 +305,16 @@ func TestReducerFailsClosedOnUnknownAuthorityAndMissingRequiredSource(t *testing
 	unknown := v
 	unknown.Provider = "unconfigured-provider"
 	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: unknown}}, ReducerPolicy{
-		Version:"reducer-v1", Sources:map[string]SourceRule{
+		Version: "reducer-v1", Sources: map[string]SourceRule{
 			"synthetic-a": {Authority: AuthorityAuthoritative},
 		},
 	}); got.State != Unknown {
 		t.Fatalf("unknown authority state=%s", got.State)
 	}
 	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: v}}, ReducerPolicy{
-		Version:"reducer-v1", Sources:map[string]SourceRule{
+		Version: "reducer-v1", Sources: map[string]SourceRule{
 			"synthetic-a": {Authority: AuthorityAuthoritative, Required: true},
-			"synthetic-b": {Authority:AuthorityAuthoritative, Required:true},
+			"synthetic-b": {Authority: AuthorityAuthoritative, Required: true},
 		},
 	}); got.State != Incomplete {
 		t.Fatalf("missing required source state=%s", got.State)
