@@ -92,16 +92,16 @@ type AuthorityClass string
 
 const (
 	AuthorityAuthoritative AuthorityClass = "AUTHORITATIVE"
-	AuthorityCorroborating  AuthorityClass = "CORROBORATING"
+	AuthorityCorroborating AuthorityClass = "CORROBORATING"
 )
 
 type SourceRule struct {
-	Authority                    AuthorityClass
-	Required                     bool
-	RequireSequence              bool
-	ExpectedSequence             uint64
-	RequirePredecessor           bool
-	ExpectedPredecessorEventID   string
+	Authority                  AuthorityClass
+	Required                   bool
+	RequireSequence            bool
+	ExpectedSequence           uint64
+	RequirePredecessor         bool
+	ExpectedPredecessorEventID string
 }
 
 type ReducerPolicy struct {
@@ -110,10 +110,10 @@ type ReducerPolicy struct {
 }
 
 type SourceEvidence struct {
-	Verdict             Verdict
-	SequenceNumber      uint64
-	SequencePresent     bool
-	PreviousEventID     string
+	Verdict         Verdict
+	SequenceNumber  uint64
+	SequencePresent bool
+	PreviousEventID string
 }
 
 type SourceReference struct {
@@ -128,26 +128,26 @@ type SourceReference struct {
 }
 
 type Verdict struct {
-	State                      EvidenceState `json:"state"`
-	ContractVersion            string        `json:"contract_version"`
-	AuthorizationID            string        `json:"authorization_id"`
-	AuthorizationVersion       string        `json:"authorization_version"`
-	AuthorizationBindingSHA256 string        `json:"authorization_binding_sha256"`
-	ExpectedEffectSHA256       string        `json:"expected_effect_sha256"`
-	ObservationSHA256          string        `json:"observation_sha256"`
-	SemanticSHA256             string        `json:"semantic_sha256"`
-	RawEvidenceSHA256          string        `json:"raw_evidence_sha256"`
-	Provider                   string        `json:"provider"`
-	EventID                    string        `json:"event_id"`
-	SchemaVersion              string        `json:"schema_version"`
-	AdapterVersion             string        `json:"adapter_version"`
-	MappingVersion             string        `json:"mapping_version"`
-	CanonicalizationVersion    string        `json:"canonicalization_version"`
-	PolicyVersion              string        `json:"policy_version"`
-	ReducerPolicyVersion       string        `json:"reducer_policy_version,omitempty"`
+	State                      EvidenceState     `json:"state"`
+	ContractVersion            string            `json:"contract_version"`
+	AuthorizationID            string            `json:"authorization_id"`
+	AuthorizationVersion       string            `json:"authorization_version"`
+	AuthorizationBindingSHA256 string            `json:"authorization_binding_sha256"`
+	ExpectedEffectSHA256       string            `json:"expected_effect_sha256"`
+	ObservationSHA256          string            `json:"observation_sha256"`
+	SemanticSHA256             string            `json:"semantic_sha256"`
+	RawEvidenceSHA256          string            `json:"raw_evidence_sha256"`
+	Provider                   string            `json:"provider"`
+	EventID                    string            `json:"event_id"`
+	SchemaVersion              string            `json:"schema_version"`
+	AdapterVersion             string            `json:"adapter_version"`
+	MappingVersion             string            `json:"mapping_version"`
+	CanonicalizationVersion    string            `json:"canonicalization_version"`
+	PolicyVersion              string            `json:"policy_version"`
+	ReducerPolicyVersion       string            `json:"reducer_policy_version,omitempty"`
 	Sources                    []SourceReference `json:"sources,omitempty"`
-	Dimensions                 []Dimension   `json:"dimensions"`
-	Explanation                string        `json:"explanation"`
+	Dimensions                 []Dimension       `json:"dimensions"`
+	Explanation                string            `json:"explanation"`
 }
 
 func Digest(v any) (string, error) {
@@ -368,7 +368,7 @@ func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
 			Provider: v.Provider, EventID: v.EventID, Authority: rule.Authority,
 			State: v.State, SemanticSHA256: v.SemanticSHA256,
 			RawEvidenceSHA256: v.RawEvidenceSHA256,
-			SequenceNumber: item.SequenceNumber, PreviousEventID: item.PreviousEventID,
+			SequenceNumber:    item.SequenceNumber, PreviousEventID: item.PreviousEventID,
 		})
 	}
 

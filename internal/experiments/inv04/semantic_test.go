@@ -322,26 +322,29 @@ func TestReducerFailsClosedOnUnknownAuthorityAndMissingRequiredSource(t *testing
 func TestReducerSequenceGapAndCausalReorderingRemainIncomplete(t *testing.T) {
 	obs, _ := providerA{}.Normalize(fixture(t, "provider-a.json"))
 	v := verify(expected(), obs, fixedNow, 5*time.Minute, "policy-v1")
-	policy := ReducerPolicy{Version:"reducer-v1", Sources:map[string]SourceRule{
+	policy := ReducerPolicy{Version: "reducer-v1", Sources: map[string]SourceRule{
 		"synthetic-a": {
-			Authority:AuthorityAuthoritative, Required:true,
-			RequireSequence:true, ExpectedSequence:101,
-			RequirePredecessor:true, ExpectedPredecessorEventID:"evt-100",
+			Authority: AuthorityAuthoritative, Required: true,
+			RequireSequence: true, ExpectedSequence: 101,
+			RequirePredecessor: true, ExpectedPredecessorEventID: "evt-100",
 		},
 	}}
-	for _, tc := range []struct{name string; evidence SourceEvidence}{
-		{"missing sequence", SourceEvidence{Verdict:v}},
-		{"sequence gap", SourceEvidence{Verdict:v, SequencePresent:true, SequenceNumber:103, PreviousEventID:"evt-100"}},
-		{"reordered predecessor", SourceEvidence{Verdict:v, SequencePresent:true, SequenceNumber:101, PreviousEventID:"evt-099"}},
+	for _, tc := range []struct {
+		name     string
+		evidence SourceEvidence
+	}{
+		{"missing sequence", SourceEvidence{Verdict: v}},
+		{"sequence gap", SourceEvidence{Verdict: v, SequencePresent: true, SequenceNumber: 103, PreviousEventID: "evt-100"}},
+		{"reordered predecessor", SourceEvidence{Verdict: v, SequencePresent: true, SequenceNumber: 101, PreviousEventID: "evt-099"}},
 	} {
-		t.Run(tc.name,func(t *testing.T){
-			if got:=ReduceWithPolicy([]SourceEvidence{tc.evidence},policy);got.State!=Incomplete{
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ReduceWithPolicy([]SourceEvidence{tc.evidence}, policy); got.State != Incomplete {
 				t.Fatalf("state=%s; want INCOMPLETE",got.State)
 			}
 		})
 	}
-	valid := SourceEvidence{Verdict:v,SequencePresent:true,SequenceNumber:101,PreviousEventID:"evt-100"}
-	if got:=ReduceWithPolicy([]SourceEvidence{valid},policy);got.State!=Supported{
+	valid := SourceEvidence{Verdict: v, SequencePresent: true, SequenceNumber: 101, PreviousEventID: "evt-100"}
+	if got := ReduceWithPolicy([]SourceEvidence{valid}, policy); got.State != Supported {
 		t.Fatalf("valid sequence state=%s: %s",got.State,got.Explanation)
 	}
 }
@@ -349,15 +352,15 @@ func TestReducerSequenceGapAndCausalReorderingRemainIncomplete(t *testing.T) {
 func TestReducerDuplicateEventHandling(t *testing.T) {
 	obs, _ := providerA{}.Normalize(fixture(t, "provider-a.json"))
 	v := verify(expected(), obs, fixedNow, 5*time.Minute, "policy-v1")
-	policy := ReducerPolicy{Version:"reducer-v1",Sources:map[string]SourceRule{
-		"synthetic-a":{Authority:AuthorityAuthoritative},
+	policy := ReducerPolicy{Version: "reducer-v1", Sources: map[string]SourceRule{
+		"synthetic-a": {Authority: AuthorityAuthoritative},
 	}}
-	if got:=ReduceWithPolicy([]SourceEvidence{{Verdict:v},{Verdict:v}},policy);got.State!=Supported{
+	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: v}, {Verdict: v}}, policy); got.State != Supported {
 		t.Fatalf("identical duplicate state=%s",got.State)
 	}
-	changed:=v
+	changed := v
 	changed.SemanticSHA256="different-semantic"
-	if got:=ReduceWithPolicy([]SourceEvidence{{Verdict:v},{Verdict:changed}},policy);got.State!=Conflicting{
+	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: v}, {Verdict: changed}}, policy); got.State != Conflicting {
 		t.Fatalf("conflicting duplicate state=%s",got.State)
 	}
 }
