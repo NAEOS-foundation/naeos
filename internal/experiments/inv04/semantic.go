@@ -203,9 +203,9 @@ func verify(expected ExpectedEffect, obs Observation, now time.Time, maxAge time
 		CanonicalizationVersion: CanonicalizationVersion,
 		PolicyVersion:           policyVersion,
 		RawEvidenceSHA256:       obs.Provenance.RawEvidenceSHA256,
-		SequenceNumber:         obs.Provenance.SequenceNumber,
-		SequencePresent:        obs.Provenance.SequencePresent,
-		PreviousEventID:        obs.Provenance.PreviousEventID,
+		SequenceNumber:          obs.Provenance.SequenceNumber,
+		SequencePresent:         obs.Provenance.SequencePresent,
+		PreviousEventID:         obs.Provenance.PreviousEventID,
 	}
 	verdict.ExpectedEffectSHA256, _ = digestWithDomain(expectedEffectDigestDomain, expected.ContractVersion, expected)
 	authorizationBinding := struct {
@@ -322,7 +322,6 @@ func Reduce(verdicts []Verdict) Verdict {
 	}
 	return Verdict{State: Unknown, Explanation: "source authority policy is required; provider observations cannot self-assign authority"}
 }
-
 
 // SourceEvidenceFromVerdict carries only sequence and causality fields that the
 // provider adapter actually normalized. It never infers a predecessor.
