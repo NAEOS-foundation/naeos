@@ -18,7 +18,7 @@ This package tests one narrow hypothesis: an external provider observation shoul
 1. `ExpectedEffect` captures tenant, issuer-qualified principal, operation, target, parameter digest, expected postcondition, execution/attempt and authorization references.
 2. Each provider adapter is pinned to a provider/schema/adapter version and maps its distinct input schema to `Observation`.
 3. the internal verifier compares required semantic dimensions and returns SUPPORTED, CONTRADICTED, INCOMPLETE, STALE or UNKNOWN. It does not emit a production `VERIFIED` status.
-4. `Reduce` preserves disagreement as CONFLICTING; it never resolves conflicts by choosing a success-looking record.
+4. `Reduce` without an out-of-band policy returns UNKNOWN. `ReduceWithPolicy` requires pinned provider authority classes, required-source completeness, duplicate-event rules, and explicit sequence/predecessor expectations before it can aggregate SUPPORTED.
 5. Verdicts retain source event, provider, raw digest, adapter/schema/mapping/canonicalization and policy versions.
 
 ## Experiments
@@ -33,7 +33,9 @@ The test suite covers:
 - equivalent facts across two provider schemas while preserving distinct provenance;
 - wrong actor, operation, target, tenant, parameters, postcondition, execution and attempt;
 - missing semantic fields and malformed, unknown-field and unsupported schemas;
-- conflicting observations;
+- conflicting observations, duplicate event replay and divergent duplicate identity;
+- unknown/ambiguous source authority, missing required sources and corroborating-only input;
+- explicit sequence gaps, missing sequence values and causal predecessor reordering;
 - stale/future observations;
 - cross-execution, cross-attempt and cross-tenant replay binding;
 - version-bound verdicts;
@@ -44,7 +46,8 @@ The test suite covers:
 
 - No real provider adapter or provider conformance corpus.
 - No signature, mTLS, authenticated provider event retrieval, source sequence continuity, or trusted raw-evidence store.
-- No durable conflict reducer or multi-source authority policy.
+- `ReduceWithPolicy` is a deterministic research reducer only; its authority map must be supplied out-of-band and is not proof of source authenticity.
+- Sequence continuity is validated only when a typed numeric sequence and expected predecessor are explicitly supplied by the pinned reducer policy. Existing provider sequence strings remain opaque and are not interpreted.
 - No proof that every provider exposes actor, operation, target, causation or state-transition fields.
 - The current `Reduce` is a deliberately conservative research sketch, not a production conflict-resolution protocol.
 - A supported result is a test verdict only; it is not authorization, proof of real-world effect, or a patentability conclusion.

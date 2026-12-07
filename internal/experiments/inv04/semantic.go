@@ -88,6 +88,45 @@ type Dimension struct {
 	Result string `json:"result"`
 }
 
+type AuthorityClass string
+
+const (
+	AuthorityAuthoritative AuthorityClass = "AUTHORITATIVE"
+	AuthorityCorroborating  AuthorityClass = "CORROBORATING"
+)
+
+type SourceRule struct {
+	Authority                    AuthorityClass
+	Required                     bool
+	RequireSequence              bool
+	ExpectedSequence             uint64
+	RequirePredecessor           bool
+	ExpectedPredecessorEventID   string
+}
+
+type ReducerPolicy struct {
+	Version string
+	Sources map[string]SourceRule // keyed by provider; policy is supplied out-of-band
+}
+
+type SourceEvidence struct {
+	Verdict             Verdict
+	SequenceNumber      uint64
+	SequencePresent     bool
+	PreviousEventID     string
+}
+
+type SourceReference struct {
+	Provider          string         `json:"provider"`
+	EventID           string         `json:"event_id"`
+	Authority         AuthorityClass `json:"authority"`
+	State             EvidenceState  `json:"state"`
+	SemanticSHA256    string         `json:"semantic_sha256"`
+	RawEvidenceSHA256 string         `json:"raw_evidence_sha256"`
+	SequenceNumber    uint64         `json:"sequence_number,omitempty"`
+	PreviousEventID   string         `json:"previous_event_id,omitempty"`
+}
+
 type Verdict struct {
 	State                      EvidenceState `json:"state"`
 	ContractVersion            string        `json:"contract_version"`
@@ -105,6 +144,8 @@ type Verdict struct {
 	MappingVersion             string        `json:"mapping_version"`
 	CanonicalizationVersion    string        `json:"canonicalization_version"`
 	PolicyVersion              string        `json:"policy_version"`
+	ReducerPolicyVersion       string        `json:"reducer_policy_version,omitempty"`
+	Sources                    []SourceReference `json:"sources,omitempty"`
 	Dimensions                 []Dimension   `json:"dimensions"`
 	Explanation                string        `json:"explanation"`
 }
@@ -263,25 +304,130 @@ func verify(expected ExpectedEffect, obs Observation, now time.Time, maxAge time
 	return verdict
 }
 
-// Reduce preserves disagreement. It never chooses a success-looking observation
-// over a contradictory or incomplete authoritative observation.
+// Reduce deliberately refuses to infer source authority from provider payloads.
+// Call ReduceWithPolicy with an independently pinned policy to obtain an aggregate.
 func Reduce(verdicts []Verdict) Verdict {
 	if len(verdicts) == 0 {
 		return Verdict{State: Unknown, Explanation: "no observations"}
 	}
-	states := map[EvidenceState]bool{}
-	semanticHashes := map[string]bool{}
-	for _, verdict := range verdicts {
-		states[verdict.State] = true
-		semanticHashes[verdict.SemanticSHA256] = true
-	}
-	if len(states) > 1 || len(semanticHashes) > 1 {
-		result := verdicts[0]
-		result.State = Conflicting
-		result.Explanation = "authoritative observations disagree in semantic state or normalized effect; all source records must be retained"
+	return Verdict{State: Unknown, Explanation: "source authority policy is required; provider observations cannot self-assign authority"}
+}
+
+func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
+	result := Verdict{State: Unknown, ReducerPolicyVersion: policy.Version}
+	if strings.TrimSpace(policy.Version) == "" || len(policy.Sources) == 0 {
+		result.Explanation = "pinned reducer policy and source rules are required"
 		return result
 	}
-	return verdicts[0]
+	if len(evidence) == 0 {
+		result.Explanation = "no source evidence"
+		return result
+	}
+
+	seen := make(map[string]SourceEvidence)
+	presentProviders := make(map[string]bool)
+	for _, item := range evidence {
+		v := item.Verdict
+		if strings.TrimSpace(v.Provider) == "" || strings.TrimSpace(v.EventID) == "" {
+			result.State = Incomplete
+			result.Explanation = "source identity requires provider and event ID"
+			return result
+		}
+		rule, ok := policy.Sources[v.Provider]
+		if !ok || (rule.Authority != AuthorityAuthoritative && rule.Authority != AuthorityCorroborating) {
+			result.State = Unknown
+			result.Explanation = "source authority is absent or ambiguous in the pinned reducer policy"
+			return result
+		}
+		if rule.RequireSequence && (!item.SequencePresent || item.SequenceNumber != rule.ExpectedSequence) {
+			result.State = Incomplete
+			result.Explanation = "required source sequence is missing or does not match the expected continuity position"
+			return result
+		}
+		if rule.RequirePredecessor && (strings.TrimSpace(item.PreviousEventID) == "" ||
+			item.PreviousEventID != rule.ExpectedPredecessorEventID) {
+			result.State = Incomplete
+			result.Explanation = "required causal predecessor is missing or does not match the expected predecessor"
+			return result
+		}
+
+		sourceID := v.Provider + "\x00" + v.EventID
+		if previous, duplicate := seen[sourceID]; duplicate {
+			if previous.Verdict.State != v.State ||
+				previous.Verdict.SemanticSHA256 != v.SemanticSHA256 ||
+				previous.Verdict.RawEvidenceSHA256 != v.RawEvidenceSHA256 {
+				result.State = Conflicting
+				result.Explanation = "duplicate source identity carries non-identical evidence"
+				return result
+			}
+			continue // byte-identical replay of the same source record
+		}
+		seen[sourceID] = item
+		presentProviders[v.Provider] = true
+		result.Sources = append(result.Sources, SourceReference{
+			Provider: v.Provider, EventID: v.EventID, Authority: rule.Authority,
+			State: v.State, SemanticSHA256: v.SemanticSHA256,
+			RawEvidenceSHA256: v.RawEvidenceSHA256,
+			SequenceNumber: item.SequenceNumber, PreviousEventID: item.PreviousEventID,
+		})
+	}
+
+	for provider, rule := range policy.Sources {
+		if rule.Required && !presentProviders[provider] {
+			result.State = Incomplete
+			result.Explanation = "one or more required source providers are absent"
+			return result
+		}
+	}
+
+	hasAuthoritative := false
+	semanticDigest := ""
+	state := EvidenceState("")
+	for _, item := range seen {
+		v := item.Verdict
+		rule := policy.Sources[v.Provider]
+		if rule.Authority == AuthorityAuthoritative {
+			hasAuthoritative = true
+		}
+		if v.State == Contradicted {
+			result.State = Contradicted
+			result.Explanation = "at least one policy-recognized source contradicts the expected effect"
+			return result
+		}
+		if v.State != Supported {
+			result.State = v.State
+			result.Explanation = "source evidence is not fully supported; reducer will not upgrade its state"
+			return result
+		}
+		if strings.TrimSpace(v.SemanticSHA256) == "" {
+			result.State = Incomplete
+			result.Explanation = "supported source verdict lacks a semantic digest"
+			return result
+		}
+		if semanticDigest == "" {
+			semanticDigest = v.SemanticSHA256
+		} else if semanticDigest != v.SemanticSHA256 {
+			result.State = Conflicting
+			result.Explanation = "policy-recognized sources disagree on normalized semantic effect"
+			return result
+		}
+		if state == "" {
+			state = v.State
+		} else if state != v.State {
+			result.State = Conflicting
+			result.Explanation = "policy-recognized sources disagree on evidence state"
+			return result
+		}
+	}
+	if !hasAuthoritative {
+		result.State = Unknown
+		result.Explanation = "corroborating sources alone cannot establish an authoritative supported result"
+		return result
+	}
+	result.State = Supported
+	result.SemanticSHA256 = semanticDigest
+	result.Explanation = "all required sources are present, authority is pinned, sequence/causality constraints pass, and normalized effects agree"
+	return result
 }
 
 func NormalizeAndVerify(adapter Adapter, raw []byte, expected ExpectedEffect, now time.Time, maxAge time.Duration, policyVersion string) (Verdict, error) {
