@@ -52,6 +52,10 @@ The test suite covers:
 - The current `Reduce` is a deliberately conservative research sketch, not a production conflict-resolution protocol.
 - A supported result is a test verdict only; it is not authorization, proof of real-world effect, or a patentability conclusion.
 
-Acceptance target: zero false-positive SUPPORTED results in the held-out negative set. False negatives and UNKNOWN rates are reported separately and must not be hidden by aggregate accuracy. The corpus is synthetic and small; it is a regression gate, not statistically meaningful provider validation.
+Acceptance target: zero false-positive SUPPORTED results in the held-out negative set. False negatives and UNKNOWN rates are reported separately and must not be hidden by aggregate accuracy. No acceptance threshold is currently specified for false negatives or UNKNOWN; those metrics are report-only until a maintainer-approved threshold and rationale are recorded.
+
+When CI runs the race-enabled test suite, it writes `held-out-report.json` to the runner temporary directory and uploads it as the `inv04-heldout-evaluation-<commit-sha>` artifact, including when the test job fails after report generation. The deterministic JSON report records the synthetic dataset identifier, sample counts, per-case expected/actual classifications, false-positive SUPPORTED count, false-negative count/rate, UNKNOWN count/rate, and which thresholds are gating. The only active gate is false-positive SUPPORTED = 0. Local test runs do not create files unless `INV04_EVALUATION_REPORT` is explicitly set.
+
+The corpus is synthetic and small; it is a regression gate, not statistically meaningful provider validation.
 
 Strict decoding rejects duplicate JSON object keys before struct decoding to avoid last-key-wins ambiguity.\n\nThe normalized semantic digest intentionally excludes provider-specific provenance, while the full observation digest retains it. The reducer therefore permits equivalent semantic observations from different providers to corroborate without erasing their distinct source records.
