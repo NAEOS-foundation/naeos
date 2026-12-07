@@ -283,14 +283,16 @@ func TestEmptyObservationSetRemainsUnknown(t *testing.T) {
 
 func TestReducerRequiresPinnedAuthorityPolicy(t *testing.T) {
 	obs, err := providerA{}.Normalize(fixture(t, "provider-a.json"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	v := verify(expected(), obs, fixedNow, 5*time.Minute, "policy-v1")
 	if got := Reduce([]Verdict{v}); got.State != Unknown {
 		t.Fatalf("unconfigured reduction state=%s", got.State)
 	}
-	if got := ReduceWithPolicy([]SourceEvidence{{Verdict:v}}, ReducerPolicy{
-		Version:"reducer-v1", Sources:map[string]SourceRule{
-			"synthetic-a": {Authority:AuthorityCorroborating},
+	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: v}}, ReducerPolicy{
+		Version: "reducer-v1", Sources: map[string]SourceRule{
+			"synthetic-a": {Authority: AuthorityCorroborating},
 		},
 	}); got.State != Unknown {
 		t.Fatalf("corroborating-only reduction state=%s", got.State)
@@ -302,16 +304,16 @@ func TestReducerFailsClosedOnUnknownAuthorityAndMissingRequiredSource(t *testing
 	v := verify(expected(), obs, fixedNow, 5*time.Minute, "policy-v1")
 	unknown := v
 	unknown.Provider = "unconfigured-provider"
-	if got := ReduceWithPolicy([]SourceEvidence{{Verdict:unknown}}, ReducerPolicy{
+	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: unknown}}, ReducerPolicy{
 		Version:"reducer-v1", Sources:map[string]SourceRule{
-			"synthetic-a": {Authority:AuthorityAuthoritative},
+			"synthetic-a": {Authority: AuthorityAuthoritative},
 		},
 	}); got.State != Unknown {
 		t.Fatalf("unknown authority state=%s", got.State)
 	}
-	if got := ReduceWithPolicy([]SourceEvidence{{Verdict:v}}, ReducerPolicy{
+	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: v}}, ReducerPolicy{
 		Version:"reducer-v1", Sources:map[string]SourceRule{
-			"synthetic-a": {Authority:AuthorityAuthoritative, Required:true},
+			"synthetic-a": {Authority: AuthorityAuthoritative, Required: true},
 			"synthetic-b": {Authority:AuthorityAuthoritative, Required:true},
 		},
 	}); got.State != Incomplete {
@@ -339,13 +341,13 @@ func TestReducerSequenceGapAndCausalReorderingRemainIncomplete(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := ReduceWithPolicy([]SourceEvidence{tc.evidence}, policy); got.State != Incomplete {
-				t.Fatalf("state=%s; want INCOMPLETE",got.State)
+				t.Fatalf("state=%s; want INCOMPLETE", got.State)
 			}
 		})
 	}
 	valid := SourceEvidence{Verdict: v, SequencePresent: true, SequenceNumber: 101, PreviousEventID: "evt-100"}
 	if got := ReduceWithPolicy([]SourceEvidence{valid}, policy); got.State != Supported {
-		t.Fatalf("valid sequence state=%s: %s",got.State,got.Explanation)
+		t.Fatalf("valid sequence state=%s: %s", got.State, got.Explanation)
 	}
 }
 
@@ -356,12 +358,12 @@ func TestReducerDuplicateEventHandling(t *testing.T) {
 		"synthetic-a": {Authority: AuthorityAuthoritative},
 	}}
 	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: v}, {Verdict: v}}, policy); got.State != Supported {
-		t.Fatalf("identical duplicate state=%s",got.State)
+		t.Fatalf("identical duplicate state=%s", got.State)
 	}
 	changed := v
-	changed.SemanticSHA256="different-semantic"
+	changed.SemanticSHA256 = "different-semantic"
 	if got := ReduceWithPolicy([]SourceEvidence{{Verdict: v}, {Verdict: changed}}, policy); got.State != Conflicting {
-		t.Fatalf("conflicting duplicate state=%s",got.State)
+		t.Fatalf("conflicting duplicate state=%s", got.State)
 	}
 }
 
