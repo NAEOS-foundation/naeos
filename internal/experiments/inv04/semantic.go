@@ -47,6 +47,9 @@ type Provenance struct {
 	AdapterVersion    string    `json:"adapter_version"`
 	MappingVersion    string    `json:"mapping_version"`
 	SourceSequence    string    `json:"source_sequence,omitempty"`
+	SequenceNumber    uint64    `json:"sequence_number,omitempty"`
+	SequencePresent   bool      `json:"sequence_present"`
+	PreviousEventID   string    `json:"previous_event_id,omitempty"`
 	OccurredAt        time.Time `json:"occurred_at"`
 	ObservedAt        time.Time `json:"observed_at"`
 	RawEvidenceSHA256 string    `json:"raw_evidence_sha256"`
@@ -140,6 +143,9 @@ type Verdict struct {
 	RawEvidenceSHA256          string            `json:"raw_evidence_sha256"`
 	Provider                   string            `json:"provider"`
 	EventID                    string            `json:"event_id"`
+	SequenceNumber             uint64            `json:"sequence_number,omitempty"`
+	SequencePresent            bool              `json:"sequence_present"`
+	PreviousEventID            string            `json:"previous_event_id,omitempty"`
 	SchemaVersion              string            `json:"schema_version"`
 	AdapterVersion             string            `json:"adapter_version"`
 	MappingVersion             string            `json:"mapping_version"`
@@ -197,6 +203,9 @@ func verify(expected ExpectedEffect, obs Observation, now time.Time, maxAge time
 		CanonicalizationVersion: CanonicalizationVersion,
 		PolicyVersion:           policyVersion,
 		RawEvidenceSHA256:       obs.Provenance.RawEvidenceSHA256,
+		SequenceNumber:         obs.Provenance.SequenceNumber,
+		SequencePresent:        obs.Provenance.SequencePresent,
+		PreviousEventID:        obs.Provenance.PreviousEventID,
 	}
 	verdict.ExpectedEffectSHA256, _ = digestWithDomain(expectedEffectDigestDomain, expected.ContractVersion, expected)
 	authorizationBinding := struct {
@@ -312,6 +321,18 @@ func Reduce(verdicts []Verdict) Verdict {
 		return Verdict{State: Unknown, Explanation: "no observations"}
 	}
 	return Verdict{State: Unknown, Explanation: "source authority policy is required; provider observations cannot self-assign authority"}
+}
+
+
+// SourceEvidenceFromVerdict carries only sequence and causality fields that the
+// provider adapter actually normalized. It never infers a predecessor.
+func SourceEvidenceFromVerdict(verdict Verdict) SourceEvidence {
+	return SourceEvidence{
+		Verdict:         verdict,
+		SequenceNumber:  verdict.SequenceNumber,
+		SequencePresent: verdict.SequencePresent,
+		PreviousEventID: verdict.PreviousEventID,
+	}
 }
 
 func ReduceWithPolicy(evidence []SourceEvidence, policy ReducerPolicy) Verdict {
