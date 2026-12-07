@@ -191,3 +191,37 @@ A second pass checked the current path-history responses for seven core files. T
 The repository history shows a mixed chronology: some early commits lack DCO trailers, while later commits include them. The absence of a trailer is not by itself proof that a contributor did not agree to project terms or that the project lacks a license grant; equally, a later trailer cannot be treated as a retroactive cure or assignment. Review the contribution policy in force at each contribution date, PR records, any contemporaneous attestations, and applicable license/contract evidence.
 
 **Required disposition:** retain the affected early changes as provenance exceptions pending evidence review. Do not amend historical commit messages, fabricate attestations, rewrite history, or claim retroactive DCO compliance. Keep NAEOS-001 MIXED / HOLD until the legal effect and rights chain for each affected contribution are established.
+
+
+## 13. Origin and PR-context audit for earliest sampled security paths — 7 December 2026
+
+### Scope
+
+A read-only follow-up examined the earliest returned path-history entries and their introducing commit objects for `internal/auth/auth.go`, `internal/auth/rbac.go`, `internal/api/jwt.go`, and `internal/governance/policy/evaluator.go`. The review also checked GitHub's commit-to-pull-request association endpoint for selected later commits. This remains a targeted origin review, not a complete line-level authorship, upstream-code similarity, or legal title analysis.
+
+### Earliest path-introduction observations
+
+| Path | Earliest returned introducing commit | Git author metadata | Observed change |
+|---|---|---|---|
+| `internal/auth/auth.go` | `970aa18c671185eedc6efb53212ca8873037f74a` (11 Jul 2026) | `Bayu <bayu@naeos.dev>` | File added with initial user, role, permission, RBAC and manager implementation |
+| `internal/api/jwt.go` | `76273a722f1470419fca698f5225a66d62667ed7` (11 Jul 2026) | `Bayu <bayu@naeos.dev>` | File added with initial HMAC-SHA256 JWT generation/validation implementation |
+| `internal/auth/rbac.go` | `71139bd30576ce14a5de9048c0e2e539b2ac11b2` (20 Jul 2026) | `Bayu <bayu@naeos.dev>` | File added with resource/action constants and default role-permission definitions |
+| `internal/governance/policy/evaluator.go` | `ae60980f3a784577db461e51b6e575bc2aa7d252` (9 Jul 2026) | `bayu911-source` / `bayu priatno` | Initial file added with evaluator interface and a minimal default evaluator |
+
+The later July and September changes are not the original creation of these files. For example, `727548b` (PR #33) modified existing JWT/RBAC/auth code and added tests; `bb0f1a8` (PR #22) changed error handling in `auth.go`; and `2a581ca` (PR #100) modified the policy evaluator's JSON/YAML tags. PR #22 and PR #33 were merged in July 2026; PR #100 was merged in September 2026. Their commit metadata still carries the distinct Git author labels recorded in Section 11.
+
+### PR and commit-context observations
+
+- GitHub associates `bb0f1a87cb5a93abe05fada1a1ed4bcbb17120d7` with PR #22, authored by `velora-OS`, merged 20 July 2026.
+- GitHub associates `727548b82911dd7641b596e3891664fb308dff75` with PR #33, authored by `ubet1303`, merged 22 July 2026.
+- GitHub associates `2a581cabbefcb03f61165f281350ed2007d58a70` with PR #100, authored by `velora-OS`, merged 13 September 2026.
+- The API returned no associated pull request for the sampled earliest commits `970aa18`, `76273a7`, `ae60980`, and `71139bd`, nor for the sampled `NAEOS Core Team` commit `615904d`. This is an API observation, not proof that no review, discussion, or other agreement existed outside a linked PR.
+- The commit messages inspected for the earliest introducing commits and the selected later commits do not contain a `Signed-off-by` trailer. This remains a commit-specific observation; no historic trailer was added or inferred.
+
+### Assessment and limits
+
+This follow-up improves chronology: the initial auth implementation and JWT implementation were introduced in commits whose Git author metadata says `Bayu`; the RBAC constants/default roles were added in a separate `Bayu` commit; the policy evaluator's initial skeleton was attributed to `bayu911-source`; and selected later changes were made under `ubet1303`, `velora-OS`, and `NAEOS Core Team` labels. The founder's prior statement that these accounts were under their control remains a C-grade attestation and has not been independently verified here.
+
+No evidence from this pass establishes whether code was adapted from an external source, whether any work was created under employment/contract obligations, whether all human creative contributions are attributable to the founder, or whether any assignment exists. Commit metadata, merged PR status, and a founder account-control statement do not by themselves prove copyright ownership. A similarity/upstream scan and review of the original contribution context and applicable contracts remain outstanding.
+
+**Disposition:** NAEOS-001 remains MIXED / HOLD. The newly mapped initial files do not justify a blanket founder-ownership conclusion. Preserve Apache-2.0 and all third-party grants; do not backfill DCO; do not transfer any rights or classify any source-code component ELIGIBLE on this evidence alone.
