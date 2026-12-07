@@ -12,10 +12,10 @@ import (
 // the provider adapter fixtures. Labels describe whether semantic evidence
 // should support the expected effect, not whether an external side effect ran.
 type heldOutCase struct {
-	name       string
-	positive   bool
-	mutate     func(*Observation)
-	stale      bool
+	name     string
+	positive bool
+	mutate   func(*Observation)
+	stale    bool
 }
 
 func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
@@ -26,7 +26,9 @@ func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
 		{name: "wrong-operation", mutate: func(o *Observation) { o.Operation = "document.delete" }},
 		{name: "wrong-target", mutate: func(o *Observation) { o.Target = "docs/elsewhere" }},
 		{name: "wrong-tenant", mutate: func(o *Observation) { o.TenantScope = "tenant-other" }},
-		{name: "wrong-parameters", mutate: func(o *Observation) { o.ParametersSHA256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }},
+		{name: "wrong-parameters", mutate: func(o *Observation) {
+			o.ParametersSHA256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+		}},
 		{name: "missing-principal", mutate: func(o *Observation) { o.PrincipalIssuer = "" }},
 		{name: "stale-observation", stale: true},
 	}
@@ -81,15 +83,17 @@ func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
 
 func TestReducerReplayDeterministicAcrossInputOrder(t *testing.T) {
 	a, err := NormalizeAndVerify(providerA{}, fixture(t, "provider-a.json"), expected(), fixedNow, 5*time.Minute, "replay-policy")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	b, err := NormalizeAndVerify(providerB{}, fixture(t, "provider-b.json"), expected(), fixedNow, 5*time.Minute, "replay-policy")
 	if err != nil { t.Fatal(err) }
 	policy := ReducerPolicy{Version: "reducer-heldout-v1", Sources: map[string]SourceRule{
 		"synthetic-a": {Authority: AuthorityAuthoritative, Required: true},
 		"synthetic-b": {Authority: AuthorityAuthoritative, Required: true},
 	}}
-	first, _ := json.Marshal(ReduceWithPolicy([]SourceEvidence{{Verdict:a},{Verdict:b}}, policy))
-	second, _ := json.Marshal(ReduceWithPolicy([]SourceEvidence{{Verdict:b},{Verdict:a}}, policy))
+	first, _ := json.Marshal(ReduceWithPolicy([]SourceEvidence{{Verdict: a}, {Verdict: b}}, policy))
+	second, _ := json.Marshal(ReduceWithPolicy([]SourceEvidence{{Verdict: b}, {Verdict: a}}, policy))
 	if string(first) != string(second) {
 		t.Fatalf("input order changed aggregate verdict:\n%s\n%s", first, second)
 	}
