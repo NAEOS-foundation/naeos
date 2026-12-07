@@ -28,7 +28,7 @@ type heldOutCaseResult struct {
 }
 
 type evaluationThreshold struct {
-	Max int  `json:"max"`
+	Max  *int `json:"max,omitempty"`
 	Gate bool `json:"gate"`
 }
 
@@ -66,13 +66,14 @@ func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
 		{name: "stale-observation", stale: true},
 	}
 
+	zeroFalsePositives := 0
 	report := heldOutEvaluationReport{
 		SchemaVersion: "1.0",
 		EvaluationID: "inv04-heldout-semantic-v1",
 		Dataset: "synthetic-heldout-v1",
 		Synthetic: true,
 		Thresholds: map[string]evaluationThreshold{
-			"false_positive_supported": {Max: 0, Gate: true},
+			"false_positive_supported": {Max: &zeroFalsePositives, Gate: true},
 			"false_negative": {Gate: false},
 			"unknown_rate": {Gate: false},
 		},
@@ -105,20 +106,25 @@ func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
 		}
 
 		classification := "TRUE_NEGATIVE"
-		switch {
-		case got.State == Unknown:
-			classification = "UNKNOWN"
+		if got.State == Unknown {
 			report.UnknownCount++
-		case tc.positive && got.State == Supported:
+			classification = "UNKNOWN"
+			if tc.positive {
+				// UNKNOWN on a positive sample is both an unresolved result and
+				// a false negative for the SUPPORTED detection metric.
+				report.FalseNegative++
+				classification = "FALSE_NEGATIVE_AND_UNKNOWN"
+			}
+		} else if tc.positive && got.State == Supported {
 			classification = "TRUE_POSITIVE"
 			report.TruePositive++
-		case tc.positive:
+		} else if tc.positive {
 			classification = "FALSE_NEGATIVE"
 			report.FalseNegative++
-		case !tc.positive && got.State == Supported:
+		} else if got.State == Supported {
 			classification = "FALSE_POSITIVE_SUPPORTED"
 			report.FalsePositiveSupported++
-		default:
+		} else {
 			report.TrueNegative++
 		}
 		report.CaseResults = append(report.CaseResults, heldOutCaseResult{
@@ -151,7 +157,7 @@ func TestHeldOutSemanticEvaluationReportsErrorClassesSeparately(t *testing.T) {
 	t.Logf("held-out synthetic evaluation: samples=%d positives=%d negatives=%d true_positive=%d true_negative=%d false_positive_supported=%d false_negative=%d unknown=%d unknown_rate=%.3f false_negative_rate=%.3f",
 		report.SampleCount, report.PositiveCount, report.NegativeCount, report.TruePositive, report.TrueNegative,
 		report.FalsePositiveSupported, report.FalseNegative, report.UnknownCount, report.UnknownRate, report.FalseNegativeRate)
-	if report.FalsePositiveSupported > report.Thresholds["false_positive_supported"].Max {
+	if report.FalsePositiveSupported > *report.Thresholds["false_positive_supported"].Max {
 		t.Fatalf("false-positive SUPPORTED=%d; maximum allowed=%d", report.FalsePositiveSupported, report.Thresholds["false_positive_supported"].Max)
 	}
 }
