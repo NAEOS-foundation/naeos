@@ -225,3 +225,33 @@ This follow-up improves chronology: the initial auth implementation and JWT impl
 No evidence from this pass establishes whether code was adapted from an external source, whether any work was created under employment/contract obligations, whether all human creative contributions are attributable to the founder, or whether any assignment exists. Commit metadata, merged PR status, and a founder account-control statement do not by themselves prove copyright ownership. A similarity/upstream scan and review of the original contribution context and applicable contracts remain outstanding.
 
 **Disposition:** NAEOS-001 remains MIXED / HOLD. The newly mapped initial files do not justify a blanket founder-ownership conclusion. Preserve Apache-2.0 and all third-party grants; do not backfill DCO; do not transfer any rights or classify any source-code component ELIGIBLE on this evidence alone.
+
+
+## 14. Public GitHub code-search screening — selected earliest auth/RBAC implementation — 7 December 2026
+
+### Method
+
+A limited public GitHub code-search screen was run using distinctive signatures from the initial auth/RBAC implementation, including:
+- `type OAuth2ProviderInterface`
+- `func NewRBAC() *RBAC`
+- `func generateSecureKey() (string, error)` in combination with `APIKeyManager`
+- `GetAuthorizationURL(state string) string`
+- `func (r *RBAC) HasPermission(user *User, resource, action string) bool`
+- mock identifiers `google-user-1` and `github-user-1`
+
+Search covered publicly indexed GitHub code available to the search connector at the time of review. It is not a complete search of all public GitHub history, deleted/private repositories, non-GitHub sources, package registries, or code not indexed by the search service. Results are query-dependent and can change over time.
+
+### Results
+
+- The exact interface signature `type OAuth2ProviderInterface` returned the NAEOS file only in the search response; no exact external signature match was surfaced.
+- The exact receiver/method signature for `HasPermission(user *User, resource, action string)` returned the NAEOS file only in the response.
+- The combined `generateSecureKey` / `APIKeyManager` query returned NAEOS plus a documentation-only result discussing naming conventions; it did not surface a matching implementation of the NAEOS function.
+- `NewRBAC` returned multiple unrelated Go RBAC implementations. This is a generic, common identifier and does not indicate copying.
+- `GetAuthorizationURL(state string) string` returned multiple unrelated OAuth provider implementations. The method shape is a conventional OAuth abstraction and is not, by itself, evidence of derivation.
+- The mock identifiers appeared in unrelated social-auth test code and fixtures; those generic placeholder values do not establish code provenance.
+
+### Assessment
+
+This limited search did not identify a verified external source from which the sampled NAEOS auth/RBAC code was copied. It also cannot establish originality or exclude derivation from unindexed, private, deleted, non-GitHub, or differently worded sources. No external repository has been attributed as an upstream source on this evidence.
+
+**Disposition:** no provenance reclassification. NAEOS-001 remains MIXED / HOLD. A broader similarity review, source/commit chronology review, founder confirmation of any known templates/snippets, and employment/contract review remain necessary before any component can be considered ELIGIBLE for inbreng.
