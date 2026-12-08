@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,9 +25,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Run gitleaks (OSS binary, working tree)
+      - name: Run gitleaks (working tree)
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.24.2
-          $(go env GOPATH)/bin/gitleaks detect --source . --no-git -v
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          $(go env GOPATH)/bin/gitleaks detect --source . --no-git --redact=100 -v
+      - name: Run gitleaks (all refs and Git history)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          $(go env GOPATH)/bin/gitleaks git --log-opts="--all" --redact=100 -v .
