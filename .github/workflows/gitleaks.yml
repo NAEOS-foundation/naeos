@@ -29,6 +29,8 @@ jobs:
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.24.2
           $(go env GOPATH)/bin/gitleaks detect --source . --no-git --redact=100 -v
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run gitleaks (all refs and Git history)
         if: github.event_name == 'workflow_dispatch'
         run: |
