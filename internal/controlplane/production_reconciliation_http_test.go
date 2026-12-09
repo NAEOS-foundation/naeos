@@ -134,3 +134,30 @@ func TestProductionReconciliationRejectsUnknownRequestFields(t *testing.T) {
 		t.Fatal("repository must not be called for a request with unknown fields")
 	}
 }
+
+
+func TestProductionHandlerDoesNotExposeExecutionReconciliation(t *testing.T) {
+	repository := &reconciliationTestRepository{}
+	runtime := &ProductionRuntime{
+		identity:         reconciliationTestIdentity{claims: &api.JWTClaims{Sub: "operator-1", Scope: "naeos:execution:reconcile"}},
+		reconciler:       repository,
+		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://verified/1"},
+	}
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/api/control-plane/executions/exec-1/reconcile",
+		strings.NewReader(`{"outcome":"COMMITTED","evidence_ref":"evidence://submitted/1"}`),
+	)
+	request.Header.Set("Authorization", "Bearer valid")
+	response := httptest.NewRecorder()
+
+	runtime.ProductionHandler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("status=%d body=%s; want %d", response.Code, response.Body.String(), http.StatusNotFound)
+	}
+	if repository.calls != 0 {
+		t.Fatalf("repository calls=%d; production router must not expose reconciliation", repository.calls)
+	}
+}
