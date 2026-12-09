@@ -135,7 +135,6 @@ func TestProductionReconciliationRejectsUnknownRequestFields(t *testing.T) {
 	}
 }
 
-
 func TestProductionHandlerDoesNotExposeExecutionReconciliation(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
