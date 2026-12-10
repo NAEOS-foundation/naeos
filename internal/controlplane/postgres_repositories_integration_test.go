@@ -154,6 +154,71 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 		t.Fatalf("create atomic execution claim pool: %v", err)
 	}
 	defer claimPool.Close()
+
+	// The runtime may invoke the narrow function, but mismatched or expired
+	// bindings must never consume an approved row.
+	bindingApproval := Approval{
+		ID: "approval-binding-" + suffix, DecisionID: "decision-binding-" + suffix,
+		AgentID: agentID, Capability: "repo.read", PolicyID: policyID, PolicyVersion: 1,
+		Approver: "integration-reviewer", Status: "pending", CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), ArtifactHash: "sha256:binding-" + suffix,
+	}
+	if err := approvals.Create(ctx, bindingApproval); err != nil {
+		t.Fatalf("create binding-test approval: %v", err)
+	}
+	if _, err := approvals.Transition(ctx, bindingApproval.ID, "pending", "approved", now.Add(2*time.Second)); err != nil {
+		t.Fatalf("approve binding-test approval: %v", err)
+	}
+	var consumed bool
+	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
+		$1, $2, $3, $4, $5, $6, $7
+	)`, bindingApproval.ID, bindingApproval.DecisionID, "wrong-"+agentID,
+		string(bindingApproval.Capability), bindingApproval.PolicyID,
+		bindingApproval.PolicyVersion, bindingApproval.ArtifactHash).Scan(&consumed)
+	if err != nil || consumed {
+		t.Fatalf("mismatched approval binding result = (%v, %v); want false without error", consumed, err)
+	}
+	bindingStillApproved, err := approvals.Get(ctx, bindingApproval.ID)
+	if err != nil || bindingStillApproved.Status != "approved" {
+		t.Fatalf("mismatched binding changed approval = (%+v, %v); want approved", bindingStillApproved, err)
+	}
+
+	expiredApproval := Approval{
+		ID: "approval-expired-function-" + suffix, DecisionID: "decision-expired-function-" + suffix,
+		AgentID: agentID, Capability: "repo.read", PolicyID: policyID, PolicyVersion: 1,
+		Approver: "integration-reviewer", Status: "pending", CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), ArtifactHash: "sha256:expired-function-" + suffix,
+	}
+	if err := approvals.Create(ctx, expiredApproval); err != nil {
+		t.Fatalf("create expiry-test approval: %v", err)
+	}
+	if _, err := approvals.Transition(ctx, expiredApproval.ID, "pending", "approved", now.Add(3*time.Second)); err != nil {
+		t.Fatalf("approve expiry-test approval: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE naeos_control_plane.approvals SET expires_at = $2 WHERE approval_id = $1",
+		expiredApproval.ID, now.Add(-time.Second)); err != nil {
+		t.Fatalf("expire test approval: %v", err)
+	}
+	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
+		$1, $2, $3, $4, $5, $6, $7
+	)`, expiredApproval.ID, expiredApproval.DecisionID, expiredApproval.AgentID,
+		string(expiredApproval.Capability), expiredApproval.PolicyID,
+		expiredApproval.PolicyVersion, expiredApproval.ArtifactHash).Scan(&consumed)
+	if err != nil || consumed {
+		t.Fatalf("expired approval consumption result = (%v, %v); want false without error", consumed, err)
+	}
+	expiredStillApproved, err := approvals.Get(ctx, expiredApproval.ID)
+	if err != nil || expiredStillApproved.Status != "approved" {
+		t.Fatalf("expired approval was changed = (%+v, %v); want approved", expiredStillApproved, err)
+	}
+
+	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
+		'', 'decision', 'agent', 'repo.read', 'policy', 1, ''
+	)`).Scan(&consumed)
+	if err == nil {
+		t.Fatal("malformed approval binding was accepted; want SQLSTATE 22023 error")
+	}
+
 	postgresLedger, err := NewPostgresLedger(claimPool)
 	if err != nil {
 		t.Fatalf("create atomic execution ledger: %v", err)
