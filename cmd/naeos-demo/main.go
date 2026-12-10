@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	addr      = flag.String("addr", ":9090", "listen address")
+	addr      = flag.String("addr", "127.0.0.1:9090", "listen address (remote binding is unsafe until operator authentication is implemented)")
 	binary    = flag.String("binary", "naeos", "path to naeos binary")
 	maxSess   = flag.Int("max-sessions", 10, "max concurrent sessions")
 	sessTTL   = flag.Duration("session-ttl", 5*time.Minute, "session idle timeout")
