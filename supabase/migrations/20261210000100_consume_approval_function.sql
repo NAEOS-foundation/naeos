@@ -94,8 +94,8 @@ BEGIN
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'naeos_control_plane'
     AND p.proname = 'consume_approval_for_execution'
-    AND pg_catalog.pg_get_function_identity_arguments(p.oid) =
-      'text, text, text, text, text, integer, text';
+    AND p.pronargs = 7
+    AND p.proargtypes = '25 25 25 25 25 23 25'::oidvector;
 
   IF EXISTS (
     SELECT 1 FROM pg_catalog.pg_auth_members
