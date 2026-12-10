@@ -159,23 +159,19 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 		}
 
 		if approval.ID != "" {
-			var consumedID string
-			err = tx.QueryRow(ctx, `UPDATE naeos_control_plane.approvals
-				SET status = 'consumed', consumed_at = $8
-				WHERE approval_id = $1 AND decision_id = $2 AND agent_id = $3
-				  AND capability = $4 AND policy_id = $5 AND policy_version = $6
-				  AND artifact_hash = $7 AND status = 'approved'
-				  AND (expires_at IS NULL OR expires_at > $8)
-				RETURNING approval_id`,
-				approval.ID, approval.DecisionID, approval.AgentID, string(approval.Capability),
-				approval.PolicyID, approval.PolicyVersion, approval.ArtifactHash, at).Scan(&consumedID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				_ = tx.Rollback(ctx)
-				return LedgerEvent{}, 0, ErrRepositoryConflict
-			}
+			var consumed bool
+			err = tx.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
+				$1, $2, $3, $4, $5, $6, $7
+			)`,
+				approval.ID, approval.DecisionID, event.AgentID, string(approval.Capability),
+				approval.PolicyID, approval.PolicyVersion, approval.ArtifactHash).Scan(&consumed)
 			if err != nil {
 				_ = tx.Rollback(ctx)
 				return LedgerEvent{}, 0, postgresRepositoryError(err)
+			}
+			if !consumed {
+				_ = tx.Rollback(ctx)
+				return LedgerEvent{}, 0, ErrRepositoryConflict
 			}
 		}
 

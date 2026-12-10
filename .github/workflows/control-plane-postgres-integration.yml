@@ -75,6 +75,7 @@ jobs:
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_control_plane_ledger_head_reader.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210000100_consume_approval_function.sql
           done
           psql "postgres://postgres@localhost:5432/postgres?sslmode=disable" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE naeos_control_plane_login LOGIN INHERIT PASSWORD 'ephemeral-ci-only';
@@ -95,7 +96,8 @@ jobs:
             v_expected CONSTANT TEXT[] := ARRAY[
               'append_ledger_event(jsonb,text,text)',
               'read_ledger_head()',
-              'reconcile_execution(text,jsonb)'
+              'reconcile_execution(text,jsonb)',
+              'consume_approval_for_execution(text,text,text,text,text,integer,text)'
             ];
             v_seen TEXT[] := ARRAY[]::TEXT[];
           BEGIN
@@ -117,7 +119,7 @@ jobs:
               FROM pg_catalog.pg_proc p
               JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
               WHERE n.nspname = 'naeos_control_plane'
-                AND p.proname IN ('append_ledger_event', 'read_ledger_head', 'reconcile_execution')
+                AND p.proname IN ('append_ledger_event', 'read_ledger_head', 'reconcile_execution', 'consume_approval_for_execution')
             LOOP
               v_seen := array_append(v_seen, v_function.proname || '(' || v_function.args || ')');
               IF NOT v_function.prosecdef
@@ -132,8 +134,17 @@ jobs:
               END IF;
             END LOOP;
 
-            IF cardinality(v_seen) <> 3 THEN
-              RAISE EXCEPTION 'expected exactly three SECURITY DEFINER functions, found %', v_seen;
+            IF cardinality(v_seen) <> 4 THEN
+              RAISE EXCEPTION 'expected exactly four SECURITY DEFINER functions, found %', v_seen;
+            END IF;
+
+            IF pg_catalog.has_function_privilege('anon',
+                 'naeos_control_plane.consume_approval_for_execution(text,text,text,text,text,integer,text)', 'EXECUTE')
+               OR pg_catalog.has_function_privilege('authenticated',
+                 'naeos_control_plane.consume_approval_for_execution(text,text,text,text,text,integer,text)', 'EXECUTE')
+               OR pg_catalog.has_function_privilege('service_role',
+                 'naeos_control_plane.consume_approval_for_execution(text,text,text,text,text,integer,text)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'API roles must not execute approval consumption function';
             END IF;
 
             IF EXISTS (

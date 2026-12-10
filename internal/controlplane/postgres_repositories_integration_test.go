@@ -21,13 +21,14 @@ import (
 // control-plane-postgres-integration.yml. It leaves records in that ephemeral DB.
 func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	databaseURL := os.Getenv("NAEOS_CONTROLPLANE_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set NAEOS_CONTROLPLANE_TEST_DATABASE_URL to an isolated migrated PostgreSQL test database")
+	adminURL := os.Getenv("NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL")
+	if databaseURL == "" || adminURL == "" {
+		t.Fatal("both NAEOS_CONTROLPLANE_TEST_DATABASE_URL and NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL are required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	db, err := sql.Open("pgx", databaseURL)
+	db, err := sql.Open("pgx", adminURL)
 	if err != nil {
 		t.Fatalf("open PostgreSQL database: %v", err)
 	}
@@ -342,10 +343,6 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 		t.Fatalf("approval after stale-policy claim = (%+v, %v); want approved", staleStillApproved, err)
 	}
 
-	adminURL := os.Getenv("NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL")
-	if adminURL == "" {
-		t.Skip("set NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL to verify admin-role rejection")
-	}
 	adminPool, err := pgxpool.New(ctx, adminURL)
 	if err != nil {
 		t.Fatalf("create isolated admin test pool: %v", err)
