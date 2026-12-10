@@ -22,8 +22,11 @@ import (
 func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	databaseURL := os.Getenv("NAEOS_CONTROLPLANE_TEST_DATABASE_URL")
 	adminURL := os.Getenv("NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL")
+	if databaseURL == "" && adminURL == "" {
+		t.Skip("set both NAEOS_CONTROLPLANE_TEST_DATABASE_URL and NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL to run PostgreSQL integration tests")
+	}
 	if databaseURL == "" || adminURL == "" {
-		t.Fatal("both NAEOS_CONTROLPLANE_TEST_DATABASE_URL and NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL are required")
+		t.Fatal("both NAEOS_CONTROLPLANE_TEST_DATABASE_URL and NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL are required when PostgreSQL integration tests are enabled")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
