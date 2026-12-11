@@ -76,6 +76,17 @@ check_contains "site/app/[lang]/page.tsx" "The public demo evaluates an authoriz
 check_contains site/content/id/_index.md "Engineering Control Plane untuk AI Coding Agents"
 check_contains site/content/comparison.md "repository-level features; it does not imply"
 check_contains site/content/id/comparison.md "Perbandingan berikut mencakup fitur pada level repository"
+check_contains site/content/terms.md "engineering control plane for AI coding agents"
+check_contains site/content/id/terms.md "engineering control plane open-source untuk AI coding agents"
+check_contains site/lib/i18n/en.json "Windsurf"
+check_contains site/lib/i18n/id.json "Windsurf"
+check_contains site/lib/i18n/en.json "7 supported targets"
+check_contains site/lib/i18n/id.json "7 target yang didukung"
+if grep -Eq "production-grade|production-ready" site/lib/i18n/en.json ||
+   grep -Eq "siap produksi|kode produksi" site/lib/i18n/id.json; then
+  echo "Generated artifacts must not be described as production-ready by default." >&2
+  exit 1
+fi
 check_contains WHITEPAPER.md "for 7 target tools:"
 check_contains site/content/whitepaper.md "Windsurf"
 check_contains site/content/id/whitepaper.md "Windsurf"
