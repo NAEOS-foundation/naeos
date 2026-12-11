@@ -37,7 +37,9 @@ NAEOS is being built to provide that layer without requiring a single AI vendor,
 
 ## Current proof
 
-The repository has moved beyond a purely conceptual architecture. The public proof path combines the live Control Plane, the Golden Path, the Reference Demo, evidence records, and the independent verifier.
+The repository has moved beyond a purely conceptual architecture. The public proof path combines a side-effect-free Control Plane demo, the local Golden Path, the Reference Demo, evidence records, and the independent verifier.
+
+The public Control Plane demo evaluates an authorization request and records a decision; it does not execute a production side effect. The Golden Path is a local reproducible workflow, while P1.11 verifies serialized evidence in read-only mode.
 
 P1.6–P1.10 are the primary Golden Path proof sequence. P1.11 provides independent verification of serialized evidence.
 
