@@ -40,6 +40,32 @@ CREATE POLICY control_plane_approvals_function_owner_update
   FOR UPDATE TO naeos_control_plane_function_owner
   USING (TRUE) WITH CHECK (TRUE);
 
+
+
+-- Runtime retains approval lifecycle writes, but only the atomic claim function
+-- may move an approval into the consumed state.
+CREATE OR REPLACE FUNCTION naeos_control_plane.guard_approval_consumption()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $function$
+BEGIN
+  IF NEW.status = 'consumed'
+     AND OLD.status IS DISTINCT FROM 'consumed'
+     AND CURRENT_USER <> 'naeos_control_plane_function_owner' THEN
+    RAISE EXCEPTION 'approval consumption requires atomic execution claim'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
+DROP TRIGGER IF EXISTS approvals_consumption_guard
+  ON naeos_control_plane.approvals;
+CREATE TRIGGER approvals_consumption_guard
+BEFORE UPDATE OF status ON naeos_control_plane.approvals
+FOR EACH ROW EXECUTE FUNCTION naeos_control_plane.guard_approval_consumption();
+
 CREATE OR REPLACE FUNCTION naeos_control_plane.claim_execution(
   p_event JSONB,
   p_approval_id TEXT
@@ -129,12 +155,12 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF v_requires_approval THEN
-    IF p_approval_id IS NULL OR pg_catalog.btrim(p_approval_id) = '' THEN
-      RAISE EXCEPTION 'execution claim requires approval'
-        USING ERRCODE = '42501';
-    END IF;
+  IF v_requires_approval AND (p_approval_id IS NULL OR pg_catalog.btrim(p_approval_id) = '') THEN
+    RAISE EXCEPTION 'execution claim requires approval'
+      USING ERRCODE = '42501';
+  END IF;
 
+  IF p_approval_id IS NOT NULL AND pg_catalog.btrim(p_approval_id) <> '' THEN
     UPDATE naeos_control_plane.approvals
     SET status = 'consumed',
         consumed_at = pg_catalog.statement_timestamp()
@@ -153,9 +179,6 @@ BEGIN
       RAISE EXCEPTION 'execution claim approval binding rejected'
         USING ERRCODE = '42501';
     END IF;
-  ELSIF p_approval_id IS NOT NULL AND pg_catalog.btrim(p_approval_id) <> '' THEN
-    RAISE EXCEPTION 'approval supplied for capability that does not require approval'
-      USING ERRCODE = '42501';
   END IF;
 
   v_sequence := naeos_control_plane.append_ledger_event(
