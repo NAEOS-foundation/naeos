@@ -182,7 +182,7 @@ flowchart TB
 The repository also contains supporting engineering capabilities. Their availability and operational guarantees depend on the selected component and deployment configuration:
 
 - **Stage caching v2** — per-stage cache keyed by NEIR SHA-256 hash; hit rate inspectable via `--profile`.
-- **Parallel generation** — concurrent multi-adapter execution (±1.4ms for 3 adapters vs ±3ms sequential).
+- **Parallel generation** — concurrent adapter execution is supported; observed performance depends on workload and environment.
 - **Profiling & memory profiler** — per-stage timing/memory, heap diffing, leak detection.
 - **Pipeline middleware** — composable chain (log, metrics, auth, cache).
 - **Event sourcing & observability** — execution snapshots, telemetry tracing, WebSocket live updates.
@@ -237,7 +237,7 @@ Version 2.0 adds **conditional modules** (`Condition` field), **environment prof
 
 ### 5.2 NEIR — NAEOS Engineering Intermediate Representation
 
-NEIR is the **unified engineering model** representing the entire system. NEIR is not merely an AST — it is a canonical model spanning 14 domains:
+NEIR is the **unified engineering model** representing the system. NEIR is not merely an AST — the documented model spans 15 domains:
 
 `project, architecture, domain, module, component, service, API, storage, infrastructure, security, AI, documentation, deployment, testing, metadata`
 
@@ -371,6 +371,8 @@ Additionally:
 - Real OAuth2 (Google, GitHub), OIDC discovery + JWKS
 - Typed error system with 15 error codes + sentinel errors
 
+These are repository-level capabilities. Their presence does not imply that every feature is enabled, wired into the public control plane, deployed in production, or independently audited.
+
 ### 5.7 Ecosystem Marketplace
 
 | Marketplace | Function | Content |
@@ -379,7 +381,7 @@ Additionally:
 | **Plugin** | Install/uninstall/search | WASM runtime (wazero), hot-reload, event bus, public registry |
 | **Template** | Publish starter projects | Scaffolding with CI/CD, SDK, and WASM entry point |
 
-Plugins execute safely through a **JSON-over-stdin/stdout sandbox** and **WASI**, with signature verification and lazy loading.
+Plugin execution uses **JSON-over-stdin/stdout** and **WASI** sandbox mechanisms, with signature verification and lazy loading. The security properties depend on the configured isolation boundary and deployment.
 
 ---
 
@@ -387,13 +389,13 @@ Plugins execute safely through a **JSON-over-stdin/stdout sandbox** and **WASI**
 
 | Dimension | Conventional Approach | NAEOS |
 |-----------|----------------------|-------|
-| Source of truth | Many (code, docs, wiki, chat) | One: declarative specification |
-| Code & spec | Drift over time | Derived together from spec, always aligned |
-| AI context | Manual per-tool files, easily stale | Compiled from NEIR for 6 tools at once |
-| Governance | Static documents, never executed | Constitution → Rule Engine → Validator, enforced automatically |
-| Traceability | Manual, incomplete | Automatic: requirement → deployment |
+| Source of truth | Many (code, docs, wiki, chat) | Specification and NEIR provide a shared model for supported workflows |
+| Code & spec | Drift over time | Validation and generated artifacts can reduce selected forms of drift; review remains necessary |
+| AI context | Manual per-tool files, easily stale | Context artifacts can be generated for supported agent formats |
+| Governance | Static documents, never executed | Policy and validation components enforce selected configured rules |
+| Traceability | Manual, incomplete | Repository-backed run/evidence records connect selected inputs and outputs |
 | Compliance | Manual, expensive audits | Policy/reporting tools and auditable records; no certification or compliance attestation |
-| Extensibility | Fork or separate tooling | Official plugin WASM, profile, template marketplace |
+| Extensibility | Fork or separate tooling | Plugin, profile, and template capabilities exist; maturity and deployment scope vary |
 
 ---
 
@@ -439,7 +441,7 @@ These are execution stages, not software release versions. See [ROADMAP.md](ROAD
 
 - **License**: Apache License 2.0 — free to use, modify, and distribute; commercial and internal use permitted with attribution.
 - **Document governance**: all standards follow the NES (NAEOS Engineering Specification) flow, ADR (Architecture Decision Record), and RFC with mandatory review.
-- **CI/CD**: every PR must pass lint + test + coverage checks; coverage drops block merges; every new API/feature must include documentation before merge.
+- **CI/CD**: GitHub Actions provides repository checks for tests, documentation, security, and contribution sign-off. The checks required for merging depend on the repository's branch-protection/ruleset configuration.
 - **Releases**: GoReleaser multi-platform builds (linux/darwin/windows × amd64/arm64) + multi-arch Docker image + automated blog post (EN/ID) per release.
 
 ---
@@ -476,4 +478,4 @@ Under Apache License 2.0, NAEOS invites developers, evaluators, and integration 
 
 *NAEOS OSS — "Engineering With Discipline"*
 
-*This document is based on the actual state of the project (NAEOS-foundation/naeos repository; software release baseline v3.7.1; engineering milestone P1.11) and is intended for publication, technical evaluation, and adoption discussions. All technical claims can be verified in the official project documentation (docs/NES-*, specification/, constitution/).*
+*This public draft describes repository-backed capabilities and bounded proof paths at software release v3.7.1 and engineering milestone P1.11. Evaluators should inspect the linked implementation and documentation for the exact scope and limitations of each capability.*
