@@ -355,7 +355,7 @@ Additionally:
 ### 5.6 Governance & Compliance
 
 **Policy & Governance:**
-- Policy Evaluator — 9 operators, 5 built-in rules
+- Policy Evaluator — 8 named operators plus legacy key:value equality syntax; 5 built-in rules
 - Artifact Review — artifact inspection against governance rules
 - Audit Trail — traceable decision trail
 - Hierarchical RBAC — admin/developer/viewer roles with parent chains and deny rules; 4 compliance templates (auditor, SOC2, GDPR, HIPAA)
@@ -363,7 +363,7 @@ Additionally:
 **Enterprise security:**
 - **SSO** — OIDC (discovery, JWKS RSA verification, auth code flow), SAML 2.0, LDAP (TCP/TLS, ASN.1 BER)
 - **Chained audit** — HashedAuditor (SHA-256 chain with tamper verification), EncryptedAuditor (AES-256-GCM), cloud export (AWS SigV4, GCS HMAC, Azure SharedKey)
-- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.
+- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.
 
 **Technical security:**
 - API key rate limiting, body size limits, CORS whitelist, X-Request-ID propagation
