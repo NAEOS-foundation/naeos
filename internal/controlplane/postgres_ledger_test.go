@@ -50,6 +50,10 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ledgerRepository, err := NewPostgresLedgerRepository(store)
+	if err != nil {
+		t.Fatalf("create PostgreSQL ledger repository: %v", err)
+	}
 
 	var canReadHead, canUpdateHead, canInsertLedger, canUpdateLedger, canDeleteLedger bool
 	err = pool.QueryRow(ctx, `SELECT
@@ -156,7 +160,7 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 		claimWG.Add(1)
 		go func(index int) {
 			defer claimWG.Done()
-			_, _, claimErrors[index] = store.ClaimExecution(ctx, LedgerEvent{
+			_, _, claimErrors[index] = ledgerRepository.ClaimExecution(ctx, LedgerEvent{
 				ID: controlPlaneID("PGEXECUTION"), Timestamp: time.Now().UTC(),
 				DecisionID: decisionID, ExecutionID: controlPlaneID("PGEXECUTIONID"),
 				AgentID: "integration-test", Capability: "repository.write",
