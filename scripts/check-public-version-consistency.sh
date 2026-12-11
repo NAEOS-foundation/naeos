@@ -27,6 +27,12 @@ check_contains() {
   fi
 }
 
+go_version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+if [[ ! "$go_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "go.mod must declare a semantic Go version; got: '$go_version'" >&2
+  exit 1
+fi
+
 check_contains README.md "NAEOS ${version}** is the current documented software release."
 check_contains README.md "Active development · NAEOS ${version}**"
 check_contains ROADMAP.md "- **Current documented release:** NAEOS ${version} (VERSION)"
@@ -43,5 +49,32 @@ check_contains site/lib/site.ts "version: \"${version}\","
 check_contains site/data/status.json "\"version\": \"${version}\","
 check_contains site/content/blog/ecommerce-end-to-end-tutorial.md "naeos version   # should print ${version}"
 check_contains site/content/id/blog/ecommerce-end-to-end-tutorial.md "naeos version   # seharusnya mencetak ${version}"
+
+check_contains README.md "NAEOS targets Go **${go_version} or later**"
+check_contains site/content/id/whitepaper.md "Mewujudkan **kedaulatan teknologi**:"
+check_contains site/data/status.json "\"source\": \"static\""
+
+check_contains WHITEPAPER.md "| **Status** | Public Draft |"
+check_contains WHITEPAPER.md "### Current public proof scope"
+check_contains WHITEPAPER.md "- **v${version}**"
+check_contains WHITEPAPER-EN.md "| **Status** | Public Draft |"
+check_contains site/content/whitepaper.md "| **Status** | Public Draft |"
+check_contains site/content/whitepaper.md "### Current public proof scope"
+check_contains site/content/whitepaper.md "- **v${version}**"
+check_contains site/content/id/whitepaper.md "| **Status** | Public Draft |"
+check_contains site/content/id/whitepaper.md "| **Milestone Engineering** | P1.11 — Independent Verifier CLI (DONE) |"
+check_contains site/content/id/whitepaper.md "### Cakupan proof publik saat ini"
+check_contains site/content/id/whitepaper.md "- **v${version}**"
+
+if ! cmp -s WHITEPAPER.md WHITEPAPER-EN.md; then
+  echo "WHITEPAPER.md and WHITEPAPER-EN.md must remain identical." >&2
+  exit 1
+fi
+
+if grep -Fq "Platform health metrics (current)" WHITEPAPER.md site/content/whitepaper.md ||
+   grep -Fq "Metrik kesehatan platform (saat ini)" site/content/id/whitepaper.md; then
+  echo "Undated platform health metrics must not be published as current." >&2
+  exit 1
+fi
 
 echo "Public release references are consistent with VERSION=$version."
