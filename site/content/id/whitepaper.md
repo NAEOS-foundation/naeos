@@ -14,6 +14,7 @@ description: "Public draft whitepaper NAEOS — engineering control plane open-s
 | **Lisensi Proyek** | Apache License 2.0 |
 | **Repositori** | github.com/NAEOS-foundation/naeos |
 | **Versi Platform** | v3.7.1 (versi rilis saat ini) |
+| **Milestone Engineering** | P1.11 — Independent Verifier CLI (DONE) |
 
 ---
 
