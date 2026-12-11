@@ -123,7 +123,10 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 60); do
-            PREVIEW_URL="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate --jq '.[].body' | sed -n 's/^### Preview URL: \(https:\/\/[^ ]*workers\.dev\).*/\1/p' | tail -n 1)"
+            # Cloudflare's Workers GitHub App posts the preview as an HTML table link,
+            # not the legacy "### Preview URL:" line. Extract the workers.dev URL
+            # from comment bodies so this gate follows the actual deployment signal.
+            PREVIEW_URL="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate --jq '.[].body' | grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
             if [ -n "$PREVIEW_URL" ] && curl --fail --silent --show-error "$PREVIEW_URL/en/control-plane" >/dev/null; then
               echo "BASE_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
               echo "Cloudflare Worker preview is responding: $PREVIEW_URL"
