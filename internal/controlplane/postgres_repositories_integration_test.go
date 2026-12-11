@@ -190,7 +190,7 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 		GrantID: "grant-required-approval-" + suffix, AgentID: requiredAgentID,
 		PolicyID: policyID, PolicyVersion: 1,
 		Capabilities: []Capability{"repo.read"},
-		CreatedAt: now, ExpiresAt: now.Add(time.Hour), Status: "active",
+		CreatedAt:    now, ExpiresAt: now.Add(time.Hour), Status: "active",
 	}
 	if err := grants.Create(ctx, requiredApprovalGrant); err != nil {
 		t.Fatalf("create required-approval grant: %v", err)
