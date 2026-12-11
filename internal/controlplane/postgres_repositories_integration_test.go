@@ -443,15 +443,41 @@ func TestPostgresExecutionReconciliationIsAtomicAndSingleUse(t *testing.T) {
 	}
 
 	suffix := controlPlaneID("RECONCILE-TEST")
+	sqlDB, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		t.Fatalf("open reconciliation repository database: %v", err)
+	}
+	defer sqlDB.Close()
+	policyID := "policy-reconcile-" + suffix
+	agentID := "agent-" + suffix
+	now := time.Now().UTC()
+	policies := NewPostgresPolicyRepository(sqlDB)
+	if err := policies.PutVersion(ctx, &Policy{
+		ID: policyID, Version: 1, Status: "active",
+		AllowedCapabilities: []Capability{"repository.write"},
+	}); err != nil {
+		t.Fatalf("create reconciliation policy: %v", err)
+	}
+	grants := NewPostgresGrantRepository(sqlDB)
+	grant := Grant{
+		GrantID: "grant-reconcile-" + suffix, AgentID: agentID,
+		PolicyID: policyID, PolicyVersion: 1,
+		Capabilities: []Capability{"repository.write"},
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour), Status: "active",
+	}
+	if err := grants.Create(ctx, grant); err != nil {
+		t.Fatalf("create reconciliation grant: %v", err)
+	}
 	start := LedgerEvent{
-		Timestamp: time.Now().UTC(), RequestID: "request-" + suffix,
+		Timestamp: now, RequestID: "request-" + suffix,
 		DecisionID: "decision-" + suffix, ExecutionID: "execution-" + suffix,
-		AgentID: "agent-" + suffix, Capability: "repository.write",
+		AgentID: agentID, Capability: "repository.write",
 		ArtifactHash: "sha256:" + suffix, EventType: "EXECUTION_STARTED",
 		Decision: DecisionAllow,
+		Metadata: map[string]string{"policy_id": policyID, "policy_version": "1", "grant_id": grant.GrantID},
 	}
-	if event, _, err := repository.Append(ctx, start); err != nil || event.ID == "" {
-		t.Fatalf("append execution start = (%+v, %v)", event, err)
+	if event, _, err := repository.ClaimExecution(ctx, start, Approval{}, now); err != nil || event.ID == "" {
+		t.Fatalf("claim execution start = (%+v, %v)", event, err)
 	}
 	unknown := LedgerEvent{
 		Timestamp: time.Now().UTC(), RequestID: start.RequestID, DecisionID: start.DecisionID,
@@ -463,7 +489,7 @@ func TestPostgresExecutionReconciliationIsAtomicAndSingleUse(t *testing.T) {
 		t.Fatalf("append unknown outcome = (%+v, %v)", event, err)
 	}
 
-	// The SQL append function itself must reject reconciliation events; callers
+	// The runtime append wrapper must reject reconciliation events; callers
 	// cannot bypass the dedicated atomic reconciliation workflow.
 	var previousHash string
 	if err := pool.QueryRow(ctx, `SELECT event_hash FROM naeos_control_plane.read_ledger_head()`).Scan(&previousHash); err != nil {
@@ -483,7 +509,7 @@ func TestPostgresExecutionReconciliationIsAtomicAndSingleUse(t *testing.T) {
 		t.Fatalf("marshal bypass reconciliation: %v", err)
 	}
 	var bypassSequence int64
-	if err := pool.QueryRow(ctx, `SELECT naeos_control_plane.append_ledger_event($1::jsonb, $2, $3)`, bypassPayload, previousHash, bypass.EventHash).Scan(&bypassSequence); err == nil {
+	if err := pool.QueryRow(ctx, `SELECT naeos_control_plane.append_non_execution_event($1::jsonb, $2, $3)`, bypassPayload, previousHash, bypass.EventHash).Scan(&bypassSequence); err == nil {
 		t.Fatal("generic SQL append function must reject reconciliation events")
 	}
 
