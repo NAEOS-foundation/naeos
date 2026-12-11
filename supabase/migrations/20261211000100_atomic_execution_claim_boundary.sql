@@ -258,6 +258,8 @@ BEGIN
       AND e.event_type = 'EXECUTION_STARTED'
       AND e.event_payload->>'capability' = v_capability
       AND e.event_payload->>'artifact_hash' IS NOT DISTINCT FROM p_event->>'artifact_hash'
+      AND e.event_payload #>> '{metadata,policy_id}' IS NOT DISTINCT FROM p_event #>> '{metadata,policy_id}'
+      AND e.event_payload #>> '{metadata,grant_id}' IS NOT DISTINCT FROM p_event #>> '{metadata,grant_id}'
   ) THEN
     RAISE EXCEPTION 'execution outcome has no matching start claim'
       USING ERRCODE = '42501';
@@ -298,12 +300,7 @@ BEGIN
   END IF;
 
   v_event_type := p_event->>'event_type';
-  IF v_event_type IN (
-    'EXECUTION_STARTED',
-    'EXECUTION_ALLOWED',
-    'EXECUTION_UNKNOWN',
-    'EXECUTION_RECONCILED'
-  ) THEN
+  IF v_event_type LIKE 'EXECUTION_%' THEN
     RAISE EXCEPTION 'execution lifecycle events require a dedicated workflow'
       USING ERRCODE = '42501';
   END IF;
