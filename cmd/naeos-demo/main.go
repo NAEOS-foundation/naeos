@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,7 +30,7 @@ import (
 )
 
 var (
-	addr      = flag.String("addr", ":9090", "listen address")
+	addr      = flag.String("addr", "127.0.0.1:9090", "listen address (remote binding is unsafe until operator authentication is implemented)")
 	binary    = flag.String("binary", "naeos", "path to naeos binary")
 	maxSess   = flag.Int("max-sessions", 10, "max concurrent sessions")
 	sessTTL   = flag.Duration("session-ttl", 5*time.Minute, "session idle timeout")
@@ -283,6 +285,11 @@ func (s *demoServer) runCommand(conn *websocket.Conn, sess *session, args []stri
 func main() {
 	flag.Parse()
 
+	dashboardURL, apiURL, websocketURL, err := demoURLs(*addr)
+	if err != nil {
+		log.Fatalf("invalid demo listen address %q: %v", *addr, err)
+	}
+
 	if _, err := exec.LookPath(*binary); err != nil {
 		log.Printf("WARNING: naeos binary not found in PATH (%v). Demo will fail on command execution.", err)
 	}
@@ -349,9 +356,9 @@ func main() {
 	}
 
 	fmt.Printf("NAEOS Demo Server (with Investor Demo) listening on %s\n", *addr)
-	fmt.Printf("  - Traditional WebSocket demo: ws://localhost%s/ws\n", *addr)
-	fmt.Printf("  - Investor Demo Dashboard: http://localhost%s/\n", *addr)
-	fmt.Printf("  - Investor Demo API: http://localhost%s/api/\n", *addr)
+	fmt.Printf("  - Traditional WebSocket demo: %s\n", websocketURL)
+	fmt.Printf("  - Investor Demo Dashboard: %s\n", dashboardURL)
+	fmt.Printf("  - Investor Demo API: %s\n", apiURL)
 	if siem != nil {
 		fmt.Printf("  - SIEM forwarding: %s (%s)\n", obsCfg.SIEMEndpoint, obsCfg.SIEMFormatName())
 	}
@@ -360,6 +367,31 @@ func main() {
 	}
 
 	log.Fatal(http.ListenAndServe(*addr, handler))
+}
+
+// demoURLs derives browser-connectable URLs from the server's listen address.
+// Wildcard bind addresses are presented as localhost because they are not
+// valid destination addresses for a local browser.
+func demoURLs(listenAddr string) (dashboardURL, apiURL, websocketURL string, err error) {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		return "", "", "", fmt.Errorf("parse host and port: %w", err)
+	}
+	if port == "" {
+		return "", "", "", fmt.Errorf("listen port is empty")
+	}
+	if host == "" {
+		host = "localhost"
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "localhost"
+	}
+
+	hostPort := net.JoinHostPort(host, port)
+	httpBase := url.URL{Scheme: "http", Host: hostPort}
+	websocketBase := url.URL{Scheme: "ws", Host: hostPort}
+
+	return httpBase.String() + "/", httpBase.String() + "/api/", websocketBase.String() + "/ws", nil
 }
 
 // handleDashboard serves the investor demo dashboard HTML
