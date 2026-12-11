@@ -484,6 +484,7 @@ func TestPostgresExecutionReconciliationIsAtomicAndSingleUse(t *testing.T) {
 		ExecutionID: start.ExecutionID, AgentID: start.AgentID, Capability: start.Capability,
 		ArtifactHash: start.ArtifactHash, EventType: "EXECUTION_UNKNOWN",
 		Decision: DecisionUnknown, Reason: ReasonExecutionOutcomeUnknown,
+		Metadata: map[string]string{"policy_id": policyID, "policy_version": "1", "grant_id": grant.GrantID},
 	}
 	if event, _, err := repository.Append(ctx, unknown); err != nil || event.ID == "" {
 		t.Fatalf("append unknown outcome = (%+v, %v)", event, err)
@@ -584,6 +585,7 @@ func TestPostgresExecutionReconciliationIsAtomicAndSingleUse(t *testing.T) {
 		Timestamp: time.Now().UTC(), RequestID: start.RequestID, DecisionID: start.DecisionID,
 		ExecutionID: start.ExecutionID, AgentID: start.AgentID, Capability: start.Capability,
 		ArtifactHash: start.ArtifactHash, EventType: "EXECUTION_ALLOWED", Decision: DecisionAllow,
+		Metadata: map[string]string{"policy_id": policyID, "policy_version": "1", "grant_id": grant.GrantID},
 	}
 	if _, _, err := repository.Append(ctx, lateReceipt); err == nil {
 		t.Fatal("late execution receipt must be rejected after reconciliation")
