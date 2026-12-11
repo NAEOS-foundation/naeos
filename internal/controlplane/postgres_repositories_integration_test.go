@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -218,8 +219,9 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
 		'', 'decision', 'agent', 'repo.read', 'policy', 1, ''
 	)`).Scan(&consumed)
-	if err == nil {
-		t.Fatal("malformed approval binding was accepted; want SQLSTATE 22023 error")
+	var malformedBindingErr *pgconn.PgError
+	if !errors.As(err, &malformedBindingErr) || malformedBindingErr.Code != "22023" {
+		t.Fatalf("malformed approval binding error = %v; want PostgreSQL SQLSTATE 22023", err)
 	}
 
 	postgresLedger, err := NewPostgresLedger(claimPool)
