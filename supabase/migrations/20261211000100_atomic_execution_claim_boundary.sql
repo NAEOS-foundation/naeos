@@ -67,21 +67,21 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  v_policy_id := pg_catalog.nullif(pg_catalog.btrim(p_event #>> '{metadata,policy_id}'), '');
-  v_policy_version := pg_catalog.nullif(pg_catalog.btrim(p_event #>> '{metadata,policy_version}'), '')::INTEGER;
-  v_agent_id := pg_catalog.nullif(pg_catalog.btrim(p_event->>'agent_id'), '');
-  v_capability := pg_catalog.nullif(pg_catalog.btrim(p_event->>'capability'), '');
-  v_grant_id := pg_catalog.nullif(pg_catalog.btrim(p_event #>> '{metadata,grant_id}'), '');
+  v_policy_id := NULLIF(pg_catalog.btrim(p_event #>> '{metadata,policy_id}'), '');
+  v_policy_version := NULLIF(pg_catalog.btrim(p_event #>> '{metadata,policy_version}'), '')::INTEGER;
+  v_agent_id := NULLIF(pg_catalog.btrim(p_event->>'agent_id'), '');
+  v_capability := NULLIF(pg_catalog.btrim(p_event->>'capability'), '');
+  v_grant_id := NULLIF(pg_catalog.btrim(p_event #>> '{metadata,grant_id}'), '');
   v_artifact_hash := p_event->>'artifact_hash';
 
   IF v_policy_id IS NULL OR v_policy_version IS NULL OR v_policy_version < 1
      OR v_agent_id IS NULL OR v_capability IS NULL OR v_grant_id IS NULL
-     OR pg_catalog.nullif(pg_catalog.btrim(p_event->>'decision_id'), '') IS NULL
-     OR pg_catalog.nullif(pg_catalog.btrim(p_event->>'execution_id'), '') IS NULL
-     OR pg_catalog.nullif(pg_catalog.btrim(p_event->>'id'), '') IS NULL
-     OR pg_catalog.nullif(pg_catalog.btrim(p_event->>'timestamp'), '') IS NULL
-     OR pg_catalog.nullif(pg_catalog.btrim(p_event->>'event_hash'), '') IS NULL
-     OR pg_catalog.nullif(pg_catalog.btrim(p_event->>'previous_hash'), '') IS NULL THEN
+     OR NULLIF(pg_catalog.btrim(p_event->>'decision_id'), '') IS NULL
+     OR NULLIF(pg_catalog.btrim(p_event->>'execution_id'), '') IS NULL
+     OR NULLIF(pg_catalog.btrim(p_event->>'id'), '') IS NULL
+     OR NULLIF(pg_catalog.btrim(p_event->>'timestamp'), '') IS NULL
+     OR NULLIF(pg_catalog.btrim(p_event->>'event_hash'), '') IS NULL
+     OR NULLIF(pg_catalog.btrim(p_event->>'previous_hash'), '') IS NULL THEN
     RAISE EXCEPTION 'invalid execution claim binding'
       USING ERRCODE = '22023';
   END IF;
@@ -97,7 +97,7 @@ BEGIN
   IF v_policy->>'id' IS DISTINCT FROM v_policy_id
      OR (v_policy->>'version')::INTEGER IS DISTINCT FROM v_policy_version
      OR v_policy->>'status' IS DISTINCT FROM 'active'
-     OR NOT COALESCE(v_policy->'allowed_capabilities', '[]'::JSONB) ? v_capability
+     OR NOT (COALESCE(v_policy->'allowed_capabilities', '[]'::JSONB) ? v_capability)
      OR COALESCE(v_policy->'denied_capabilities', '[]'::JSONB) ? v_capability
      OR COALESCE(v_policy->'protected_capabilities', '[]'::JSONB) ? v_capability THEN
     RAISE EXCEPTION 'execution claim rejected by active policy'
