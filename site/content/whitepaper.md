@@ -183,7 +183,7 @@ flowchart TB
     W --> OUT["Output: Code, Configs, Docs, AI Context, Artifacts"]
 ```
 
-The pipeline is backed by production-grade infrastructure:
+The repository also contains supporting engineering capabilities. Their availability and operational guarantees depend on the selected component and deployment configuration:
 
 - **Stage caching v2** — per-stage cache keyed by NEIR SHA-256 hash; hit rate inspectable via `--profile`.
 - **Parallel generation** — concurrent adapter execution is supported; observed performance depends on workload and environment.
