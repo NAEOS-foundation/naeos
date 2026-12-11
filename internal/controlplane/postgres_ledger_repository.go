@@ -158,22 +158,6 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 			return LedgerEvent{}, 0, ErrRepositoryConflict
 		}
 
-		if approval.ID != "" {
-			var consumed bool
-			err = tx.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
-				$1, $2, $3, $4, $5, $6, $7
-			)`,
-				approval.ID, approval.DecisionID, event.AgentID, string(approval.Capability),
-				approval.PolicyID, approval.PolicyVersion, approval.ArtifactHash).Scan(&consumed)
-			if err != nil {
-				_ = tx.Rollback(ctx)
-				return LedgerEvent{}, 0, postgresRepositoryError(err)
-			}
-			if !consumed {
-				_ = tx.Rollback(ctx)
-				return LedgerEvent{}, 0, ErrRepositoryConflict
-			}
-		}
 
 		var previousHash string
 		if err := tx.QueryRow(ctx, `SELECT event_hash
@@ -191,8 +175,12 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 		}
 
 		var sequence int64
-		err = tx.QueryRow(ctx, `SELECT naeos_control_plane.append_ledger_event($1::jsonb, $2, $3)`,
-			payload, previousHash, candidate.EventHash).Scan(&sequence)
+		var approvalID any
+		if approval.ID != "" {
+			approvalID = approval.ID
+		}
+		err = tx.QueryRow(ctx, `SELECT naeos_control_plane.claim_execution($1::jsonb, $2)`,
+			payload, approvalID).Scan(&sequence)
 		if err != nil {
 			_ = tx.Rollback(ctx)
 			var pgErr *pgconn.PgError
