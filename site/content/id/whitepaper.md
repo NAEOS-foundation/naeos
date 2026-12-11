@@ -374,6 +374,8 @@ Ditambah:
 - OAuth2 nyata (Google, GitHub), OIDC discovery + JWKS
 - Typed error system dengan 15 kode error + sentinel errors
 
+Capability ini berada pada level repository. Keberadaannya tidak berarti setiap fitur aktif, terhubung ke public control plane, di-deploy ke produksi, atau telah diaudit secara independen.
+
 ### 5.7 Ekosistem Marketplace
 
 | Marketplace | Fungsi | Konten |
@@ -390,13 +392,13 @@ Plugin dapat dieksekusi dengan aman melalui **sandbox JSON-over-stdin/stdout** d
 
 | Dimensi | Approach Konvensional | NAEOS |
 |---------|----------------------|-------|
-| Sumber kebenaran | Banyak (kode, docs, wiki, chat) | Satu: spesifikasi deklaratif |
-| Kode & spec | Drift seiring waktu | Diturunkan bersama dari spec, selalu selaras |
-| Konteks AI | File manual per tool, mudah usang | Dikompilasi dari NEIR untuk 6 tools sekaligus |
-| Governance | Dokumen statis, tidak dieksekusi | Konstitusi → Rule Engine → Validator, ditegakkan otomatis |
-| Traceability | Manual, tidak lengkap | Otomatis: requirement → deployment |
-| Kepatuhan | Audit manual, mahal | Report otomatis (SOC 2/HIPAA/GDPR) + audit chain verifiable |
-| Perluasan | Fork atau tooling terpisah | Plugin WASM, profile, template marketplace resmi |
+| Sumber kebenaran | Banyak (kode, docs, wiki, chat) | Specification dan NEIR menyediakan model bersama untuk workflow yang didukung |
+| Kode & spec | Drift seiring waktu | Validation dan generated artifacts dapat mengurangi bentuk drift tertentu; review tetap diperlukan |
+| Konteks AI | File manual per tool, mudah usang | Artefak konteks dapat dihasilkan untuk format agent yang didukung |
+| Governance | Dokumen statis, tidak dieksekusi | Komponen policy dan validation menegakkan aturan terpilih yang dikonfigurasi |
+| Traceability | Manual, tidak lengkap | Run/evidence record dari repository menghubungkan input dan output tertentu |
+| Kepatuhan | Audit manual, mahal | Helper pelaporan dan audit record; bukan sertifikasi atau attestasi kepatuhan |
+| Perluasan | Fork atau tooling terpisah | Capability plugin, profile, dan template tersedia; tingkat kematangan dan cakupan deployment bervariasi |
 
 ---
 
@@ -441,12 +443,12 @@ Tahapan ini adalah execution stages, bukan software release versions. Lihat [ROA
 
 - **Lisensi**: Apache License 2.0 — bebas digunakan, dimodifikasi, dan didistribusikan; komersial dan internal diizinkan dengan atribusi.
 - **Governance dokumen**: seluruh standar mengikuti alur NES (NAEOS Engineering Specification), ADR (Architecture Decision Record), dan RFC dengan review wajib.
-- **CI/CD**: tiap PR wajib lint + test + coverage check; penurunan coverage memblokir merge; setiap API/fitur baru wajib menyertakan dokumentasi.
+- **CI/CD**: GitHub Actions menyediakan pemeriksaan repository untuk test, dokumentasi, keamanan, dan sign-off kontribusi. Pemeriksaan yang diwajibkan untuk merge bergantung pada konfigurasi branch protection/ruleset.
 - **Rilis**: GoReleaser multi-platform (linux/darwin/windows × amd64/arm64) + Docker image multi-arch + blog post otomatis (EN/ID) per rilis.
 
 ---
 
-## 9. Intended Use Cases (Ilustratif)
+## 9. Kasus Penggunaan yang Ditujukan (Ilustratif)
 
 | Skenario | Potensi Nilai |
 |----------|---------------|
@@ -478,4 +480,4 @@ Dengan lisensi Apache License 2.0, NAEOS mengundang developer, evaluator, dan in
 
 *NAEOS OSS — "Engineering With Discipline"*
 
-*Dokumen ini disusun berdasarkan state proyek nyata (repo NAEOS-foundation/naeos; software release baseline v3.7.1; engineering milestone P1.11) dan ditujukan sebagai bahan publikasi, evaluasi teknis, dan diskusi adopsi. Seluruh klaim teknis dapat diverifikasi di dokumentasi resmi proyek (docs/NES-*, specification/, constitution/).*
+*Public draft ini menjelaskan capability yang didukung repository dan proof path dengan batas yang jelas pada software release v3.7.1 dan engineering milestone P1.11. Evaluator perlu memeriksa implementasi dan dokumentasi terkait untuk memahami cakupan serta batas setiap capability.*
