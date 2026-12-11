@@ -72,7 +72,7 @@ check_contains site/content/id/faq.md "Apakah Public Control Plane menjalankan a
 check_contains site/content/status.md "The page requests fresh HTTP/WebSocket and GitHub telemetry when loaded."
 check_contains site/content/id/status.md "Halaman ini meminta telemetry HTTP/WebSocket dan GitHub terbaru saat dibuka."
 check_contains site/components/views/StatusView.tsx "This page checks services and GitHub when loaded."
-check_contains site/app/\[lang\]/page.tsx "The public demo evaluates an authorization request and records the decision;"
+check_contains "site/app/[lang]/page.tsx" "The public demo evaluates an authorization request and records the decision;"
 check_contains site/content/id/_index.md "Engineering Control Plane untuk AI Coding Agents"
 check_contains site/content/comparison.md "repository-level features; it does not imply"
 check_contains site/content/id/comparison.md "Perbandingan berikut mencakup fitur pada level repository"
