@@ -79,7 +79,7 @@ func (l *PostgresLedger) Append(ctx context.Context, event LedgerEvent) (LedgerE
 		}
 
 		var sequence int64
-		err = tx.QueryRow(ctx, `SELECT naeos_control_plane.append_ledger_event($1::jsonb, $2, $3)`,
+		err = tx.QueryRow(ctx, `SELECT naeos_control_plane.append_non_execution_event($1::jsonb, $2, $3)`,
 			payload, previousHash, candidate.EventHash).Scan(&sequence)
 		if err != nil {
 			_ = tx.Rollback(ctx)
