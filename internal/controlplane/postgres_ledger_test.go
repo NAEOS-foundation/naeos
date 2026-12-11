@@ -5,6 +5,7 @@ package controlplane
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -48,6 +49,10 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 	store, err := NewPostgresLedger(pool)
 	if err != nil {
 		t.Fatal(err)
+	}
+	ledgerRepository, err := NewPostgresLedgerRepository(store)
+	if err != nil {
+		t.Fatalf("create PostgreSQL ledger repository: %v", err)
 	}
 
 	var canReadHead, canUpdateHead, canInsertLedger, canUpdateLedger, canDeleteLedger bool
@@ -119,8 +124,35 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 	if exists, err := store.HasExecution(ctx, decisionID); err != nil || exists {
 		t.Fatalf("HasExecution before execution intent = (%t, %v), want false", exists, err)
 	}
-	// Race two independent execution claims for the same decision. The
-	// database ledger-head lock must make this a single-winner operation.
+	// Create the policy and grant required by the database-enforced claim path.
+	sqlDB, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		t.Fatalf("open integration repository database: %v", err)
+	}
+	defer sqlDB.Close()
+	claimSuffix := controlPlaneID("PGCLAIM")
+	policyID := "policy-" + claimSuffix
+	policyRepository := NewPostgresPolicyRepository(sqlDB)
+	if err := policyRepository.PutVersion(ctx, &Policy{
+		ID: policyID, Version: 1, Status: "active",
+		AllowedCapabilities: []Capability{"repository.write"},
+	}); err != nil {
+		t.Fatalf("create concurrent-claim policy: %v", err)
+	}
+	grantRepository := NewPostgresGrantRepository(sqlDB)
+	grant := Grant{
+		GrantID: "grant-" + claimSuffix, AgentID: "integration-test",
+		PolicyID: policyID, PolicyVersion: 1,
+		Capabilities: []Capability{"repository.write"},
+		CreatedAt:    time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
+		Status: "active",
+	}
+	if err := grantRepository.Create(ctx, grant); err != nil {
+		t.Fatalf("create concurrent-claim grant: %v", err)
+	}
+
+	// Race two independent database-enforced execution claims for the same
+	// decision. Exactly one claim may append EXECUTION_STARTED.
 	const competingClaims = 2
 	claimErrors := make([]error, competingClaims)
 	var claimWG sync.WaitGroup
@@ -128,12 +160,16 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 		claimWG.Add(1)
 		go func(index int) {
 			defer claimWG.Done()
-			_, _, claimErrors[index] = store.Append(ctx, LedgerEvent{
-				ID: controlPlaneID("PGEXECUTION"), DecisionID: decisionID,
-				ExecutionID: controlPlaneID("PGEXECUTIONID"), AgentID: "integration-test",
-				EventType: "EXECUTION_STARTED",
-				Metadata:  map[string]string{"claim": fmt.Sprintf("%d", index)},
-			})
+			_, _, claimErrors[index] = ledgerRepository.ClaimExecution(ctx, LedgerEvent{
+				ID: controlPlaneID("PGEXECUTION"), Timestamp: time.Now().UTC(),
+				DecisionID: decisionID, ExecutionID: controlPlaneID("PGEXECUTIONID"),
+				AgentID: "integration-test", Capability: "repository.write",
+				EventType: "EXECUTION_STARTED", Decision: DecisionAllow,
+				Metadata: map[string]string{
+					"policy_id": policyID, "policy_version": "1",
+					"grant_id": grant.GrantID, "claim": fmt.Sprintf("%d", index),
+				},
+			}, Approval{}, time.Now().UTC())
 		}(i)
 	}
 	claimWG.Wait()

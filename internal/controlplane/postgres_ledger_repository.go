@@ -158,27 +158,6 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 			return LedgerEvent{}, 0, ErrRepositoryConflict
 		}
 
-		if approval.ID != "" {
-			var consumedID string
-			err = tx.QueryRow(ctx, `UPDATE naeos_control_plane.approvals
-				SET status = 'consumed', consumed_at = $8
-				WHERE approval_id = $1 AND decision_id = $2 AND agent_id = $3
-				  AND capability = $4 AND policy_id = $5 AND policy_version = $6
-				  AND artifact_hash = $7 AND status = 'approved'
-				  AND (expires_at IS NULL OR expires_at > $8)
-				RETURNING approval_id`,
-				approval.ID, approval.DecisionID, approval.AgentID, string(approval.Capability),
-				approval.PolicyID, approval.PolicyVersion, approval.ArtifactHash, at).Scan(&consumedID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				_ = tx.Rollback(ctx)
-				return LedgerEvent{}, 0, ErrRepositoryConflict
-			}
-			if err != nil {
-				_ = tx.Rollback(ctx)
-				return LedgerEvent{}, 0, postgresRepositoryError(err)
-			}
-		}
-
 		var previousHash string
 		if err := tx.QueryRow(ctx, `SELECT event_hash
 			FROM naeos_control_plane.read_ledger_head()`).Scan(&previousHash); err != nil {
@@ -195,8 +174,12 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 		}
 
 		var sequence int64
-		err = tx.QueryRow(ctx, `SELECT naeos_control_plane.append_ledger_event($1::jsonb, $2, $3)`,
-			payload, previousHash, candidate.EventHash).Scan(&sequence)
+		var approvalID any
+		if approval.ID != "" {
+			approvalID = approval.ID
+		}
+		err = tx.QueryRow(ctx, `SELECT naeos_control_plane.claim_execution($1::jsonb, $2)`,
+			payload, approvalID).Scan(&sequence)
 		if err != nil {
 			_ = tx.Rollback(ctx)
 			var pgErr *pgconn.PgError
@@ -207,6 +190,16 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 			if errors.As(err, &pgErr) && pgErr.Code == "P0001" &&
 				pgErr.Message == "execution already claimed for decision" {
 				return LedgerEvent{}, 0, ErrRepositoryConflict
+			}
+			if errors.As(err, &pgErr) && pgErr.Code == "42501" {
+				switch pgErr.Message {
+				case "execution claim rejected by active policy",
+					"execution claim rejected by active grant",
+					"execution claim approval metadata mismatch",
+					"execution claim requires approval",
+					"execution claim approval binding rejected":
+					return LedgerEvent{}, 0, fmt.Errorf("%w: %s", ErrRepositoryConflict, pgErr.Message)
+				}
 			}
 			return LedgerEvent{}, 0, postgresRepositoryError(err)
 		}

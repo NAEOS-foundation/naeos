@@ -43,8 +43,8 @@ func (l *PostgresLedger) Append(ctx context.Context, event LedgerEvent) (LedgerE
 	if event.EventType == "" {
 		return LedgerEvent{}, 0, fmt.Errorf("ledger event type is required")
 	}
-	if event.EventType == "EXECUTION_RECONCILED" {
-		return LedgerEvent{}, 0, fmt.Errorf("reconciliation events must use the reconciliation workflow")
+	if event.EventType == "EXECUTION_STARTED" || event.EventType == "EXECUTION_RECONCILED" {
+		return LedgerEvent{}, 0, fmt.Errorf("execution start and reconciliation events must use their dedicated workflows")
 	}
 	if event.ID == "" {
 		event.ID = controlPlaneID("EVT")
@@ -79,8 +79,12 @@ func (l *PostgresLedger) Append(ctx context.Context, event LedgerEvent) (LedgerE
 		}
 
 		var sequence int64
-		err = tx.QueryRow(ctx, `SELECT naeos_control_plane.append_ledger_event($1::jsonb, $2, $3)`,
-			payload, previousHash, candidate.EventHash).Scan(&sequence)
+		appendFunction := "naeos_control_plane.append_non_execution_event"
+		if event.EventType == "EXECUTION_ALLOWED" || event.EventType == "EXECUTION_UNKNOWN" {
+			appendFunction = "naeos_control_plane.append_execution_outcome"
+		}
+		query := "SELECT " + appendFunction + "($1::jsonb, $2, $3)"
+		err = tx.QueryRow(ctx, query, payload, previousHash, candidate.EventHash).Scan(&sequence)
 		if err != nil {
 			_ = tx.Rollback(ctx)
 			var pgErr *pgconn.PgError
