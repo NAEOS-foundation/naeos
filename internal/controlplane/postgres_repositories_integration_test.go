@@ -59,7 +59,8 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	now := time.Now().UTC()
 	policy := &Policy{
 		ID: policyID, Version: 1, Status: "active",
-		AllowedCapabilities: []Capability{"repo.read"},
+		AllowedCapabilities: []Capability{"repo.read", "repo.write"},
+		ApprovalRequired:    []Capability{"repo.read"},
 	}
 	policies := NewPostgresPolicyRepository(db)
 	if err := policies.PutVersion(ctx, policy); err != nil {
@@ -181,6 +182,32 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 			t.Fatalf("%s error = %v; want PostgreSQL SQLSTATE %s", label, err, want)
 		}
 	}
+
+	// Bypass the Go repository and call the database claim function directly:
+	// stored policy must reject repo.read when its required approval is absent.
+	var requiredClaimPreviousHash string
+	if err := claimPool.QueryRow(ctx, `SELECT event_hash
+		FROM naeos_control_plane.read_ledger_head()`).Scan(&requiredClaimPreviousHash); err != nil {
+		t.Fatalf("read ledger head for required-approval bypass test: %v", err)
+	}
+	requiredApprovalIntent := LedgerEvent{
+		ID: controlPlaneID("EVT"), Timestamp: now.Add(3 * time.Second),
+		RequestID: "request-required-approval-" + suffix,
+		DecisionID: "decision-required-approval-" + suffix,
+		ExecutionID: controlPlaneID("EXEC"), AgentID: atomicAgentID,
+		Capability: "repo.read", EventType: "EXECUTION_STARTED", Decision: DecisionAllow,
+		Metadata: map[string]string{"policy_id": policyID, "policy_version": "1", "grant_id": atomicGrant.GrantID},
+	}
+	requiredApprovalIntent.PreviousHash = requiredClaimPreviousHash
+	requiredApprovalIntent.EventHash = hashLedgerEvent(requiredApprovalIntent)
+	requiredApprovalPayload, err := json.Marshal(requiredApprovalIntent)
+	if err != nil {
+		t.Fatalf("marshal required-approval bypass intent: %v", err)
+	}
+	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.claim_execution($1::jsonb, NULL)`,
+		requiredApprovalPayload).Scan(new(int64))
+	assertSQLState("database policy requires approval", err, "42501")
+
 	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
 		$1, $2, $3, $4, $5, $6, $7
 	)`, bindingApproval.ID, bindingApproval.DecisionID, bindingApproval.AgentID,
@@ -284,7 +311,7 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	noApprovalAgentID := "agent-no-approval-" + suffix
 	noApprovalGrant := Grant{
 		GrantID: "grant-no-approval-" + suffix, AgentID: noApprovalAgentID, PolicyID: policyID, PolicyVersion: 1,
-		Capabilities: []Capability{"repo.read"}, CreatedAt: now, ExpiresAt: now.Add(time.Hour), Status: "active",
+		Capabilities: []Capability{"repo.write"}, CreatedAt: now, ExpiresAt: now.Add(time.Hour), Status: "active",
 	}
 	if err := grants.Create(ctx, noApprovalGrant); err != nil {
 		t.Fatalf("create no-approval grant: %v", err)
@@ -292,7 +319,7 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	noApprovalIntent := LedgerEvent{
 		Timestamp: now.Add(5 * time.Second), RequestID: "request-no-approval-" + suffix,
 		DecisionID: "decision-no-approval-" + suffix, ExecutionID: controlPlaneID("EXEC"),
-		AgentID: noApprovalAgentID, Capability: "repo.read", EventType: "EXECUTION_STARTED", Decision: DecisionAllow,
+		AgentID: noApprovalAgentID, Capability: "repo.write", EventType: "EXECUTION_STARTED", Decision: DecisionAllow,
 		Metadata: map[string]string{"policy_id": policyID, "policy_version": "1", "grant_id": noApprovalGrant.GrantID},
 	}
 	if _, _, err := ledgerRepository.ClaimExecution(ctx, noApprovalIntent, Approval{}, now.Add(5*time.Second)); err != nil {
