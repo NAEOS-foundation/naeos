@@ -1,9 +1,9 @@
 ---
 title: Perbandingan Fitur
-description: Bagaimana NAEOS dibandingkan dengan alat pembangkit proyek dan scaffolding lainnya.
+description: Perbandingan NAEOS sebagai engineering control plane dan platform specification-first untuk workflow AI coding.
 ---
 
-NAEOS bukan hanya generator kode biasa. NAEOS adalah platform rekayasa deklaratif dengan pipeline, kompiler AI, tata kelola yang dapat dieksekusi, dan dukungan multi-bahasa. Berikut perbandingannya dengan alat serupa.
+NAEOS adalah engineering control plane open-source untuk AI coding agents dan tetap memiliki capability specification-first engineering. Perbandingan berikut mencakup fitur pada level repository; tabel ini tidak berarti setiap fitur telah terhubung ke produksi, aktif di semua deployment, atau diaudit secara independen.
 
 ## Tabel Perbandingan
 
@@ -122,7 +122,7 @@ NAEOS bukan hanya generator kode biasa. NAEOS adalah platform rekayasa deklarati
     </tr>
     <tr>
       <td>Kepatuhan (SOC 2 / HIPAA / GDPR)</td>
-      <td class="highlight-col"><span class="check-yes">Template kebijakan</span></td>
+      <td class="highlight-col"><span class="check-yes">Template kebijakan; bukan attestasi kepatuhan</span></td>
       <td><span class="check-no">—</span></td>
       <td><span class="check-no">—</span></td>
       <td><span class="check-no">—</span></td>
@@ -163,7 +163,7 @@ NAEOS membangun **model NEIR** — representasi antara kanonikal dari seluruh si
 
 ### Dirancang untuk AI
 
-Generasi konteks AI adalah fitur kelas satu. NAEOS mengkompilasi NEIR menjadi set instruksi untuk 6 asisten pemrograman AI.
+Generasi konteks AI adalah fitur kelas satu. NAEOS mengkompilasi NEIR menjadi set instruksi untuk 7 target AI coding yang terdokumentasi.
 
 ### Dibangun untuk Tim
 

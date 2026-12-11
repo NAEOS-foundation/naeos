@@ -1,4 +1,4 @@
-# NAEOS — Official Whitepaper
+# NAEOS — Whitepaper
 
 **Nusantara AI Engineering Operating System**
 
@@ -7,21 +7,21 @@
 | | |
 |---|---|
 | **Document Version** | 1.0.0 |
-| **Status** | Stable |
+| **Status** | Public Draft |
 | **Project License** | Apache License 2.0 |
 | **Repository** | github.com/NAEOS-foundation/naeos |
-| **Software Release Baseline** | v3.7.1
+| **Software Release Baseline** | v3.7.1 |
 | **Engineering Milestone Baseline** | P1.11 — Independent Verifier CLI (DONE) |
 
 ---
 
 ## Executive Summary
 
-NAEOS is an open-source declarative engineering platform that transforms specifications into high-quality software systems through a consistent, validated, and extensible pipeline. NAEOS is not just a project generator — it is an *engineering runtime* that understands specifications, builds an internal model (NEIR), orchestrates execution plans, generates artifacts, validates results, and keeps projects aligned with their specifications throughout the entire lifecycle.
+NAEOS is an open-source, vendor-neutral engineering control plane for AI coding agents. It establishes an explicit boundary between what an agent proposes, what policy authorizes, what runtime executes, what observation confirms, and what durable evidence can independently verify. Its canonical control model is Specification → NEIR → Validation + Policy → Agent Intent → Authorized Execution → Observation → Evidence → Independent Verification. NAEOS also retains specification-first engineering capabilities: NEIR connects system intent to validation, generated artifacts, and AI context.
 
 Under the motto **"Architecture Drives Engineering."**, NAEOS enables organizations to describe their system **once**, then derive code, documentation, configuration, and AI context from a shared engineering model across multiple languages and frameworks.
 
-The current repository state includes Specification Language v2, a multi-adapter AI compiler, a NEIR-aware LSP, constitution-based governance, a marketplace, a production server daemon (`naeos serve`), SBOM and artifact signing, Helm chart scaffolding, and compliance-oriented policy templates for SOC 2, HIPAA, and GDPR workflows.
+The current repository includes the control-plane authorization, execution, evidence, and independent-verification path documented by the P1.6–P1.11 milestones. Other platform capabilities remain part of the broader repository surface; this whitepaper distinguishes software release versions from engineering milestones and does not treat milestone labels as release versions.
 
 ---
 
@@ -179,10 +179,10 @@ flowchart TB
     W --> OUT["Output: Code, Configs, Docs, AI Context, Artifacts"]
 ```
 
-The pipeline is backed by production-grade infrastructure:
+The repository also contains supporting engineering capabilities. Their availability and operational guarantees depend on the selected component and deployment configuration:
 
 - **Stage caching v2** — per-stage cache keyed by NEIR SHA-256 hash; hit rate inspectable via `--profile`.
-- **Parallel generation** — concurrent multi-adapter execution (±1.4ms for 3 adapters vs ±3ms sequential).
+- **Parallel generation** — concurrent adapter execution is supported; observed performance depends on workload and environment.
 - **Profiling & memory profiler** — per-stage timing/memory, heap diffing, leak detection.
 - **Pipeline middleware** — composable chain (log, metrics, auth, cache).
 - **Event sourcing & observability** — execution snapshots, telemetry tracing, WebSocket live updates.
@@ -237,7 +237,7 @@ Version 2.0 adds **conditional modules** (`Condition` field), **environment prof
 
 ### 5.2 NEIR — NAEOS Engineering Intermediate Representation
 
-NEIR is the **unified engineering model** representing the entire system. NEIR is not merely an AST — it is a canonical model spanning 14 domains:
+NEIR is the **unified engineering model** representing the system. NEIR is not merely an AST — the documented model spans 15 domains:
 
 `project, architecture, domain, module, component, service, API, storage, infrastructure, security, AI, documentation, deployment, testing, metadata`
 
@@ -328,7 +328,7 @@ Each adapter produces consistent artifacts: code, configuration, Dockerfiles (5 
 
 ### 5.5 AI Integration & Compiler
 
-The NAEOS compiler transforms NEIR into **AI instruction sets** for 6 target tools:
+The NAEOS compiler transforms NEIR into **AI instruction sets** for 7 target tools:
 
 ```mermaid
 graph LR
@@ -339,6 +339,7 @@ graph LR
     C --> GEM[Gemini CLI<br/>.gemini/CONFIG.md]
     C --> CODEX[Codex<br/>AGENTS.md]
     C --> OPEN[OpenCode<br/>AGENTS.md]
+    C --> WIND[Windsurf<br/>.windsurfrules]
     style C fill:#08d6ff,color:#05050a,font-weight:bold
 ```
 
@@ -355,7 +356,7 @@ Additionally:
 ### 5.6 Governance & Compliance
 
 **Policy & Governance:**
-- Policy Evaluator — 9 operators, 5 built-in rules
+- Policy Evaluator — 8 named operators plus legacy key:value equality syntax; 5 built-in rules
 - Artifact Review — artifact inspection against governance rules
 - Audit Trail — traceable decision trail
 - Hierarchical RBAC — admin/developer/viewer roles with parent chains and deny rules; 4 compliance templates (auditor, SOC2, GDPR, HIPAA)
@@ -363,13 +364,15 @@ Additionally:
 **Enterprise security:**
 - **SSO** — OIDC (discovery, JWKS RSA verification, auth code flow), SAML 2.0, LDAP (TCP/TLS, ASN.1 BER)
 - **Chained audit** — HashedAuditor (SHA-256 chain with tamper verification), EncryptedAuditor (AES-256-GCM), cloud export (AWS SigV4, GCS HMAC, Azure SharedKey)
-- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI
+- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.
 
 **Technical security:**
 - API key rate limiting, body size limits, CORS whitelist, X-Request-ID propagation
 - WASM plugin sandbox with SHA-256 signature verification
 - Real OAuth2 (Google, GitHub), OIDC discovery + JWKS
 - Typed error system with 15 error codes + sentinel errors
+
+These are repository-level capabilities. Their presence does not imply that every feature is enabled, wired into the public control plane, deployed in production, or independently audited.
 
 ### 5.7 Ecosystem Marketplace
 
@@ -379,7 +382,7 @@ Additionally:
 | **Plugin** | Install/uninstall/search | WASM runtime (wazero), hot-reload, event bus, public registry |
 | **Template** | Publish starter projects | Scaffolding with CI/CD, SDK, and WASM entry point |
 
-Plugins execute safely through a **JSON-over-stdin/stdout sandbox** and **WASI**, with signature verification and lazy loading.
+Plugin execution uses **JSON-over-stdin/stdout** and **WASI** sandbox mechanisms, with signature verification and lazy loading. The security properties depend on the configured isolation boundary and deployment.
 
 ---
 
@@ -387,13 +390,13 @@ Plugins execute safely through a **JSON-over-stdin/stdout sandbox** and **WASI**
 
 | Dimension | Conventional Approach | NAEOS |
 |-----------|----------------------|-------|
-| Source of truth | Many (code, docs, wiki, chat) | One: declarative specification |
-| Code & spec | Drift over time | Derived together from spec, always aligned |
-| AI context | Manual per-tool files, easily stale | Compiled from NEIR for 6 tools at once |
-| Governance | Static documents, never executed | Constitution → Rule Engine → Validator, enforced automatically |
-| Traceability | Manual, incomplete | Automatic: requirement → deployment |
-| Compliance | Manual, expensive audits | Automatic reports (SOC 2/HIPAA/GDPR) + verifiable audit chain |
-| Extensibility | Fork or separate tooling | Official plugin WASM, profile, template marketplace |
+| Source of truth | Many (code, docs, wiki, chat) | Specification and NEIR provide a shared model for supported workflows |
+| Code & spec | Drift over time | Validation and generated artifacts can reduce selected forms of drift; review remains necessary |
+| AI context | Manual per-tool files, easily stale | Context artifacts can be generated for supported agent formats |
+| Governance | Static documents, never executed | Policy and validation components enforce selected configured rules |
+| Traceability | Manual, incomplete | Repository-backed run/evidence records connect selected inputs and outputs |
+| Compliance | Manual, expensive audits | Policy/reporting tools and auditable records; no certification or compliance attestation |
+| Extensibility | Fork or separate tooling | Plugin, profile, and template capabilities exist; maturity and deployment scope vary |
 
 ---
 
@@ -408,19 +411,19 @@ Plugins execute safely through a **JSON-over-stdin/stdout sandbox** and **WASI**
 - **v3.1.0** — Performance release: pipeline caching on `naeos run`, run-level profiling (`--profile`/`--pprof`), architecture patterns (monolithic/microservices/serverless), WASM plugin hardening
 - **v3.2.0** — Operations release: production server daemon (`naeos serve`) with TLS, graceful shutdown, and systemd integration; policy registry + control plane, runtime execution gateway, immutable evidence store, independent verification, MCP resources/prompts/completions/ping
 - **v3.3.0** — Supply-chain release: SBOM generation (CycloneDX), Ed25519 artifact signing, SBOM verifier
+- **v3.4.0** — Deployment release: Helm chart scaffolding, air-gapped bundles, config providers (env/file/K8s secret/Vault)
 - **v3.5.0** — Observability & control-plane release: OTLP tracing, SLO alerting, SIEM export (CEF/NDJSON), and the investor demo control plane
 - **v3.6.0** — Unified control plane release: reusable authorization, approvals, and tamper-evident evidence across the investor demo, coupled with supply-chain hardening (gitleaks, NOTICE/SBOM in releases, DCO enforcement)
-- **v3.4.0** — Deployment release: Helm chart scaffolding, air-gapped bundles, config providers (env/file/K8s secret/Vault)
+- **v3.7.1** — External-adoption hardening: execution-gateway conformance, durable replay protection, request-bound evidence, WASM containment conformance, and REST API v2 hardening.
 
-### Platform health metrics (current)
+### Current public proof scope
 
-| Metric | Value |
-|--------|-------|
-| Test coverage | ~87% (target ≥85%) |
-| Lint pass rate | 100% (linters, incl. gosec & errorlint) |
-| CLI commands | 200+ (284 CLI doc pages) |
-| CLI test coverage | ~80.8% (target 100%) |
-| Packages ≥80% coverage | 13+ (watch, rollback, cicd, distributed, gateway, websocket, configschema, monitoring, configreload, database, auth, supabase, and more) |
+The public proof should be interpreted within these explicit boundaries:
+
+- **Public Control Plane:** the website calls the existing investor-demo API to evaluate an authorization request and record a decision. The demonstrated endpoint is side-effect-free; it does not execute a production action. The deployed composition root remains the demo/investor-demo service, not a production Control Plane runtime.
+- **Golden Path:** a local, reproducible CLI workflow from specification through NEIR, validation, policy rejection, AI context, authorized generation, artifacts, and traceable run evidence.
+- **Independent verification:** P1.11 verifies a serialized canonical `EvidenceBundle` in read-only mode. It does not re-run policy or execute an action.
+- These proofs do not establish production readiness, customer adoption, certification, blanket SOC 2/HIPAA/GDPR compliance, or the safety of every external AI-agent/provider integration.
 
 ### Current execution strategy
 
@@ -439,40 +442,41 @@ These are execution stages, not software release versions. See [ROADMAP.md](ROAD
 
 - **License**: Apache License 2.0 — free to use, modify, and distribute; commercial and internal use permitted with attribution.
 - **Document governance**: all standards follow the NES (NAEOS Engineering Specification) flow, ADR (Architecture Decision Record), and RFC with mandatory review.
-- **CI/CD**: every PR must pass lint + test + coverage checks; coverage drops block merges; every new API/feature must include documentation before merge.
+- **CI/CD**: GitHub Actions provides repository checks for tests, documentation, security, and contribution sign-off. The checks required for merging depend on the repository's branch-protection/ruleset configuration.
 - **Releases**: GoReleaser multi-platform builds (linux/darwin/windows × amd64/arm64) + multi-arch Docker image + automated blog post (EN/ID) per release.
 
 ---
 
-## 9. Use Cases
+## 9. Intended Use Cases (Illustrative)
 
-| Scenario | Value Delivered |
+| Scenario | Potential Value |
 |----------|-----------------|
-| **Multi-language startup** | One spec produces Go + TypeScript code and infra, removing ~70% of boilerplate |
-| **Regulated organizations** (fintech/healthcare/gov) | Automated policy enforcement + SOC 2/HIPAA/GDPR reports + tamper-evident audit chain |
-| **Teams adopting AI coding agents** | AI context compiled for 6 tools from one source — no more stale files |
-| **Multi-cloud enterprises** | Terraform HCL for AWS/GCP/Azure from NEIR; industry profiles standardize architecture |
-| **Large evolving platforms** | Structural NEIR diff, migration engine v0.1→v0.3, rollback, and spec repair |
-| **Teams enforcing quality** | Comprehensive validation (circular deps, port conflicts), fuzz testing, standardized benchmarks |
-
----
+| **Multi-language teams** | Use a shared specification model to derive selected code, configuration, and AI context; actual coverage depends on configured adapters. |
+| **Teams adopting AI coding agents** | Generate agent-facing context and evaluate policy/authorization boundaries; integrations require adapter-specific validation. |
+| **Organizations with governance requirements** | Explore policy evaluation, audit records, and compliance-reporting helpers; no certification or compliance attestation is implied. |
+| **Multi-cloud projects** | Explore infrastructure artifacts where the relevant provider adapter and templates are available. |
+| **Large evolving platforms** | Track selected specification/NEIR changes with repository tooling; feature maturity varies by subsystem. |
+| **Teams enforcing quality** | Use validation and test workflows documented in the repository; no blanket guarantee of correctness. |
 
 ## 10. Risks & Adoption Considerations
 
-- **Plugin ecosystem maturity** — Currently 0 community plugins; targets of 5+ (Q1 2027) and 20+ (Q3 2027). Mitigation: plugin SDK, template generator, and public registry are already available.
-- **Spec language learning curve** — Mitigated by LSP, TUI wizard, and 57 NES specification documents.
-- **AI determinism challenges** — Constitution Articles V and VIII ensure AI only assists within a deterministic pipeline; humans retain release decisions.
-
----
+- **Integration coverage** — Adapter and provider coverage must be validated for each target runtime and deployment.
+- **Operational maturity** — The public demo and local Golden Path are bounded proofs. Production use requires separate persistence, security, observability, recovery, and deployment gates.
+- **Compliance interpretation** — Templates and reporting helpers do not constitute certification, an audit opinion, or legal/regulatory compliance.
+- **Ecosystem maturity** — Marketplace and plugin capabilities should be evaluated against the actual artifacts available and their maintenance status; this whitepaper does not assert community-adoption counts.
+- **Specification learning curve** — Teams need to understand the specification model and the boundaries of generated artifacts.
+- **AI nondeterminism** — AI remains an assisting component; policy, authorization, verification, and human release accountability must remain explicit.
 
 ## 11. Conclusion
 
-NAEOS offers a structural answer to modern software engineering fragmentation: a platform that enforces **the specification as the source of truth**, **the constitution as governing law**, **NEIR as the unified model**, and **AI as a curated partner** — not a replacement for human judgment.
+NAEOS connects specification-first engineering with an explicit governance and execution boundary for AI coding agents. Policy and authorization determine what may proceed; runtime and observation define what happened; durable evidence and independent verification make outcomes inspectable.
 
-Under Apache License 2.0, with a vendor-neutral architecture and a growing ecosystem, NAEOS invites organizations and communities to build a more disciplined, traceable, and reproducible future of engineering — where you describe your system **once**, and build it **anywhere**.
+The project remains under active development. Its public claims are intentionally limited to documented, reproducible proof paths and release-specific capabilities. Production readiness, regulatory compliance, customer adoption, and universal provider coverage require separate evidence.
+
+Under Apache License 2.0, NAEOS invites developers, evaluators, and integration partners to inspect the repository, reproduce the documented proof, and validate the boundaries against their own engineering requirements.
 
 ---
 
 *NAEOS OSS — "Engineering With Discipline"*
 
-*This document is based on the actual state of the project (NAEOS-foundation/naeos repository; software release baseline v3.7.1; engineering milestone P1.11) and is intended for publication, technical evaluation, and adoption discussions. All technical claims can be verified in the official project documentation (docs/NES-*, specification/, constitution/).*
+*This public draft describes repository-backed capabilities and bounded proof paths at software release v3.7.1 and engineering milestone P1.11. Evaluators should inspect the linked implementation and documentation for the exact scope and limitations of each capability.*

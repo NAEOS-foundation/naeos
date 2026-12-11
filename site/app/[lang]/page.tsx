@@ -222,8 +222,8 @@ export default async function HomePage(
           </h2>
           <p className="section-subtitle">
             {id
-              ? "NAEOS mengubah AI coding dari assistant tanpa batas menjadi workflow engineering yang dapat dikontrol."
-              : "NAEOS turns AI coding from an unbounded assistant into a controlled engineering workflow."}
+              ? "NAEOS menyediakan layer governance dan evidence yang terstruktur untuk workflow engineering berbantuan AI."
+              : "NAEOS provides a structured governance and evidence layer around AI-assisted engineering workflows."}
           </p>
           <div className="features-grid">
             {[
@@ -291,8 +291,8 @@ export default async function HomePage(
               </h2>
               <p>
                 {id
-                  ? "NAEOS berada di antara engineering system dan AI agents, memberi struktur dan batasan pada setiap tahap."
-                  : "NAEOS sits between the engineering system and AI agents, adding structure and boundaries at every stage."}
+                  ? "NAEOS dirancang untuk berada di antara engineering system dan AI agents, dengan batas policy dan authorization yang eksplisit."
+                  : "NAEOS is designed to sit between engineering systems and AI agents, adding explicit policy and authorization boundaries."}
               </p>
             </div>
           </div>
@@ -303,18 +303,18 @@ export default async function HomePage(
         <div className="container">
           <div className="problem-grid">
             <div className="problem-card">
-              <span className="problem-tag problem-tag-green">{id ? "Bukti" : "Proof"}</span>
+              <span className="problem-tag problem-tag-green">{id ? "Boundary" : "Boundary"}</span>
               <h2 style={{ marginTop: ".75rem" }}>
                 {id ? "Authorization dipisahkan dari execution." : "Authorization is separated from execution."}
               </h2>
               <p>
                 {id
-                  ? "Aksi production dapat diusulkan agent, dievaluasi policy, diblok sebelum side effect, lalu dihubungkan ke evidence."
-                  : "A production action can be proposed by an agent, evaluated by policy, blocked before side effect, and linked to evidence."}
+                  ? "Demo publik mengevaluasi authorization request dan mencatat decision; demo ini tidak mengeksekusi aksi produksi. Arsitekturnya dirancang untuk memisahkan authorization dari side effect."
+                  : "The public demo evaluates an authorization request and records the decision; it does not execute a production action. The architecture is designed to keep authorization separate from side effects."}
               </p>
             </div>
             <div className="problem-card">
-              <span className="problem-tag">{id ? "Contoh" : "Example"}</span>
+              <span className="problem-tag">{id ? "Contoh ilustratif" : "Illustrative example"}</span>
               <pre style={{ marginTop: "1rem", overflowX: "auto" }}>
                 <code>{"request: agent.prod.delete_database\npolicy: production-safety/v2\ndecision: DENY\nexecution: blocked\nevidence: decision_id → receipt"}</code>
               </pre>
@@ -322,7 +322,7 @@ export default async function HomePage(
           </div>
           <div style={{ marginTop: "1.5rem", textAlign: "center" }}>
             <Link href={base + "/control-plane"} className="btn btn-secondary">
-              {id ? "Buka live demo control plane" : "Open the live control-plane demo"}
+              {id ? "Buka demo authorization publik" : "Open the public authorization demo"}
             </Link>
           </div>
         </div>

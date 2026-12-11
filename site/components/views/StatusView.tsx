@@ -53,7 +53,7 @@ const LABELS: Record<
     live: "Live",
     static: "Static",
     liveNote:
-      "This page is refreshed automatically by our status workflow. If you see stale data, a check may not have run recently.",
+      "This page checks services and GitHub when loaded. If live telemetry is unavailable, it shows the dated static snapshot and labels it Static.",
   },
   id: {
     source: "Sumber data",
@@ -70,7 +70,7 @@ const LABELS: Record<
     live: "Live",
     static: "Statis",
     liveNote:
-      "Halaman ini diperbarui otomatis oleh workflow status kami. Jika data terlihat usang, pemeriksaan mungkin belum sempat berjalan.",
+      "Halaman ini memeriksa layanan dan GitHub saat dibuka. Jika live telemetry tidak tersedia, halaman menampilkan snapshot statis bertanggal dan memberi label Statis.",
   },
 };
 
