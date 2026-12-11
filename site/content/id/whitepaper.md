@@ -1,6 +1,6 @@
 ---
 title: "Whitepaper NAEOS"
-description: "Whitepaper resmi NAEOS — engineering control plane open-source untuk AI coding agents, dengan policy, authorization, execution, evidence, dan independent verification yang eksplisit."
+description: "Public draft whitepaper NAEOS — engineering control plane open-source untuk AI coding agents, dengan policy, authorization, execution, evidence, dan independent verification yang eksplisit."
 ---
 
 **Nusantara AI Engineering Operating System**
