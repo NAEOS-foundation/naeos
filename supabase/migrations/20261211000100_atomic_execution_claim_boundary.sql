@@ -155,6 +155,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF p_event #>> '{metadata,approval_id}' IS DISTINCT FROM p_approval_id THEN
+    RAISE EXCEPTION 'execution claim approval metadata mismatch'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF v_requires_approval AND (p_approval_id IS NULL OR pg_catalog.btrim(p_approval_id) = '') THEN
     RAISE EXCEPTION 'execution claim requires approval'
       USING ERRCODE = '42501';
@@ -187,6 +192,84 @@ BEGIN
     p_event->>'event_hash'
   );
   RETURN v_sequence;
+END
+$function$;
+
+
+
+-- Runtime may append an execution outcome only when it is bound to one existing
+-- unresolved EXECUTION_STARTED event. The ledger-head lock serializes this check
+-- with concurrent outcome writers.
+CREATE OR REPLACE FUNCTION naeos_control_plane.append_execution_outcome(
+  p_event JSONB,
+  p_previous_hash TEXT,
+  p_event_hash TEXT
+)
+RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+DECLARE
+  v_execution_id TEXT;
+  v_decision_id TEXT;
+  v_agent_id TEXT;
+  v_capability TEXT;
+  v_event_type TEXT;
+  v_locked_sequence BIGINT;
+BEGIN
+  IF p_event IS NULL OR pg_catalog.jsonb_typeof(p_event) <> 'object' THEN
+    RAISE EXCEPTION 'execution outcome must be a JSON object'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_event_type := p_event->>'event_type';
+  IF v_event_type NOT IN ('EXECUTION_ALLOWED', 'EXECUTION_UNKNOWN') THEN
+    RAISE EXCEPTION 'unsupported execution outcome event type'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_execution_id := NULLIF(pg_catalog.btrim(p_event->>'execution_id'), '');
+  v_decision_id := NULLIF(pg_catalog.btrim(p_event->>'decision_id'), '');
+  v_agent_id := NULLIF(pg_catalog.btrim(p_event->>'agent_id'), '');
+  v_capability := NULLIF(pg_catalog.btrim(p_event->>'capability'), '');
+  IF v_execution_id IS NULL OR v_decision_id IS NULL OR
+     v_agent_id IS NULL OR v_capability IS NULL THEN
+    RAISE EXCEPTION 'execution outcome binding is incomplete'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT last_sequence INTO STRICT v_locked_sequence
+  FROM naeos_control_plane.ledger_head
+  WHERE singleton = TRUE
+  FOR UPDATE;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM naeos_control_plane.ledger_events e
+    WHERE e.execution_id = v_execution_id
+      AND e.decision_id = v_decision_id
+      AND e.agent_id = v_agent_id
+      AND e.event_type = 'EXECUTION_STARTED'
+      AND e.event_payload->>'capability' = v_capability
+  ) THEN
+    RAISE EXCEPTION 'execution outcome has no matching start claim'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM naeos_control_plane.ledger_events e
+    WHERE e.execution_id = v_execution_id
+      AND e.event_type IN ('EXECUTION_ALLOWED', 'EXECUTION_UNKNOWN', 'EXECUTION_RECONCILED')
+  ) THEN
+    RAISE EXCEPTION 'execution already has a terminal outcome'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN naeos_control_plane.append_ledger_event(
+    p_event, p_previous_hash, p_event_hash
+  );
 END
 $function$;
 
@@ -231,6 +314,8 @@ ALTER FUNCTION naeos_control_plane.claim_execution(JSONB, TEXT)
   OWNER TO naeos_control_plane_function_owner;
 ALTER FUNCTION naeos_control_plane.append_non_execution_event(JSONB, TEXT, TEXT)
   OWNER TO naeos_control_plane_function_owner;
+ALTER FUNCTION naeos_control_plane.append_execution_outcome(JSONB, TEXT, TEXT)
+  OWNER TO naeos_control_plane_function_owner;
 
 REVOKE CREATE ON SCHEMA naeos_control_plane FROM naeos_control_plane_function_owner;
 
@@ -243,10 +328,14 @@ REVOKE ALL ON FUNCTION naeos_control_plane.claim_execution(JSONB, TEXT)
   FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION naeos_control_plane.append_non_execution_event(JSONB, TEXT, TEXT)
   FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION naeos_control_plane.append_execution_outcome(JSONB, TEXT, TEXT)
+  FROM PUBLIC, anon, authenticated, service_role;
 
 GRANT EXECUTE ON FUNCTION naeos_control_plane.claim_execution(JSONB, TEXT)
   TO naeos_control_plane_runtime;
 GRANT EXECUTE ON FUNCTION naeos_control_plane.append_non_execution_event(JSONB, TEXT, TEXT)
+  TO naeos_control_plane_runtime;
+GRANT EXECUTE ON FUNCTION naeos_control_plane.append_execution_outcome(JSONB, TEXT, TEXT)
   TO naeos_control_plane_runtime;
 
 DO $assert$
@@ -257,6 +346,7 @@ DECLARE
   v_consume_oid OID;
   v_claim_oid OID;
   v_non_execution_oid OID;
+  v_outcome_oid OID;
 BEGIN
   SELECT oid INTO STRICT v_owner_oid FROM pg_catalog.pg_roles
     WHERE rolname = 'naeos_control_plane_function_owner';
@@ -278,6 +368,11 @@ BEGIN
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'naeos_control_plane'
     AND p.proname = 'claim_execution' AND p.pronargs = 2;
+  SELECT p.oid INTO STRICT v_outcome_oid
+  FROM pg_catalog.pg_proc p
+  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'naeos_control_plane'
+    AND p.proname = 'append_execution_outcome' AND p.pronargs = 3;
   SELECT p.oid INTO STRICT v_non_execution_oid
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
@@ -287,7 +382,8 @@ BEGIN
   IF pg_catalog.has_function_privilege(v_runtime_oid, v_append_oid, 'EXECUTE')
      OR pg_catalog.has_function_privilege(v_runtime_oid, v_consume_oid, 'EXECUTE')
      OR NOT pg_catalog.has_function_privilege(v_runtime_oid, v_claim_oid, 'EXECUTE')
-     OR NOT pg_catalog.has_function_privilege(v_runtime_oid, v_non_execution_oid, 'EXECUTE') THEN
+     OR NOT pg_catalog.has_function_privilege(v_runtime_oid, v_non_execution_oid, 'EXECUTE')
+     OR NOT pg_catalog.has_function_privilege(v_runtime_oid, v_outcome_oid, 'EXECUTE') THEN
     RAISE EXCEPTION 'runtime execution-claim function ACL is unsafe';
   END IF;
 
@@ -300,7 +396,7 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM pg_catalog.pg_proc p
-    WHERE p.oid IN (v_claim_oid, v_non_execution_oid)
+    WHERE p.oid IN (v_claim_oid, v_non_execution_oid, v_outcome_oid)
       AND (NOT p.prosecdef OR p.proowner <> v_owner_oid
         OR NOT ('search_path=pg_catalog' = ANY(COALESCE(p.proconfig, ARRAY[]::TEXT[]))))
   ) THEN
