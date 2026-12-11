@@ -6,6 +6,12 @@ GRANT SELECT ON naeos_control_plane.policy_versions,
                 naeos_control_plane.active_policies,
                 naeos_control_plane.grants
   TO naeos_control_plane_function_owner;
+-- PostgreSQL requires UPDATE privilege on at least one column for SELECT ... FOR SHARE.
+-- These column grants exist only to acquire row locks; no UPDATE RLS policy is granted.
+GRANT UPDATE (version) ON naeos_control_plane.active_policies
+  TO naeos_control_plane_function_owner;
+GRANT UPDATE (status) ON naeos_control_plane.grants
+  TO naeos_control_plane_function_owner;
 GRANT SELECT, UPDATE ON naeos_control_plane.approvals
   TO naeos_control_plane_function_owner;
 
