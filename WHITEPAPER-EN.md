@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | **Document Version** | 1.0.0 |
-| **Status** | Stable |
+| **Status** | Public Draft |
 | **Project License** | Apache License 2.0 |
 | **Repository** | github.com/NAEOS-foundation/naeos |
 | **Software Release Baseline** | v3.7.1
@@ -17,11 +17,11 @@
 
 ## Executive Summary
 
-NAEOS is an open-source declarative engineering platform that transforms specifications into high-quality software systems through a consistent, validated, and extensible pipeline. NAEOS is not just a project generator — it is an *engineering runtime* that understands specifications, builds an internal model (NEIR), orchestrates execution plans, generates artifacts, validates results, and keeps projects aligned with their specifications throughout the entire lifecycle.
+NAEOS is an open-source, vendor-neutral engineering control plane for AI coding agents. It establishes an explicit boundary between what an agent proposes, what policy authorizes, what runtime executes, what observation confirms, and what durable evidence can independently verify. Its canonical control model is Specification → NEIR → Validation + Policy → Agent Intent → Authorized Execution → Observation → Evidence → Independent Verification. NAEOS also retains specification-first engineering capabilities: NEIR connects system intent to validation, generated artifacts, and AI context.
 
 Under the motto **"Architecture Drives Engineering."**, NAEOS enables organizations to describe their system **once**, then derive code, documentation, configuration, and AI context from a shared engineering model across multiple languages and frameworks.
 
-The current repository state includes Specification Language v2, a multi-adapter AI compiler, a NEIR-aware LSP, constitution-based governance, a marketplace, a production server daemon (`naeos serve`), SBOM and artifact signing, Helm chart scaffolding, and compliance-oriented policy templates for SOC 2, HIPAA, and GDPR workflows.
+The current repository includes the control-plane authorization, execution, evidence, and independent-verification path documented by the P1.6–P1.11 milestones. Other platform capabilities remain part of the broader repository surface; this whitepaper distinguishes software release versions from engineering milestones and does not treat milestone labels as release versions.
 
 ---
 
@@ -179,7 +179,7 @@ flowchart TB
     W --> OUT["Output: Code, Configs, Docs, AI Context, Artifacts"]
 ```
 
-The pipeline is backed by production-grade infrastructure:
+The repository also contains supporting engineering capabilities. Their availability and operational guarantees depend on the selected component and deployment configuration:
 
 - **Stage caching v2** — per-stage cache keyed by NEIR SHA-256 hash; hit rate inspectable via `--profile`.
 - **Parallel generation** — concurrent multi-adapter execution (±1.4ms for 3 adapters vs ±3ms sequential).
@@ -363,7 +363,7 @@ Additionally:
 **Enterprise security:**
 - **SSO** — OIDC (discovery, JWKS RSA verification, auth code flow), SAML 2.0, LDAP (TCP/TLS, ASN.1 BER)
 - **Chained audit** — HashedAuditor (SHA-256 chain with tamper verification), EncryptedAuditor (AES-256-GCM), cloud export (AWS SigV4, GCS HMAC, Azure SharedKey)
-- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI
+- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.
 
 **Technical security:**
 - API key rate limiting, body size limits, CORS whitelist, X-Request-ID propagation
@@ -392,7 +392,7 @@ Plugins execute safely through a **JSON-over-stdin/stdout sandbox** and **WASI**
 | AI context | Manual per-tool files, easily stale | Compiled from NEIR for 6 tools at once |
 | Governance | Static documents, never executed | Constitution → Rule Engine → Validator, enforced automatically |
 | Traceability | Manual, incomplete | Automatic: requirement → deployment |
-| Compliance | Manual, expensive audits | Automatic reports (SOC 2/HIPAA/GDPR) + verifiable audit chain |
+| Compliance | Manual, expensive audits | Policy/reporting tools and auditable records; no certification or compliance attestation |
 | Extensibility | Fork or separate tooling | Official plugin WASM, profile, template marketplace |
 
 ---
@@ -408,19 +408,19 @@ Plugins execute safely through a **JSON-over-stdin/stdout sandbox** and **WASI**
 - **v3.1.0** — Performance release: pipeline caching on `naeos run`, run-level profiling (`--profile`/`--pprof`), architecture patterns (monolithic/microservices/serverless), WASM plugin hardening
 - **v3.2.0** — Operations release: production server daemon (`naeos serve`) with TLS, graceful shutdown, and systemd integration; policy registry + control plane, runtime execution gateway, immutable evidence store, independent verification, MCP resources/prompts/completions/ping
 - **v3.3.0** — Supply-chain release: SBOM generation (CycloneDX), Ed25519 artifact signing, SBOM verifier
+- **v3.4.0** — Deployment release: Helm chart scaffolding, air-gapped bundles, config providers (env/file/K8s secret/Vault)
 - **v3.5.0** — Observability & control-plane release: OTLP tracing, SLO alerting, SIEM export (CEF/NDJSON), and the investor demo control plane
 - **v3.6.0** — Unified control plane release: reusable authorization, approvals, and tamper-evident evidence across the investor demo, coupled with supply-chain hardening (gitleaks, NOTICE/SBOM in releases, DCO enforcement)
-- **v3.4.0** — Deployment release: Helm chart scaffolding, air-gapped bundles, config providers (env/file/K8s secret/Vault)
+- **v3.7.1** — External-adoption hardening: execution-gateway conformance, durable replay protection, request-bound evidence, WASM containment conformance, and REST API v2 hardening.
 
-### Platform health metrics (current)
+### Current public proof scope
 
-| Metric | Value |
-|--------|-------|
-| Test coverage | ~87% (target ≥85%) |
-| Lint pass rate | 100% (linters, incl. gosec & errorlint) |
-| CLI commands | 200+ (284 CLI doc pages) |
-| CLI test coverage | ~80.8% (target 100%) |
-| Packages ≥80% coverage | 13+ (watch, rollback, cicd, distributed, gateway, websocket, configschema, monitoring, configreload, database, auth, supabase, and more) |
+The public proof should be interpreted within these explicit boundaries:
+
+- **Public Control Plane:** the website calls the existing investor-demo API to evaluate an authorization request and record a decision. The demonstrated endpoint is side-effect-free; it does not execute a production action. The deployed composition root remains the demo/investor-demo service, not a production Control Plane runtime.
+- **Golden Path:** a local, reproducible CLI workflow from specification through NEIR, validation, policy rejection, AI context, authorized generation, artifacts, and traceable run evidence.
+- **Independent verification:** P1.11 verifies a serialized canonical `EvidenceBundle` in read-only mode. It does not re-run policy or execute an action.
+- These proofs do not establish production readiness, customer adoption, certification, blanket SOC 2/HIPAA/GDPR compliance, or the safety of every external AI-agent/provider integration.
 
 ### Current execution strategy
 
