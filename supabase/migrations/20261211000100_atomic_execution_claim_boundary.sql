@@ -254,8 +254,10 @@ BEGIN
     WHERE e.execution_id = v_execution_id
       AND e.decision_id = v_decision_id
       AND e.agent_id = v_agent_id
+      AND e.request_id = COALESCE(p_event->>'request_id', '')
       AND e.event_type = 'EXECUTION_STARTED'
       AND e.event_payload->>'capability' = v_capability
+      AND e.event_payload->>'artifact_hash' IS NOT DISTINCT FROM p_event->>'artifact_hash'
   ) THEN
     RAISE EXCEPTION 'execution outcome has no matching start claim'
       USING ERRCODE = '42501';
