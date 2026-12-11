@@ -303,6 +303,9 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 		DecisionID: noApprovalIntent.DecisionID, ExecutionID: noApprovalIntent.ExecutionID,
 		AgentID: noApprovalIntent.AgentID, Capability: noApprovalIntent.Capability,
 		EventType: "EXECUTION_ALLOWED", Decision: DecisionAllow,
+		Metadata: map[string]string{
+			"policy_id": policyID, "policy_version": "1", "grant_id": noApprovalGrant.GrantID,
+		},
 	}); err != nil {
 		t.Fatalf("append claim-bound execution outcome: %v", err)
 	}
