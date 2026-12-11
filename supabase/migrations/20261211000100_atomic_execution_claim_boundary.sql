@@ -52,7 +52,11 @@ AS $function$
 BEGIN
   IF NEW.status = 'consumed'
      AND OLD.status IS DISTINCT FROM 'consumed'
-     AND CURRENT_USER <> 'naeos_control_plane_function_owner' THEN
+     AND CURRENT_USER <> 'naeos_control_plane_function_owner'
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_catalog.pg_roles
+       WHERE rolname = CURRENT_USER AND rolsuper
+     ) THEN
     RAISE EXCEPTION 'approval consumption requires atomic execution claim'
       USING ERRCODE = '42501';
   END IF;
