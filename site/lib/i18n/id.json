@@ -174,7 +174,7 @@
   "mk_solution_item2": "Pipeline 11 tahap dengan gerbang governance",
   "mk_solution_item3": "Bundle konteks AI untuk setiap asisten",
   "mk_how_title": "Cara kerjanya",
-  "mk_how_desc": "Tiga langkah antara sebuah ide dan proyek siap produksi.",
+  "mk_how_desc": "Tiga langkah dari intent engineering menuju baseline proyek yang dihasilkan.",
   "mk_how_step1_title": "Deskripsikan",
   "mk_how_step1_desc": "Deklarasikan modul, layanan, arsitektur, dan infrastruktur dalam satu file YAML. Spesifikasi adalah satu sumber kebenaran — belum ada kode, hanya niat.",
   "mk_how_step2_title": "Modelkan",
