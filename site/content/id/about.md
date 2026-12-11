@@ -37,7 +37,9 @@ NAEOS dibangun sebagai layer tersebut tanpa bergantung pada satu AI vendor, agen
 
 ## Proof saat ini
 
-Repository telah melampaui tahap konsep. Public proof path menggabungkan Control Plane live, Golden Path, Reference Demo, evidence records, dan independent verifier.
+Repository telah melampaui tahap konsep. Public proof path menggabungkan demo Control Plane yang side-effect-free, Golden Path lokal, Reference Demo, evidence records, dan independent verifier.
+
+Demo Control Plane publik mengevaluasi authorization request dan mencatat decision; demo ini tidak menjalankan side effect produksi. Golden Path adalah workflow lokal yang reproducible, sedangkan P1.11 memverifikasi serialized evidence dalam mode read-only.
 
 P1.6–P1.10 adalah urutan proof utama Golden Path. P1.11 menyediakan independent verification terhadap evidence yang telah diserialisasi.
 
