@@ -192,8 +192,8 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	}
 	requiredApprovalIntent := LedgerEvent{
 		ID: controlPlaneID("EVT"), Timestamp: now.Add(3 * time.Second),
-		RequestID: "request-required-approval-" + suffix,
-		DecisionID: "decision-required-approval-" + suffix,
+		RequestID:   "request-required-approval-" + suffix,
+		DecisionID:  "decision-required-approval-" + suffix,
 		ExecutionID: controlPlaneID("EXEC"), AgentID: atomicAgentID,
 		Capability: "repo.read", EventType: "EXECUTION_STARTED", Decision: DecisionAllow,
 		Metadata: map[string]string{"policy_id": policyID, "policy_version": "1", "grant_id": atomicGrant.GrantID},
