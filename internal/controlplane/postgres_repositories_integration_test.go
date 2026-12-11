@@ -463,7 +463,7 @@ func TestPostgresExecutionReconciliationIsAtomicAndSingleUse(t *testing.T) {
 		GrantID: "grant-reconcile-" + suffix, AgentID: agentID,
 		PolicyID: policyID, PolicyVersion: 1,
 		Capabilities: []Capability{"repository.write"},
-		CreatedAt: now, ExpiresAt: now.Add(time.Hour), Status: "active",
+		CreatedAt:    now, ExpiresAt: now.Add(time.Hour), Status: "active",
 	}
 	if err := grants.Create(ctx, grant); err != nil {
 		t.Fatalf("create reconciliation grant: %v", err)
