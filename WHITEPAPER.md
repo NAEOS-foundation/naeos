@@ -363,7 +363,7 @@ Additionally:
 **Enterprise security:**
 - **SSO** — OIDC (discovery, JWKS RSA verification, auth code flow), SAML 2.0, LDAP (TCP/TLS, ASN.1 BER)
 - **Chained audit** — HashedAuditor (SHA-256 chain with tamper verification), EncryptedAuditor (AES-256-GCM), cloud export (AWS SigV4, GCS HMAC, Azure SharedKey)
-- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.
+- **Compliance frameworks** — SOC 2 (8 controls CC1.1–CC8.1), HIPAA (11 controls 164.308–164.312), GDPR (8 articles), with `GenerateReport()` and `naeos compliance` CLI. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.. These templates and reports are engineering aids; they do not certify an organization or establish regulatory compliance.
 
 **Technical security:**
 - API key rate limiting, body size limits, CORS whitelist, X-Request-ID propagation
@@ -444,32 +444,33 @@ These are execution stages, not software release versions. See [ROADMAP.md](ROAD
 
 ---
 
-## 9. Use Cases
+## 9. Intended Use Cases (Illustrative)
 
-| Scenario | Value Delivered |
+| Scenario | Potential Value |
 |----------|-----------------|
-| **Multi-language startup** | One spec produces Go + TypeScript code and infra, removing ~70% of boilerplate |
-| **Regulated organizations** (fintech/healthcare/gov) | Automated policy enforcement + SOC 2/HIPAA/GDPR reports + tamper-evident audit chain |
-| **Teams adopting AI coding agents** | AI context compiled for 6 tools from one source — no more stale files |
-| **Multi-cloud enterprises** | Terraform HCL for AWS/GCP/Azure from NEIR; industry profiles standardize architecture |
-| **Large evolving platforms** | Structural NEIR diff, migration engine v0.1→v0.3, rollback, and spec repair |
-| **Teams enforcing quality** | Comprehensive validation (circular deps, port conflicts), fuzz testing, standardized benchmarks |
-
----
+| **Multi-language teams** | Use a shared specification model to derive selected code, configuration, and AI context; actual coverage depends on configured adapters. |
+| **Teams adopting AI coding agents** | Generate agent-facing context and evaluate policy/authorization boundaries; integrations require adapter-specific validation. |
+| **Organizations with governance requirements** | Explore policy evaluation, audit records, and compliance-reporting helpers; no certification or compliance attestation is implied. |
+| **Multi-cloud projects** | Explore infrastructure artifacts where the relevant provider adapter and templates are available. |
+| **Large evolving platforms** | Track selected specification/NEIR changes with repository tooling; feature maturity varies by subsystem. |
+| **Teams enforcing quality** | Use validation and test workflows documented in the repository; no blanket guarantee of correctness. |
 
 ## 10. Risks & Adoption Considerations
 
-- **Plugin ecosystem maturity** — Currently 0 community plugins; targets of 5+ (Q1 2027) and 20+ (Q3 2027). Mitigation: plugin SDK, template generator, and public registry are already available.
-- **Spec language learning curve** — Mitigated by LSP, TUI wizard, and 57 NES specification documents.
-- **AI determinism challenges** — Constitution Articles V and VIII ensure AI only assists within a deterministic pipeline; humans retain release decisions.
-
----
+- **Integration coverage** — Adapter and provider coverage must be validated for each target runtime and deployment.
+- **Operational maturity** — The public demo and local Golden Path are bounded proofs. Production use requires separate persistence, security, observability, recovery, and deployment gates.
+- **Compliance interpretation** — Templates and reporting helpers do not constitute certification, an audit opinion, or legal/regulatory compliance.
+- **Ecosystem maturity** — Marketplace and plugin capabilities should be evaluated against the actual artifacts available and their maintenance status; this whitepaper does not assert community-adoption counts.
+- **Specification learning curve** — Teams need to understand the specification model and the boundaries of generated artifacts.
+- **AI nondeterminism** — AI remains an assisting component; policy, authorization, verification, and human release accountability must remain explicit.
 
 ## 11. Conclusion
 
-NAEOS offers a structural answer to modern software engineering fragmentation: a platform that enforces **the specification as the source of truth**, **the constitution as governing law**, **NEIR as the unified model**, and **AI as a curated partner** — not a replacement for human judgment.
+NAEOS connects specification-first engineering with an explicit governance and execution boundary for AI coding agents. Policy and authorization determine what may proceed; runtime and observation define what happened; durable evidence and independent verification make outcomes inspectable.
 
-Under Apache License 2.0, with a vendor-neutral architecture and a growing ecosystem, NAEOS invites organizations and communities to build a more disciplined, traceable, and reproducible future of engineering — where you describe your system **once**, and build it **anywhere**.
+The project remains under active development. Its public claims are intentionally limited to documented, reproducible proof paths and release-specific capabilities. Production readiness, regulatory compliance, customer adoption, and universal provider coverage require separate evidence.
+
+Under Apache License 2.0, NAEOS invites developers, evaluators, and integration partners to inspect the repository, reproduce the documented proof, and validate the boundaries against their own engineering requirements.
 
 ---
 
