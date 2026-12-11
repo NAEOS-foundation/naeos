@@ -1,5 +1,7 @@
 -- Enforce execution-claim pairing at the database privilege boundary.
 -- Runtime must not independently consume approvals or append execution lifecycle events.
+-- Public runtime entry points are claim_execution, append_non_execution_event, and
+-- append_execution_outcome; the lower-level append/consume functions remain internal.
 -- Apply only to disposable PostgreSQL CI until the explicit staging/production cutover gate.
 
 GRANT SELECT ON naeos_control_plane.policy_versions,
