@@ -191,6 +191,16 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 				pgErr.Message == "execution already claimed for decision" {
 				return LedgerEvent{}, 0, ErrRepositoryConflict
 			}
+			if errors.As(err, &pgErr) && pgErr.Code == "42501" {
+				switch pgErr.Message {
+				case "execution claim rejected by active policy",
+					"execution claim rejected by active grant",
+					"execution claim approval metadata mismatch",
+					"execution claim requires approval",
+					"execution claim approval binding rejected":
+					return LedgerEvent{}, 0, fmt.Errorf("%w: %s", ErrRepositoryConflict, pgErr.Message)
+				}
+			}
 			return LedgerEvent{}, 0, postgresRepositoryError(err)
 		}
 		if err := tx.Commit(ctx); err != nil {
