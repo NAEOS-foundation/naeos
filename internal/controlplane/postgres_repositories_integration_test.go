@@ -188,6 +188,9 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 		bindingApproval.PolicyVersion, bindingApproval.ArtifactHash).Scan(new(bool))
 	assertSQLState("runtime direct approval consumption", err, "42501")
 
+	_, err = claimPool.Exec(ctx, "UPDATE naeos_control_plane.approvals SET status = 'consumed' WHERE approval_id = $1", bindingApproval.ID)
+	assertSQLState("runtime direct approval status update", err, "42501")
+
 	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.append_ledger_event(
 		'{"event_type":"EXECUTION_STARTED"}'::jsonb, '', ''
 	)`).Scan(new(int64))
@@ -197,6 +200,11 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 		'{"event_type":"EXECUTION_STARTED"}'::jsonb, '', ''
 	)`).Scan(new(int64))
 	assertSQLState("execution start through non-execution wrapper", err, "42501")
+
+	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.append_execution_outcome(
+		'{"event_type":"EXECUTION_ALLOWED","execution_id":"unclaimed","decision_id":"unclaimed","agent_id":"unclaimed","capability":"repo.read"}'::jsonb, '', ''
+	)`).Scan(new(int64))
+	assertSQLState("execution outcome without start claim", err, "42501")
 
 	bindingStillApproved, err := approvals.Get(ctx, bindingApproval.ID)
 	if err != nil || bindingStillApproved.Status != "approved" {
@@ -289,6 +297,14 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	}
 	if _, _, err := ledgerRepository.ClaimExecution(ctx, noApprovalIntent, Approval{}, now.Add(5*time.Second)); err != nil {
 		t.Fatalf("atomic no-approval execution claim: %v", err)
+	}
+	if _, _, err := ledgerRepository.Append(ctx, LedgerEvent{
+		Timestamp: now.Add(6 * time.Second), RequestID: noApprovalIntent.RequestID,
+		DecisionID: noApprovalIntent.DecisionID, ExecutionID: noApprovalIntent.ExecutionID,
+		AgentID: noApprovalIntent.AgentID, Capability: noApprovalIntent.Capability,
+		EventType: "EXECUTION_ALLOWED", Decision: DecisionAllow,
+	}); err != nil {
+		t.Fatalf("append claim-bound execution outcome: %v", err)
 	}
 
 	rollbackApproval := Approval{
