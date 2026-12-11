@@ -140,7 +140,7 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 		GrantID: "grant-" + claimSuffix, AgentID: "integration-test",
 		PolicyID: policyID, PolicyVersion: 1,
 		Capabilities: []Capability{"repository.write"},
-		CreatedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
+		CreatedAt:    time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
 		Status: "active",
 	}
 	if err := grantRepository.Create(ctx, grant); err != nil {
