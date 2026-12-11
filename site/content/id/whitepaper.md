@@ -239,7 +239,7 @@ Versi 2.0 mendukung **modul kondisional** (field `Condition`), **profil lingkung
 
 ### 5.2 NEIR — NAEOS Engineering Intermediate Representation
 
-NEIR adalah **model engineering terpusat** yang mewakili seluruh sistem. NEIR bukan sekadar AST — ia adalah kanonik yang mencakup 14 domain:
+NEIR adalah **model engineering terpusat** yang mewakili sistem. NEIR bukan sekadar AST — model yang terdokumentasi mencakup 15 domain:
 
 `project, architecture, domain, module, component, service, API, storage, infrastructure, security, AI, documentation, deployment, testing, metadata`
 
@@ -358,7 +358,7 @@ Ditambah:
 ### 5.6 Tata Kelola & Kepatuhan
 
 **Policy & Governance:**
-- Policy Evaluator — 7 operator, 5 aturan bawaan
+- Policy Evaluator — 8 named operator ditambah sintaks equality legacy key:value; 5 aturan bawaan
 - Artifact Review — pemeriksaan artefak terhadap aturan governance
 - Audit Trail — jejak keputusan yang dapat ditelusuri
 - RBAC hierarkis — role admin/developer/viewer dengan parent chain dan deny rules; 4 template kepatuhan (auditor, SOC2, GDPR, HIPAA)
