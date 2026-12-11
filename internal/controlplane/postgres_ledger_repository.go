@@ -158,7 +158,6 @@ func (r *PostgresLedgerRepository) ClaimExecution(ctx context.Context, event Led
 			return LedgerEvent{}, 0, ErrRepositoryConflict
 		}
 
-
 		var previousHash string
 		if err := tx.QueryRow(ctx, `SELECT event_hash
 			FROM naeos_control_plane.read_ledger_head()`).Scan(&previousHash); err != nil {
