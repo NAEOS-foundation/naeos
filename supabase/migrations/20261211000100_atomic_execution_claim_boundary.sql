@@ -29,11 +29,27 @@ CREATE POLICY control_plane_active_policies_function_owner_read
   ON naeos_control_plane.active_policies
   FOR SELECT TO naeos_control_plane_function_owner USING (TRUE);
 
+-- Row-locking SELECTs also evaluate UPDATE RLS policies. The function-owner
+-- role is NOLOGIN and has no members; these policies permit locks, not runtime DML.
+DROP POLICY IF EXISTS control_plane_active_policies_function_owner_lock
+  ON naeos_control_plane.active_policies;
+CREATE POLICY control_plane_active_policies_function_owner_lock
+  ON naeos_control_plane.active_policies
+  FOR UPDATE TO naeos_control_plane_function_owner
+  USING (TRUE) WITH CHECK (TRUE);
+
 DROP POLICY IF EXISTS control_plane_grants_function_owner_read
   ON naeos_control_plane.grants;
 CREATE POLICY control_plane_grants_function_owner_read
   ON naeos_control_plane.grants
   FOR SELECT TO naeos_control_plane_function_owner USING (TRUE);
+
+DROP POLICY IF EXISTS control_plane_grants_function_owner_lock
+  ON naeos_control_plane.grants;
+CREATE POLICY control_plane_grants_function_owner_lock
+  ON naeos_control_plane.grants
+  FOR UPDATE TO naeos_control_plane_function_owner
+  USING (TRUE) WITH CHECK (TRUE);
 
 DROP POLICY IF EXISTS control_plane_approvals_function_owner_read
   ON naeos_control_plane.approvals;
