@@ -65,6 +65,10 @@ check_contains site/content/id/whitepaper.md "| **Status** | Public Draft |"
 check_contains site/content/id/whitepaper.md "| **Milestone Engineering** | P1.11 — Independent Verifier CLI (DONE) |"
 check_contains site/content/id/whitepaper.md "### Cakupan proof publik saat ini"
 check_contains site/content/id/whitepaper.md "- **v${version}**"
+check_contains site/content/about.md "it does not execute a production side effect."
+check_contains site/content/id/about.md "tidak menjalankan side effect produksi."
+check_contains site/content/faq.md "Does the public Control Plane execute real actions?"
+check_contains site/content/id/faq.md "Apakah Public Control Plane menjalankan aksi nyata?"
 
 if ! cmp -s WHITEPAPER.md WHITEPAPER-EN.md; then
   echo "WHITEPAPER.md and WHITEPAPER-EN.md must remain identical." >&2
