@@ -181,10 +181,10 @@ flowchart TB
     W --> OUT["Output: Code, Configs, Docs, AI Context, Artifacts"]
 ```
 
-Pipeline didukung oleh infrastruktur production-grade:
+Repository juga memiliki capability engineering pendukung. Ketersediaan dan jaminan operasionalnya bergantung pada komponen serta konfigurasi deployment yang dipilih:
 
 - **Stage caching v2** — cache per-tahap berbasis hash SHA-256 NEIR; hit rate dapat diinspeksi via `--profile`.
-- **Generasi paralel** — multi-adapter berjalan konkuren (3 adapter ±1.4ms vs ±3ms sekuensial).
+- **Generasi paralel** — eksekusi adapter secara konkuren didukung; performa aktual bergantung pada workload dan environment.
 - **Profiling & memprofiler** — timing/memori per tahap, heap diffing, dan deteksi kebocoran memori.
 - **Middleware pipeline** — rantai yang dapat disusun (log, metrics, auth, cache).
 - **Event sourcing & observability** — snapshot eksekusi, telemetry tracing, dan WebSocket live updates.
