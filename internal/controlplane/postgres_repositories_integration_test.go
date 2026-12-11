@@ -159,8 +159,8 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	}
 	defer claimPool.Close()
 
-	// The runtime may invoke the narrow function, but mismatched or expired
-	// bindings must never consume an approved row.
+	// Low-level approval consumption and raw ledger append are internal-only.
+	// Runtime must use claim_execution for the inseparable approval + start-event operation.
 	bindingApproval := Approval{
 		ID: "approval-binding-" + suffix, DecisionID: "decision-binding-" + suffix,
 		AgentID: agentID, Capability: "repo.read", PolicyID: policyID, PolicyVersion: 1,
@@ -173,55 +173,34 @@ func TestPostgresRepositoriesIntegrationLifecycleAndSingleUse(t *testing.T) {
 	if _, err := approvals.Transition(ctx, bindingApproval.ID, "pending", "approved", now.Add(2*time.Second)); err != nil {
 		t.Fatalf("approve binding-test approval: %v", err)
 	}
-	var consumed bool
+
+	assertSQLState := func(label string, err error, want string) {
+		t.Helper()
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != want {
+			t.Fatalf("%s error = %v; want PostgreSQL SQLSTATE %s", label, err, want)
+		}
+	}
 	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
 		$1, $2, $3, $4, $5, $6, $7
-	)`, bindingApproval.ID, bindingApproval.DecisionID, "wrong-"+agentID,
+	)`, bindingApproval.ID, bindingApproval.DecisionID, bindingApproval.AgentID,
 		string(bindingApproval.Capability), bindingApproval.PolicyID,
-		bindingApproval.PolicyVersion, bindingApproval.ArtifactHash).Scan(&consumed)
-	if err != nil || consumed {
-		t.Fatalf("mismatched approval binding result = (%v, %v); want false without error", consumed, err)
-	}
+		bindingApproval.PolicyVersion, bindingApproval.ArtifactHash).Scan(new(bool))
+	assertSQLState("runtime direct approval consumption", err, "42501")
+
+	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.append_ledger_event(
+		'{"event_type":"EXECUTION_STARTED"}'::jsonb, '', ''
+	)`).Scan(new(int64))
+	assertSQLState("runtime direct ledger append", err, "42501")
+
+	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.append_non_execution_event(
+		'{"event_type":"EXECUTION_STARTED"}'::jsonb, '', ''
+	)`).Scan(new(int64))
+	assertSQLState("execution start through non-execution wrapper", err, "42501")
+
 	bindingStillApproved, err := approvals.Get(ctx, bindingApproval.ID)
 	if err != nil || bindingStillApproved.Status != "approved" {
-		t.Fatalf("mismatched binding changed approval = (%+v, %v); want approved", bindingStillApproved, err)
-	}
-
-	expiredApproval := Approval{
-		ID: "approval-expired-function-" + suffix, DecisionID: "decision-expired-function-" + suffix,
-		AgentID: agentID, Capability: "repo.read", PolicyID: policyID, PolicyVersion: 1,
-		Approver: "integration-reviewer", Status: "pending", CreatedAt: now,
-		ExpiresAt: now.Add(time.Hour), ArtifactHash: "sha256:expired-function-" + suffix,
-	}
-	if err := approvals.Create(ctx, expiredApproval); err != nil {
-		t.Fatalf("create expiry-test approval: %v", err)
-	}
-	if _, err := approvals.Transition(ctx, expiredApproval.ID, "pending", "approved", now.Add(3*time.Second)); err != nil {
-		t.Fatalf("approve expiry-test approval: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, "UPDATE naeos_control_plane.approvals SET expires_at = $2 WHERE approval_id = $1",
-		expiredApproval.ID, now.Add(-time.Second)); err != nil {
-		t.Fatalf("expire test approval: %v", err)
-	}
-	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
-		$1, $2, $3, $4, $5, $6, $7
-	)`, expiredApproval.ID, expiredApproval.DecisionID, expiredApproval.AgentID,
-		string(expiredApproval.Capability), expiredApproval.PolicyID,
-		expiredApproval.PolicyVersion, expiredApproval.ArtifactHash).Scan(&consumed)
-	if err != nil || consumed {
-		t.Fatalf("expired approval consumption result = (%v, %v); want false without error", consumed, err)
-	}
-	expiredStillApproved, err := approvals.Get(ctx, expiredApproval.ID)
-	if err != nil || expiredStillApproved.Status != "approved" {
-		t.Fatalf("expired approval was changed = (%+v, %v); want approved", expiredStillApproved, err)
-	}
-
-	err = claimPool.QueryRow(ctx, `SELECT naeos_control_plane.consume_approval_for_execution(
-		'', 'decision', 'agent', 'repo.read', 'policy', 1, ''
-	)`).Scan(&consumed)
-	var malformedBindingErr *pgconn.PgError
-	if !errors.As(err, &malformedBindingErr) || malformedBindingErr.Code != "22023" {
-		t.Fatalf("malformed approval binding error = %v; want PostgreSQL SQLSTATE 22023", err)
+		t.Fatalf("unauthorized direct consumption changed approval = (%+v, %v); want approved", bindingStillApproved, err)
 	}
 
 	postgresLedger, err := NewPostgresLedger(claimPool)
