@@ -69,6 +69,9 @@ check_contains site/content/about.md "it does not execute a production side effe
 check_contains site/content/id/about.md "tidak menjalankan side effect produksi."
 check_contains site/content/faq.md "Does the public Control Plane execute real actions?"
 check_contains site/content/id/faq.md "Apakah Public Control Plane menjalankan aksi nyata?"
+check_contains site/content/status.md "The page requests fresh HTTP/WebSocket and GitHub telemetry when loaded."
+check_contains site/content/id/status.md "Halaman ini meminta telemetry HTTP/WebSocket dan GitHub terbaru saat dibuka."
+check_contains site/components/views/StatusView.tsx "This page checks services and GitHub when loaded."
 
 if ! cmp -s WHITEPAPER.md WHITEPAPER-EN.md; then
   echo "WHITEPAPER.md and WHITEPAPER-EN.md must remain identical." >&2
