@@ -1,6 +1,6 @@
 ---
 title: "NAEOS Whitepaper"
-description: "The official NAEOS whitepaper — the open-source engineering control plane for AI coding agents, with explicit policy, authorization, execution, evidence, and independent verification."
+description: "The public-draft NAEOS whitepaper — the open-source engineering control plane for AI coding agents, with explicit policy, authorization, execution, evidence, and independent verification."
 aliases: ["/whitepaper/"]
 ---
 
