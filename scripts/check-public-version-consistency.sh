@@ -28,7 +28,7 @@ check_contains() {
 }
 
 go_version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
-if [[ ! "$go_version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+if [[ ! "$go_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "go.mod must declare a semantic Go version; got: '$go_version'" >&2
   exit 1
 fi
