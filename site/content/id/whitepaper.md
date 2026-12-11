@@ -343,7 +343,6 @@ graph LR
     C --> CODEX[Codex<br/>AGENTS.md]
     C --> OPEN[OpenCode<br/>AGENTS.md]
     C --> WIND[Windsurf<br/>.windsurfrules]
-    C --> WIND[Windsurf<br/>.windsurfrules]
     style C fill:#08d6ff,color:#05050a,font-weight:bold
 ```
 
