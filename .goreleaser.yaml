@@ -20,7 +20,7 @@ builds:
       - -X github.com/NAEOS-foundation/naeos/internal/version.Version={{.Version}}
       - -X github.com/NAEOS-foundation/naeos/internal/version.GitCommit={{.Commit}}
 archives:
-  - format: tar.gz
+  - formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
@@ -29,7 +29,7 @@ archives:
       - CHANGELOG.md
     format_overrides:
       - goos: windows
-        format: zip
+        formats: [zip]
 checksum:
   name_template: "checksums.txt"
 release:
@@ -40,13 +40,39 @@ changelog:
     exclude:
       - "^docs:"
       - "^test:"
-dockers:
-  - image_templates:
-      - "ghcr.io/naeos-foundation/naeos:{{ .Version }}-amd64"
-      - "ghcr.io/naeos-foundation/naeos:latest"
+sboms:
+  - id: release-spdx
+    artifacts: archive
+    documents:
+      - "{{ .ArtifactName }}.spdx.json"
+    cmd: syft
+    args:
+      - "$artifact"
+      - "--output"
+      - "spdx-json=$document"
+      - "--enrich"
+      - "all"
+dockers_v2:
+  - id: naeos
+    images:
+      - ghcr.io/naeos-foundation/naeos
+    tags:
+      - "{{ .Version }}"
+      - latest
     dockerfile: Dockerfile.release
     extra_files:
       - LICENSE
       - NOTICE
-    build_flag_templates:
-      - "--platform=linux/amd64"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    sbom: true
+docker_signs:
+  - id: naeos-image
+    artifacts: all
+    cmd: cosign
+    args:
+      - sign
+      - --yes
+      - "${artifact}@${digest}"
+    output: true
