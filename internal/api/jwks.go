@@ -196,38 +196,67 @@ func (v *JWKSValidator) Validate(ctx context.Context, token string) (*JWTClaims,
 		(claims.NotBefore != 0 && claims.NotBefore > now) || (claims.IssuedAt != 0 && claims.IssuedAt > now+60) {
 		return nil, errors.New("service JWT claims failed validation")
 	}
-	subject := strings.TrimSpace(claims.ClientID)
-	if subject == "" {
-		subject = strings.TrimSpace(claims.Subject)
+	// The JWT subject and OAuth client identifier are distinct identity
+	// attributes. Never substitute client_id for sub: doing so collapses two
+	// separate trust dimensions and can corrupt canonical principal mapping.
+	if claims.Subject == "" || strings.TrimSpace(claims.Subject) != claims.Subject {
+		return nil, errors.New("service JWT has no valid subject")
 	}
-	if subject == "" {
-		return nil, errors.New("service JWT has no client identity")
+	if claims.ClientID != "" && (strings.TrimSpace(claims.ClientID) == "" ||
+		strings.TrimSpace(claims.ClientID) != claims.ClientID) {
+		return nil, errors.New("service JWT has an invalid client identity")
+	}
+	audiences, err := serviceAudiences(claims.Audience)
+	if err != nil {
+		return nil, errors.New("service JWT has invalid audience")
 	}
 	return &JWTClaims{
-		Sub:       subject,
+		Sub:       claims.Subject,
 		ClientID:  claims.ClientID,
 		ExpiresAt: claims.Expires,
 		IssuedAt:  claims.IssuedAt,
 		NotBefore: claims.NotBefore,
 		Scope:     claims.Scope,
 		Scopes:    claims.Scopes,
+		Issuer:    claims.Issuer,
+		Audiences: audiences,
+		Algorithm: header.Alg,
 	}, nil
 }
 
 func serviceAudienceContains(raw json.RawMessage, expected string) bool {
-	var one string
-	if json.Unmarshal(raw, &one) == nil {
-		return one == expected
+	audiences, err := serviceAudiences(raw)
+	if err != nil {
+		return false
 	}
-	var many []string
-	if json.Unmarshal(raw, &many) == nil {
-		for _, value := range many {
-			if value == expected {
-				return true
-			}
+	for _, audience := range audiences {
+		if audience == expected {
+			return true
 		}
 	}
 	return false
+}
+
+// serviceAudiences preserves the exact audience identifiers from either
+// permitted JWT representation without normalizing or rewriting them.
+func serviceAudiences(raw json.RawMessage) ([]string, error) {
+	var one string
+	if err := json.Unmarshal(raw, &one); err == nil {
+		if one == "" {
+			return nil, errors.New("empty JWT audience")
+		}
+		return []string{one}, nil
+	}
+	var many []string
+	if err := json.Unmarshal(raw, &many); err != nil || len(many) == 0 {
+		return nil, errors.New("invalid JWT audience")
+	}
+	for _, audience := range many {
+		if audience == "" {
+			return nil, errors.New("empty JWT audience")
+		}
+	}
+	return many, nil
 }
 
 func (v *JWKSValidator) key(ctx context.Context, kid string) (crypto.PublicKey, error) {
@@ -260,7 +289,14 @@ func (v *JWKSValidator) key(ctx context.Context, kid string) (crypto.PublicKey, 
 		return nil, errors.New("JWKS response invalid")
 	}
 	keys := make(map[string]crypto.PublicKey)
+	seenKids := make(map[string]struct{}, len(document.Keys))
 	for _, item := range document.Keys {
+		if item.Kid != "" {
+			if _, exists := seenKids[item.Kid]; exists {
+				return nil, errors.New("JWKS contains duplicate key identifier")
+			}
+			seenKids[item.Kid] = struct{}{}
+		}
 		if (item.Use != "" && item.Use != "sig") || item.Kid == "" {
 			continue
 		}
