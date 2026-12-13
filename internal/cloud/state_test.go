@@ -4,8 +4,12 @@
 package cloud
 
 import (
+	"bufio"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -255,5 +259,262 @@ func TestSaveSetsTimestamp(t *testing.T) {
 
 	if loaded.Timestamp.IsZero() {
 		t.Error("expected timestamp to be set")
+	}
+}
+
+func TestDestroyPendingQuarantineSurvivesManagerInstances(t *testing.T) {
+	dir := t.TempDir()
+	first := NewStateManagerWithDir(dir)
+	second := NewStateManagerWithDir(dir)
+
+	if err := first.Save(&DeploymentRecord{Project: "quarantined", Provider: AWS, Status: "deployed"}); err != nil {
+		t.Fatalf("save deployment: %v", err)
+	}
+	if err := first.BeginDestroy("quarantined", AWS); err != nil {
+		t.Fatalf("begin destroy: %v", err)
+	}
+	if err := second.CheckDestroyPending("quarantined", AWS); err == nil {
+		t.Fatal("expected fresh manager to observe durable destroy quarantine")
+	}
+	if err := second.BeginDestroy("quarantined", AWS); err == nil {
+		t.Fatal("expected second manager to be denied destroy admission")
+	}
+
+	// Removing deployment state must not remove the independent quarantine.
+	if err := first.Delete("quarantined", AWS); err != nil {
+		t.Fatalf("delete deployment state: %v", err)
+	}
+	if err := second.CheckDestroyPending("quarantined", AWS); err == nil {
+		t.Fatal("deployment-state cleanup must not clear destroy quarantine")
+	}
+	if err := first.CompleteDestroy("quarantined", AWS); err != nil {
+		t.Fatalf("complete successful destroy: %v", err)
+	}
+	if err := second.CheckDestroyPending("quarantined", AWS); err != nil {
+		t.Fatalf("expected quarantine to clear only after explicit completion: %v", err)
+	}
+}
+
+func TestDestroyPendingQuarantineIsExclusiveAcrossProcesses(t *testing.T) {
+	dir := t.TempDir()
+	runHelper := func() error {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestDestroyPendingHelperProcess$")
+		cmd.Env = append(os.Environ(),
+			"NAEOS_DESTROY_PENDING_HELPER=1",
+			"NAEOS_DESTROY_PENDING_DIR="+dir,
+		)
+		return cmd.Run()
+	}
+
+	if err := runHelper(); err != nil {
+		t.Fatalf("first process should acquire destroy admission: %v", err)
+	}
+	if err := runHelper(); err == nil {
+		t.Fatal("second process must not acquire destroy admission while quarantine exists")
+	}
+}
+
+func TestDestroyPendingHelperProcess(t *testing.T) {
+	if os.Getenv("NAEOS_DESTROY_PENDING_HELPER") != "1" {
+		return
+	}
+	sm := NewStateManagerWithDir(os.Getenv("NAEOS_DESTROY_PENDING_DIR"))
+	if err := sm.BeginDestroy("process-quarantine", AWS); err != nil {
+		t.Fatalf("begin destroy in helper process: %v", err)
+	}
+}
+
+func TestOperationLockIsExclusiveAcrossManagers(t *testing.T) {
+	dir := t.TempDir()
+	first := NewStateManagerWithDir(dir)
+	second := NewStateManagerWithDir(dir)
+
+	release, err := first.AcquireOperationLock("serialized", AWS)
+	if err != nil {
+		t.Fatalf("first manager should acquire operation lock: %v", err)
+	}
+	if _, err := second.AcquireOperationLock("serialized", AWS); err == nil {
+		t.Fatal("second manager must not acquire an active operation lock")
+	}
+	if err := release(); err != nil {
+		t.Fatalf("release operation lock: %v", err)
+	}
+	releaseSecond, err := second.AcquireOperationLock("serialized", AWS)
+	if err != nil {
+		t.Fatalf("second manager should acquire lock after release: %v", err)
+	}
+	if err := releaseSecond(); err != nil {
+		t.Fatalf("release second operation lock: %v", err)
+	}
+}
+
+func TestOperationLockSurvivesDeploymentStateCleanup(t *testing.T) {
+	dir := t.TempDir()
+	first := NewStateManagerWithDir(dir)
+	second := NewStateManagerWithDir(dir)
+	if err := first.Save(&DeploymentRecord{Project: "stable-lock", Provider: AWS, Status: "deployed"}); err != nil {
+		t.Fatalf("save deployment: %v", err)
+	}
+	release, err := first.AcquireOperationLock("stable-lock", AWS)
+	if err != nil {
+		t.Fatalf("acquire operation lock: %v", err)
+	}
+	if err := first.Delete("stable-lock", AWS); err != nil {
+		t.Fatalf("delete deployment state: %v", err)
+	}
+	if _, err := second.AcquireOperationLock("stable-lock", AWS); err == nil {
+		t.Fatal("state cleanup must not replace or bypass the active lock inode")
+	}
+	if err := release(); err != nil {
+		t.Fatalf("release operation lock: %v", err)
+	}
+}
+
+func TestOperationLockExcludesOtherProcesses(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestOperationLockHelperProcess$")
+	cmd.Env = append(os.Environ(), "NAEOS_OPERATION_LOCK_HELPER=hold", "NAEOS_OPERATION_LOCK_DIR="+dir)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatalf("create helper stdout pipe: %v", err)
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatalf("create helper stdin pipe: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start lock holder: %v", err)
+	}
+	reader := bufio.NewReader(stdout)
+	line, err := reader.ReadString('\n')
+	if err != nil || line != "LOCKED\n" {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatalf("lock holder did not report acquisition: line=%q err=%v", line, err)
+	}
+
+	contender := exec.Command(os.Args[0], "-test.run=^TestOperationLockHelperProcess$")
+	contender.Env = append(os.Environ(), "NAEOS_OPERATION_LOCK_HELPER=try", "NAEOS_OPERATION_LOCK_DIR="+dir)
+	if output, err := contender.CombinedOutput(); err != nil {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+		t.Fatalf("contending process should observe a clean lock denial: %v; output=%s", err, output)
+	}
+
+	if _, err := stdin.Write([]byte("\n")); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatalf("release lock holder: %v", err)
+	}
+	_ = stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("lock holder process failed: %v", err)
+	}
+}
+
+func TestOperationLockReleasedAfterProcessExit(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestOperationLockHelperProcess$")
+	cmd.Env = append(os.Environ(), "NAEOS_OPERATION_LOCK_HELPER=hold", "NAEOS_OPERATION_LOCK_DIR="+dir)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatalf("create helper stdout pipe: %v", err)
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatalf("create helper stdin pipe: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start lock holder: %v", err)
+	}
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || line != "LOCKED\n" {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatalf("lock holder did not report acquisition: line=%q err=%v", line, err)
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+		t.Fatalf("simulate holder process crash: %v", err)
+	}
+	_ = stdin.Close()
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("expected killed lock-holder process to exit unsuccessfully")
+	}
+
+	contender := exec.Command(os.Args[0], "-test.run=^TestOperationLockHelperProcess$")
+	contender.Env = append(os.Environ(), "NAEOS_OPERATION_LOCK_HELPER=acquire", "NAEOS_OPERATION_LOCK_DIR="+dir)
+	if output, err := contender.CombinedOutput(); err != nil {
+		t.Fatalf("OS lock must be released after holder process exit: %v; output=%s", err, output)
+	}
+}
+
+func TestCompleteDestroyRecreatesMissingQuarantine(t *testing.T) {
+	sm := NewStateManagerWithDir(t.TempDir())
+	if err := sm.BeginDestroy("missing-marker", AWS); err != nil {
+		t.Fatalf("begin destroy: %v", err)
+	}
+	_, marker, err := sm.destroyPaths("missing-marker", AWS)
+	if err != nil {
+		t.Fatalf("resolve marker path: %v", err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatalf("simulate unexpected marker removal: %v", err)
+	}
+	if err := sm.CompleteDestroy("missing-marker", AWS); err == nil {
+		t.Fatal("completion must fail closed when quarantine disappeared")
+	}
+	if err := sm.CheckDestroyPending("missing-marker", AWS); err == nil {
+		t.Fatal("missing quarantine must be recreated before returning")
+	}
+}
+
+func TestOperationLockHelperProcess(t *testing.T) {
+	mode := os.Getenv("NAEOS_OPERATION_LOCK_HELPER")
+	if mode == "" {
+		return
+	}
+	sm := NewStateManagerWithDir(os.Getenv("NAEOS_OPERATION_LOCK_DIR"))
+	release, err := sm.AcquireOperationLock("process-shared", AWS)
+	if mode == "try" {
+		if err == nil {
+			_ = release()
+			t.Fatal("contending process unexpectedly acquired operation lock")
+		}
+		if !strings.Contains(err.Error(), "already in progress") {
+			t.Fatalf("expected operation-lock conflict, got: %v", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("lock holder could not acquire operation lock: %v", err)
+	}
+	if mode == "acquire" {
+		if err := release(); err != nil {
+			t.Fatalf("one-shot lock release failed: %v", err)
+		}
+		return
+	}
+	if mode != "hold" {
+		_ = release()
+		t.Fatalf("unknown operation lock helper mode %q", mode)
+	}
+	_, _ = fmt.Fprintln(os.Stdout, "LOCKED")
+	_, _ = os.Stdin.Read(make([]byte, 1))
+	if err := release(); err != nil {
+		t.Fatalf("lock holder release failed: %v", err)
+	}
+}
+
+func TestDestroyPathsRejectTraversal(t *testing.T) {
+	sm := NewStateManagerWithDir(t.TempDir())
+	for _, project := range []string{"../escape", "nested/project", "..", ""} {
+		if _, _, err := sm.destroyPaths(project, AWS); err == nil {
+			t.Errorf("expected project %q to be rejected", project)
+		}
+	}
+	if _, _, err := sm.destroyPaths("valid-project", CloudProvider("../escape")); err == nil {
+		t.Fatal("expected traversal provider to be rejected")
 	}
 }
