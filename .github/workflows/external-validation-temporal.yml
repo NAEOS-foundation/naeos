@@ -25,20 +25,63 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Temporal SDK
-        run: python -m pip install temporalio
+      - name: Install pinned Temporal Python SDK
+        run: python -m pip install --disable-pip-version-check 'temporalio==1.37.0'
 
-      - name: Install Temporal CLI
+      - name: Install and verify pinned Temporal CLI
+        shell: bash
         run: |
-          curl -sSf https://temporal.download/cli.sh | sh
-          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          version="1.10.1"
+          archive="temporal_cli_${version}_linux_amd64.tar.gz"
+          expected_sha256="4c1500e2ce2d4de136e5fe8852d9b7f82eb62f19b6b383b3e0c040519a9d20b1"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://github.com/temporalio/cli/releases/download/v${version}/${archive}" \
+            --output "$RUNNER_TEMP/${archive}"
+          echo "${expected_sha256}  $RUNNER_TEMP/${archive}" | sha256sum --check --strict -
+          mkdir -p "$RUNNER_TEMP/temporal-cli" "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/${archive}" -C "$RUNNER_TEMP/temporal-cli"
+          binary="$(find "$RUNNER_TEMP/temporal-cli" -type f -name temporal -print -quit)"
+          test -n "$binary"
+          install -m 0755 "$binary" "$RUNNER_TEMP/bin/temporal"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/temporal" --version
+          echo "NAEOS_TEMPORAL_CLI_VERSION=${version}" >> "$GITHUB_ENV"
 
       - name: Start local Temporal server
-        run: temporal server start-dev --headless --ip 127.0.0.1 > /tmp/temporal.log 2>&1 &
-
-      - name: Run crash/recovery experiment
+        shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
+          temporal server start-dev --headless --ip 127.0.0.1 > /tmp/temporal.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/temporal-server.pid"
+
+      - name: Wait for Temporal server readiness
+        run: |
+          python - <<'PY'
+          import asyncio
+          import sys
+          from temporalio.client import Client
+
+          async def main():
+              last_error = None
+              for attempt in range(60):
+                  try:
+                      client = await Client.connect("127.0.0.1:7233")
+                      await client.service_client.check_health()
+                      print(f"Temporal server ready after {attempt + 1} probe(s)")
+                      return
+                  except Exception as exc:
+                      last_error = exc
+                      await asyncio.sleep(1)
+              raise RuntimeError(f"Temporal server did not become ready: {last_error!r}")
+
+          asyncio.run(main())
+          PY
+
+      - name: Run deterministic crash/recovery experiment
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p external-validation-evidence
           python scripts/external_validation_temporal.py 2>&1 | tee external-validation-evidence/temporal-crash-recovery.log
 
