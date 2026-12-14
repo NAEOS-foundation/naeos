@@ -127,8 +127,8 @@ func f09Intent(now time.Time) ReconciliationIntent {
 	return ReconciliationIntent{
 		ID: "intent-1", Principal: f09Principal(), EntitlementID: "entitlement-1",
 		EntitlementVersion: 3, DecisionID: "decision-1", Binding: f09Binding(),
-		Rationale: "Verified provider evidence supports manual disposition.",
-		EvidenceRef: "evidence://immutable/record-1",
+		Rationale:      "Verified provider evidence supports manual disposition.",
+		EvidenceRef:    "evidence://immutable/record-1",
 		EvidenceSHA256: strings.Repeat("a", 64), CreatedAt: now,
 		CorrelationID: "correlation-1", CausationID: "cause-1",
 	}
@@ -140,23 +140,23 @@ func TestValidateReconciliationIntentRequiresCompleteAuditablePayload(t *testing
 		t.Fatalf("valid intent rejected: %v", err)
 	}
 	tests := map[string]func(*ReconciliationIntent){
-		"missing actor":                 func(i *ReconciliationIntent) { i.Principal.SubjectID = "" },
-		"non-human actor":               func(i *ReconciliationIntent) { i.Principal.PrincipalKind = "service" },
-		"missing entitlement":           func(i *ReconciliationIntent) { i.EntitlementID = "" },
-		"missing entitlement version":   func(i *ReconciliationIntent) { i.EntitlementVersion = 0 },
-		"missing decision":              func(i *ReconciliationIntent) { i.DecisionID = "" },
-		"missing tenant":                func(i *ReconciliationIntent) { i.Binding.TenantID = "" },
-		"missing execution":              func(i *ReconciliationIntent) { i.Binding.ExecutionID = "" },
-		"missing action":                 func(i *ReconciliationIntent) { i.Binding.Action = "" },
-		"missing attempt":                func(i *ReconciliationIntent) { i.Binding.AttemptID = "" },
-		"missing rationale":              func(i *ReconciliationIntent) { i.Rationale = "" },
-		"oversized rationale":            func(i *ReconciliationIntent) { i.Rationale = strings.Repeat("x", 1025) },
-		"missing evidence reference":     func(i *ReconciliationIntent) { i.EvidenceRef = "" },
-		"invalid evidence digest":         func(i *ReconciliationIntent) { i.EvidenceSHA256 = "not-a-digest" },
-		"uppercase evidence digest":       func(i *ReconciliationIntent) { i.EvidenceSHA256 = strings.Repeat("A", 64) },
-		"missing correlation":            func(i *ReconciliationIntent) { i.CorrelationID = "" },
-		"missing causation":              func(i *ReconciliationIntent) { i.CausationID = "" },
-		"missing timestamp":              func(i *ReconciliationIntent) { i.CreatedAt = time.Time{} },
+		"missing actor":               func(i *ReconciliationIntent) { i.Principal.SubjectID = "" },
+		"non-human actor":             func(i *ReconciliationIntent) { i.Principal.PrincipalKind = "service" },
+		"missing entitlement":         func(i *ReconciliationIntent) { i.EntitlementID = "" },
+		"missing entitlement version": func(i *ReconciliationIntent) { i.EntitlementVersion = 0 },
+		"missing decision":            func(i *ReconciliationIntent) { i.DecisionID = "" },
+		"missing tenant":              func(i *ReconciliationIntent) { i.Binding.TenantID = "" },
+		"missing execution":           func(i *ReconciliationIntent) { i.Binding.ExecutionID = "" },
+		"missing action":              func(i *ReconciliationIntent) { i.Binding.Action = "" },
+		"missing attempt":             func(i *ReconciliationIntent) { i.Binding.AttemptID = "" },
+		"missing rationale":           func(i *ReconciliationIntent) { i.Rationale = "" },
+		"oversized rationale":         func(i *ReconciliationIntent) { i.Rationale = strings.Repeat("x", 1025) },
+		"missing evidence reference":  func(i *ReconciliationIntent) { i.EvidenceRef = "" },
+		"invalid evidence digest":     func(i *ReconciliationIntent) { i.EvidenceSHA256 = "not-a-digest" },
+		"uppercase evidence digest":   func(i *ReconciliationIntent) { i.EvidenceSHA256 = strings.Repeat("A", 64) },
+		"missing correlation":         func(i *ReconciliationIntent) { i.CorrelationID = "" },
+		"missing causation":           func(i *ReconciliationIntent) { i.CausationID = "" },
+		"missing timestamp":           func(i *ReconciliationIntent) { i.CreatedAt = time.Time{} },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
