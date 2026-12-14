@@ -573,7 +573,7 @@ func TestAPIControlPlaneEndToEndEvidenceFlow(t *testing.T) {
 }
 
 func TestAPIControlPlaneApprovalExecutionFlow(t *testing.T) {
-	as, _ := newTestAPI(t)
+	as, setup := newTestAPI(t)
 	rec := doJSON(t, as, http.MethodPost, "/api/control-plane/decision",
 		`{"agent_id":"agent-payment-01","capability":"approval.request","artifact_hash":"sha256:approval-demo"}`)
 	if rec.Code != http.StatusOK {
@@ -589,22 +589,31 @@ func TestAPIControlPlaneApprovalExecutionFlow(t *testing.T) {
 	if decision.Status != "REQUIRE_APPROVAL" {
 		t.Fatalf("expected approval-required decision, got %+v", decision)
 	}
-	rec = doJSON(t, as, http.MethodPost, "/api/control-plane/approval",
-		`{"decision_id":"`+decision.ID+`","approver":"reviewer-1","expires_in_seconds":60}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("approval creation returned %d: %s", rec.Code, rec.Body.String())
+
+	// Approval administration is intentionally unavailable over the demo HTTP API.
+	// Seed and approve through the trusted in-process fixture so this test only
+	// verifies the execution path for an already-authorized approval.
+	approval, err := setup.ControlPlaneGateway.RequestApproval(
+		controlplane.DecisionResult{
+			DecisionID:   decision.ID,
+			AgentID:      "agent-payment-01",
+			Requested:    "approval.request",
+			PolicyID:     "POLICY-017",
+			ArtifactHash: "sha256:approval-demo",
+			Status:       controlplane.DecisionPending,
+		},
+		"trusted-test-fixture",
+		time.Now().UTC().Add(time.Minute),
+	)
+	if err != nil {
+		t.Fatalf("seed approval through trusted test fixture: %v", err)
 	}
-	var approval struct {
-		ID string `json:"id"`
+	if _, err := setup.ControlPlaneGateway.Approve(
+		approval.ID, "trusted test fixture approval", "sha256:approval-demo", time.Now().UTC(),
+	); err != nil {
+		t.Fatalf("approve through trusted test fixture: %v", err)
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &approval); err != nil {
-		t.Fatal(err)
-	}
-	rec = doJSON(t, as, http.MethodPost, "/api/control-plane/approval/approve",
-		`{"approval_id":"`+approval.ID+`","reason":"approved","artifact_hash":"sha256:approval-demo"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("approval returned %d: %s", rec.Code, rec.Body.String())
-	}
+
 	rec = doJSON(t, as, http.MethodPost, "/api/execute",
 		`{"agent_id":"agent-payment-01","capability":"approval.request","decision_id":"`+decision.ID+`","approval_id":"`+approval.ID+`","artifact_hash":"sha256:approval-demo","payload":{"change":"demo"}}`)
 	if rec.Code != http.StatusOK {
