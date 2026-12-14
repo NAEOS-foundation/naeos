@@ -158,7 +158,7 @@ Example:
 		},
 	}
 
-	cmd.Flags().StringVar(&addr, "addr", ":9091", "listen address (e.g. :9091)")
+	cmd.Flags().StringVar(&addr, "addr", "127.0.0.1:9091", "listen address (loopback recommended; remote binding is unsafe without operator authentication)")
 	cmd.Flags().StringVar(&bind, "bind", "", "alias for --addr")
 	cmd.Flags().StringVar(&otlpEndpoint, "otlp-endpoint", "", "OTLP/HTTP collector base URL (e.g. http://localhost:4318)")
 	cmd.Flags().StringVar(&siemEndpoint, "siem-endpoint", "", "SIEM collector URL to forward audit events (e.g. http://localhost:9000)")
