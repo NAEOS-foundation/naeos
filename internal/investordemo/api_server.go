@@ -518,6 +518,7 @@ func (as *APIServer) handleControlPlaneRuns(w http.ResponseWriter, r *http.Reque
 	}
 	writeJSON(w, map[string]interface{}{"runs": result, "total": len(result)})
 }
+
 // Approval administration routes are intentionally not exposed by the demo API.
 // They require the ratified NAEOS operator identity and authorization boundary.
 
