@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	OperatorPrincipalHuman              = "human"
+	OperatorPrincipalHuman               = "human"
 	OperatorPermissionExecutionReconcile = "naeos:operator:execution:reconcile"
 )
 
