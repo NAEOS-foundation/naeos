@@ -13,12 +13,12 @@ import (
 )
 
 const (
-	OperatorPrincipalHuman = "human"
+	OperatorPrincipalHuman              = "human"
 	OperatorPermissionExecutionReconcile = "naeos:operator:execution:reconcile"
 )
 
 var (
-	ErrOperatorAuthorityInvalid = errors.New("operator authority is invalid")
+	ErrOperatorAuthorityInvalid    = errors.New("operator authority is invalid")
 	ErrReconciliationIntentInvalid = errors.New("reconciliation intent is invalid")
 )
 
@@ -26,12 +26,12 @@ var (
 // identity adapter. Values must come from verified token/profile resolution,
 // never from request fields. Empty ClientID is preserved as a meaningful value.
 type CanonicalPrincipalKey struct {
-	Issuer        string
-	Audience      string
+	Issuer         string
+	Audience       string
 	TokenProfileID string
-	PrincipalKind string
-	SubjectID     string
-	ClientID      string
+	PrincipalKind  string
+	SubjectID      string
+	ClientID       string
 }
 
 // Validate requires the fields needed to distinguish a verified principal.
@@ -130,25 +130,25 @@ func ValidateOperatorEntitlement(
 // references and digests only; bearer tokens, secrets, and provider credentials
 // must never be copied into this record.
 type ReconciliationIntent struct {
-	ID              string
-	Principal       CanonicalPrincipalKey
-	EntitlementID   string
+	ID                 string
+	Principal          CanonicalPrincipalKey
+	EntitlementID      string
 	EntitlementVersion uint64
-	DecisionID      string
-	Binding         ReconciliationAuthorityBinding
-	Rationale       string
-	EvidenceRef     string
-	EvidenceSHA256  string
-	CreatedAt       time.Time
-	CorrelationID   string
-	CausationID     string
+	DecisionID         string
+	Binding            ReconciliationAuthorityBinding
+	Rationale          string
+	EvidenceRef        string
+	EvidenceSHA256     string
+	CreatedAt          time.Time
+	CorrelationID      string
+	CausationID        string
 }
 
 // ValidateReconciliationIntent validates the immutable pre-audit payload shape.
 // It does not persist the record or prove that evidence is authentic.
 func ValidateReconciliationIntent(intent ReconciliationIntent) error {
 	if err := intent.Principal.Validate(); err != nil {
-		return fmt.Errorf("%w: %v", ErrReconciliationIntentInvalid, err)
+		return fmt.Errorf("%w: %w", ErrReconciliationIntentInvalid, err)
 	}
 	if strings.TrimSpace(intent.ID) == "" ||
 		strings.TrimSpace(intent.EntitlementID) == "" ||
