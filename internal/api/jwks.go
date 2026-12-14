@@ -196,14 +196,6 @@ func (v *JWKSValidator) Validate(ctx context.Context, token string) (*JWTClaims,
 		(claims.NotBefore != 0 && claims.NotBefore > now) || (claims.IssuedAt != 0 && claims.IssuedAt > now+60) {
 		return nil, errors.New("service JWT claims failed validation")
 	}
-	subject := strings.TrimSpace(claims.Subject)
-	if subject == "" {
-		return nil, errors.New("service JWT has no subject identity")
-	}
-	return &JWTClaims{
-		Issuer:    claims.Issuer,
-		Sub:       subject,
-		ClientID:  strings.TrimSpace(claims.ClientID),
 	// The JWT subject and OAuth client identifier are distinct identity
 	// attributes. Never substitute client_id for sub: doing so collapses two
 	// separate trust dimensions and can corrupt canonical principal mapping.
