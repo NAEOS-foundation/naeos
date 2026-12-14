@@ -472,13 +472,13 @@ func TestAPIControlPlaneApprovalAdministrationIsUnmounted(t *testing.T) {
 
 	approval, err := setup.ControlPlaneGateway.RequestApproval(
 		controlplane.DecisionResult{
-			DecisionID: "DEC-API-UNMOUNTED",
-			AgentID: "agent-payment-01",
-			Requested: "production.deploy",
-			PolicyID: "POLICY-017",
+			DecisionID:    "DEC-API-UNMOUNTED",
+			AgentID:       "agent-payment-01",
+			Requested:     "production.deploy",
+			PolicyID:      "POLICY-017",
 			PolicyVersion: 17,
-			ArtifactHash: "sha256:test",
-			Status: controlplane.DecisionPending,
+			ArtifactHash:  "sha256:test",
+			Status:        controlplane.DecisionPending,
 		},
 		"trusted-test-fixture",
 		time.Now().UTC().Add(time.Minute),
