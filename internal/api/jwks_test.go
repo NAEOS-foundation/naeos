@@ -497,6 +497,7 @@ func TestRepositoryReadRejectsClientIDOnlyWithoutGitHubSideEffect(t *testing.T) 
 		t.Fatalf("invalid identity caused %d GitHub outbound calls; want 0", outboundCalls)
 	}
 }
+
 // TestJWKSValidatorRejectsDuplicateKeyIdentifiers verifies that a JWKS with
 // ambiguous kid values is rejected rather than silently selecting the last key.
 func TestJWKSValidatorRejectsDuplicateKeyIdentifiers(t *testing.T) {
