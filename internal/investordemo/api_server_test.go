@@ -458,10 +458,10 @@ func TestAPIControlPlaneRuns(t *testing.T) {
 	}
 }
 
-func TestAPIControlPlaneApprovalLifecycle(t *testing.T) {
+func TestAPIControlPlaneApprovalAdministrationIsUnmounted(t *testing.T) {
 	as, setup := newTestAPI(t)
 	setup.ControlPlaneGateway.Ledger.Append(controlplane.LedgerEvent{
-		DecisionID:   "DEC-API-1",
+		DecisionID:   "DEC-API-UNMOUNTED",
 		AgentID:      "agent-payment-01",
 		Capability:   "production.deploy",
 		ArtifactHash: "sha256:test",
@@ -469,74 +469,49 @@ func TestAPIControlPlaneApprovalLifecycle(t *testing.T) {
 		Decision:     controlplane.DecisionPending,
 		Metadata:     map[string]string{"policy_id": "POLICY-017", "policy_version": "17"},
 	})
-	rec := doJSON(t, as, http.MethodPost, "/api/control-plane/approval",
-		`{"decision_id":"DEC-API-1","approver":"reviewer-1","expires_in_seconds":60}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var approval struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &approval); err != nil {
-		t.Fatal(err)
-	}
-	if approval.ID == "" {
-		t.Fatal("expected approval ID")
-	}
-	rec = doJSON(t, as, http.MethodGet, "/api/control-plane/approval/"+approval.ID, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected approval status 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var status struct {
-		Status string `json:"status"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
-		t.Fatal(err)
-	}
-	if status.Status != "pending" {
-		t.Fatalf("expected pending status, got %s", status.Status)
-	}
-	rec = doJSON(t, as, http.MethodPost, "/api/control-plane/approval/approve",
-		`{"approval_id":"`+approval.ID+`","reason":"reviewed","artifact_hash":"sha256:test"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-	rec = doJSON(t, as, http.MethodGet, "/api/control-plane/approval/"+approval.ID, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected approved status 200, got %d", rec.Code)
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
-		t.Fatal(err)
-	}
-	if status.Status != "approved" {
-		t.Fatalf("expected approved status, got %s", status.Status)
+
+	approval, err := setup.ControlPlaneGateway.RequestApproval(
+		controlplane.DecisionResult{
+			DecisionID: "DEC-API-UNMOUNTED",
+			AgentID: "agent-payment-01",
+			Requested: "production.deploy",
+			PolicyID: "POLICY-017",
+			PolicyVersion: 17,
+			ArtifactHash: "sha256:test",
+			Status: controlplane.DecisionPending,
+		},
+		"trusted-test-fixture",
+		time.Now().UTC().Add(time.Minute),
+	)
+	if err != nil {
+		t.Fatalf("seed pending approval through test fixture: %v", err)
 	}
 
-	as, setup = newTestAPI(t)
-	setup.ControlPlaneGateway.Ledger.Append(controlplane.LedgerEvent{
-		DecisionID: "DEC-API-REJECT", AgentID: "agent-payment-01",
-		Capability: "production.deploy", EventType: "AUTHORIZATION_DECISION",
-		Decision: controlplane.DecisionPending,
-		Metadata: map[string]string{"policy_id": "POLICY-017", "policy_version": "17"},
-	})
-	rec = doJSON(t, as, http.MethodPost, "/api/control-plane/approval",
-		`{"decision_id":"DEC-API-REJECT","approver":"reviewer-1","expires_in_seconds":60}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected rejection approval creation 200, got %d", rec.Code)
+	requests := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/api/control-plane/approval", `{"decision_id":"DEC-API-UNMOUNTED","approver":"caller-controlled"}`},
+		{http.MethodPost, "/api/control-plane/approval/approve", `{"approval_id":"` + approval.ID + `","reason":"approve"}`},
+		{http.MethodPost, "/api/control-plane/approval/reject", `{"approval_id":"` + approval.ID + `","reason":"reject"}`},
+		{http.MethodGet, "/api/control-plane/approval/" + approval.ID, ""},
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &approval); err != nil {
-		t.Fatal(err)
+	for _, tc := range requests {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := doJSON(t, as, tc.method, tc.path, tc.body)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("approval administration route must be unmounted: got %d, want 404; body=%s", rec.Code, rec.Body.String())
+			}
+		})
 	}
-	rec = doJSON(t, as, http.MethodPost, "/api/control-plane/approval/reject",
-		`{"approval_id":"`+approval.ID+`","reason":"risk review failed"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected rejection 200, got %d: %s", rec.Code, rec.Body.String())
+
+	persisted, err := setup.ControlPlaneGateway.Approvals.Get(approval.ID)
+	if err != nil {
+		t.Fatalf("read seeded approval after unmounted requests: %v", err)
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
-		t.Fatal(err)
-	}
-	if status.Status != "rejected" {
-		t.Fatalf("expected rejected status, got %s", status.Status)
+	if persisted.Status != "pending" || persisted.Approver != "trusted-test-fixture" {
+		t.Fatalf("unmounted routes changed approval state: %+v", persisted)
 	}
 }
 
