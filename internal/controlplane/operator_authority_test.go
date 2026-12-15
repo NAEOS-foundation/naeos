@@ -60,7 +60,8 @@ func TestCanonicalPrincipalRequiresCompleteHumanIdentity(t *testing.T) {
 		"subject trailing whitespace": func(p *CanonicalPrincipalKey) { p.SubjectID += " " },
 		"kind whitespace": func(p *CanonicalPrincipalKey) { p.PrincipalKind += " " },
 		"client whitespace": func(p *CanonicalPrincipalKey) { p.ClientID = " " + p.ClientID },
-	} {
+	}
+	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
 			got := valid
 			mutate(&got)
@@ -153,7 +154,7 @@ func TestValidateReconciliationIntentRequiresCompleteAuditablePayload(t *testing
 		"missing timestamp": func(i *ReconciliationIntent) { i.CreatedAt = time.Time{} },
 		"future timestamp": func(i *ReconciliationIntent) { i.CreatedAt = now.Add(time.Second) },
 		"backdated timestamp": func(i *ReconciliationIntent) { i.CreatedAt = now.Add(-time.Second) },
-	} 
+	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
 			intent := f09Intent(now)
