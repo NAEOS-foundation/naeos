@@ -164,13 +164,13 @@ type ReconciliationIntent struct {
 // comparison input, not proof by itself that the caller or persistence layer
 // is trusted.
 type ReconciliationIntentValidationContext struct {
-	ServerCreatedAt  time.Time
-	EntitlementID    string
+	ServerCreatedAt    time.Time
+	EntitlementID      string
 	EntitlementVersion uint64
-	DecisionID       string
-	Binding          ReconciliationAuthorityBinding
-	EvidenceRef      string
-	EvidenceSHA256   string
+	DecisionID         string
+	Binding            ReconciliationAuthorityBinding
+	EvidenceRef        string
+	EvidenceSHA256     string
 }
 
 // ValidateReconciliationIntent checks payload shape, exact cross-record
