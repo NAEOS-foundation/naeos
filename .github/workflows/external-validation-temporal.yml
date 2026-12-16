@@ -52,3 +52,38 @@ jobs:
             /tmp/temporal.log
           if-no-files-found: error
           retention-days: 30
+
+  temporal-crash-recovery-fluxd:
+    name: Real Temporal worker crash/recovery evidence (fluxd)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout NAEOS
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+
+      - name: Install Temporal SDK
+        run: python -m pip install temporalio
+
+      - name: Start Flux (Temporal-compatible server)
+        uses: flux-systems-dev/flux@main
+
+      - name: Run crash/recovery experiment
+        run: |
+          set -o pipefail
+          mkdir -p external-validation-evidence
+          python scripts/external_validation_temporal.py 2>&1 | tee external-validation-evidence/temporal-crash-recovery-fluxd.log
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: external-validation-temporal-crash-recovery-fluxd-${{ github.sha }}
+          path: |
+            external-validation-evidence/
+          if-no-files-found: error
+          retention-days: 30
