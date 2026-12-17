@@ -48,6 +48,7 @@ type EDCObligation struct {
 	FailureMetadataKey    string
 	FailureMetadataValue  string
 	IndeterminateEventType string
+	RequireExecutionBinding bool
 }
 
 // EDCObligationSet is a versioned, execution-scoped set of evidence duties.
@@ -190,18 +191,18 @@ func evaluateEDCObligation(events []LedgerEvent, set EDCObligationSet, obligatio
 
 	exact := make([]LedgerEvent, 0)
 	for _, event := range matchingType {
-		if event.ExecutionID != set.ExecutionID {
+		if event.ExecutionID != set.ExecutionID && (obligation.RequireExecutionBinding || event.ExecutionID != "") {
 			continue
 		}
 		if set.ArtifactHash != "" && event.ArtifactHash != set.ArtifactHash {
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusConflicting,
 				SourceEventIDs: []string{event.ID}, Reason: "event artifact hash differs from obligation-set artifact"}
 		}
-		if set.PolicyID != "" && event.Metadata["policy_id"] != set.PolicyID {
+		if set.PolicyID != "" && event.Metadata["policy_id"] != "" && event.Metadata["policy_id"] != set.PolicyID {
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusConflicting,
 				SourceEventIDs: []string{event.ID}, Reason: "event policy id differs from obligation-set policy"}
 		}
-		if set.PolicyVersion != "" && event.Metadata["policy_version"] != set.PolicyVersion {
+		if set.PolicyVersion != "" && event.Metadata["policy_version"] != "" && event.Metadata["policy_version"] != set.PolicyVersion {
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusConflicting,
 				SourceEventIDs: []string{event.ID}, Reason: "event policy version differs from obligation-set policy"}
 		}
