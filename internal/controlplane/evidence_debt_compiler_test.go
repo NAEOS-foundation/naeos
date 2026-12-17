@@ -101,6 +101,40 @@ func TestCompileEvidenceFailedCheck(t *testing.T) {
 	}
 }
 
+func TestCompileEvidenceRequiresPolicyBinding(t *testing.T) {
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	event := edcEvent("AUTHORIZATION_DECISION")
+	event.ExecutionID = ""
+	event.Metadata = map[string]string{}
+	events := edcTestLedger(now, event)
+	set := edcBaseSet()
+	set.Obligations = []EDCObligation{{ID: "decision", EventType: "AUTHORIZATION_DECISION", Required: true, RequirePolicyBinding: true}}
+	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Results[0].Status != EDCStatusUnknown || got.Readiness != EDCIndeterminate {
+		t.Fatalf("missing policy metadata must be UNKNOWN/INDETERMINATE, got %+v", got)
+	}
+}
+
+func TestCompileEvidenceRejectsConflictingPolicyBinding(t *testing.T) {
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	event := edcEvent("AUTHORIZATION_DECISION")
+	event.ExecutionID = ""
+	event.Metadata = map[string]string{"policy_id": "POLICY-OTHER", "policy_version": "1"}
+	events := edcTestLedger(now, event)
+	set := edcBaseSet()
+	set.Obligations = []EDCObligation{{ID: "decision", EventType: "AUTHORIZATION_DECISION", Required: true, RequirePolicyBinding: true}}
+	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Results[0].Status != EDCStatusConflicting || got.Readiness != EDCNotReady {
+		t.Fatalf("conflicting policy metadata must be CONFLICTING/NOT_READY, got %+v", got)
+	}
+}
+
 func TestCompileEvidenceAmbiguousOutcome(t *testing.T) {
 	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
 	events := edcTestLedger(now, edcEvent("EXECUTION_STARTED"))
