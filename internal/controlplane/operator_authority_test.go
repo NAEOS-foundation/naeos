@@ -96,7 +96,8 @@ func TestValidateOperatorEntitlementFailsClosed(t *testing.T) {
 		"stale positive version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) { e.Version = 3; *v = 4 },
 		"future positive version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) { e.Version = 4; *v = 3 },
 		"entitlement ID whitespace": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { e.ID += " " },
-	} {
+	}
+	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
 			entitlement, principal, binding, at, expectedVersion := f09Entitlement(now), f09Principal(), f09Binding(), now, uint64(3)
 			mutate(&entitlement, &principal, &binding, &at, &expectedVersion)
