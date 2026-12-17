@@ -47,19 +47,19 @@ func TestCanonicalPrincipalRequiresCompleteHumanIdentity(t *testing.T) {
 		t.Fatal("empty ClientID must be preserved")
 	}
 	tests := map[string]func(*CanonicalPrincipalKey){
-		"missing issuer": func(p *CanonicalPrincipalKey) { p.Issuer = "" },
-		"missing audience": func(p *CanonicalPrincipalKey) { p.Audience = "" },
-		"missing profile": func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
-		"missing subject": func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
-		"missing kind": func(p *CanonicalPrincipalKey) { p.PrincipalKind = "" },
-		"service principal": func(p *CanonicalPrincipalKey) { p.PrincipalKind = "service" },
-		"agent principal": func(p *CanonicalPrincipalKey) { p.PrincipalKind = "agent" },
-		"issuer leading whitespace": func(p *CanonicalPrincipalKey) { p.Issuer = " " + p.Issuer },
-		"audience trailing whitespace": func(p *CanonicalPrincipalKey) { p.Audience += " " },
-		"profile leading whitespace": func(p *CanonicalPrincipalKey) { p.TokenProfileID = " " + p.TokenProfileID },
+		"missing issuer":              func(p *CanonicalPrincipalKey) { p.Issuer = "" },
+		"missing audience":            func(p *CanonicalPrincipalKey) { p.Audience = "" },
+		"missing profile":             func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
+		"missing subject":             func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
+		"missing kind":                func(p *CanonicalPrincipalKey) { p.PrincipalKind = "" },
+		"service principal":           func(p *CanonicalPrincipalKey) { p.PrincipalKind = "service" },
+		"agent principal":             func(p *CanonicalPrincipalKey) { p.PrincipalKind = "agent" },
+		"issuer leading whitespace":   func(p *CanonicalPrincipalKey) { p.Issuer = " " + p.Issuer },
+		"audience trailing whitespace":func(p *CanonicalPrincipalKey) { p.Audience += " " },
+		"profile leading whitespace":  func(p *CanonicalPrincipalKey) { p.TokenProfileID = " " + p.TokenProfileID },
 		"subject trailing whitespace": func(p *CanonicalPrincipalKey) { p.SubjectID += " " },
-		"kind whitespace": func(p *CanonicalPrincipalKey) { p.PrincipalKind += " " },
-		"client whitespace": func(p *CanonicalPrincipalKey) { p.ClientID = " " + p.ClientID },
+		"kind whitespace":             func(p *CanonicalPrincipalKey) { p.PrincipalKind += " " },
+		"client whitespace":           func(p *CanonicalPrincipalKey) { p.ClientID = " " + p.ClientID },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
