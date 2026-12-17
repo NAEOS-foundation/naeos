@@ -31,23 +31,24 @@ const (
 type EDCReadiness string
 
 const (
-	EDCReady           EDCReadiness = "READY"
-	EDCNotReady        EDCReadiness = "NOT_READY"
-	EDCIndeterminate   EDCReadiness = "INDETERMINATE"
-	EDCReadyWithWarn   EDCReadiness = "READY_WITH_WARNINGS"
+	EDCReady         EDCReadiness = "READY"
+	EDCNotReady      EDCReadiness = "NOT_READY"
+	EDCIndeterminate EDCReadiness = "INDETERMINATE"
+	EDCReadyWithWarn EDCReadiness = "READY_WITH_WARNINGS"
 )
 
 // EDCObligation describes one required event-level evidence obligation.
-// FailureMetadataKey/Value are optional and must refer to a documented,
-// producer-controlled event metadata contract.
+// Outcome metadata is optional. When configured, an explicit success value is
+// required; missing or unrecognized values never satisfy the obligation.
 type EDCObligation struct {
-	ID                    string
-	EventType             string
-	Required              bool
-	MaxAge                time.Duration
-	FailureMetadataKey    string
-	FailureMetadataValue  string
-	IndeterminateEventType string
+	ID                      string
+	EventType               string
+	Required                bool
+	MaxAge                  time.Duration
+	OutcomeMetadataKey      string
+	SuccessMetadataValue    string
+	FailureMetadataValue    string
+	IndeterminateEventType  string
 	RequireExecutionBinding bool
 }
 
@@ -97,7 +98,7 @@ func CompileEvidence(ctx context.Context, source EDCEventSource, set EDCObligati
 		ExecutionID:          set.ExecutionID,
 		ArtifactHash:         set.ArtifactHash,
 		Readiness:            EDCIndeterminate,
-		CompiledAt: now.UTC(),
+		CompiledAt:           now.UTC(),
 	}
 	if source == nil {
 		return result, fmt.Errorf("EDC evidence source is required")
@@ -122,8 +123,8 @@ func CompileEvidence(ctx context.Context, source EDCEventSource, set EDCObligati
 		for _, obligation := range set.Obligations {
 			result.Results = append(result.Results, EDCObligationResult{
 				ObligationID: obligation.ID,
-				Status: EDCStatusUnknown,
-				Reason: "authoritative evidence source unavailable",
+				Status:       EDCStatusUnknown,
+				Reason:       "authoritative evidence source unavailable",
 			})
 		}
 		return result, nil
@@ -133,8 +134,8 @@ func CompileEvidence(ctx context.Context, source EDCEventSource, set EDCObligati
 		for _, obligation := range set.Obligations {
 			result.Results = append(result.Results, EDCObligationResult{
 				ObligationID: obligation.ID,
-				Status: EDCStatusUnknown,
-				Reason: "source ledger integrity could not be established",
+				Status:       EDCStatusUnknown,
+				Reason:       "source ledger integrity could not be established",
 			})
 		}
 		return result, nil
@@ -210,13 +211,17 @@ func evaluateEDCObligation(events []LedgerEvent, set EDCObligationSet, obligatio
 	}
 	if len(exact) == 0 {
 		ids := make([]string, 0, len(matchingType))
-		for _, event := range matchingType { ids = append(ids, event.ID) }
+		for _, event := range matchingType {
+			ids = append(ids, event.ID)
+		}
 		return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusUnattributable,
 			SourceEventIDs: ids, Reason: "required event exists for the decision but is not bound to the target execution"}
 	}
 
 	ids := make([]string, 0, len(exact))
-	for _, event := range exact { ids = append(ids, event.ID) }
+	for _, event := range exact {
+		ids = append(ids, event.ID)
+	}
 	for _, event := range exact {
 		if obligation.MaxAge > 0 && (event.Timestamp.After(now) || now.Sub(event.Timestamp) > obligation.MaxAge) {
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusStale,
@@ -240,11 +245,15 @@ func evaluateEDCObligation(events []LedgerEvent, set EDCObligationSet, obligatio
 
 func deriveEDCReadiness(obligations []EDCObligation, results []EDCObligationResult) EDCReadiness {
 	required := make(map[string]bool, len(obligations))
-	for _, obligation := range obligations { required[obligation.ID] = obligation.Required }
+	for _, obligation := range obligations {
+		required[obligation.ID] = obligation.Required
+	}
 	hasFailure, hasUnknown, hasWarning := false, false, false
 	for _, result := range results {
 		if !required[result.ObligationID] {
-			if result.Status != EDCStatusSatisfied { hasWarning = true }
+			if result.Status != EDCStatusSatisfied {
+				hasWarning = true
+			}
 			continue
 		}
 		switch result.Status {
@@ -255,8 +264,14 @@ func deriveEDCReadiness(obligations []EDCObligation, results []EDCObligationResu
 			hasFailure = true
 		}
 	}
-	if hasUnknown { return EDCIndeterminate }
-	if hasFailure { return EDCNotReady }
-	if hasWarning { return EDCReadyWithWarn }
+	if hasUnknown {
+		return EDCIndeterminate
+	}
+	if hasFailure {
+		return EDCNotReady
+	}
+	if hasWarning {
+		return EDCReadyWithWarn
+	}
 	return EDCReady
 }
