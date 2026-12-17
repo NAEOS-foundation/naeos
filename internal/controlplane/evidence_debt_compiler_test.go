@@ -83,7 +83,7 @@ func TestCompileEvidenceFailedCheck(t *testing.T) {
 	event.Metadata["result"] = "FAILED"
 	events := edcTestLedger(now, event)
 	set := edcBaseSet()
-	set.Obligations = []EDCObligation{{ID: "test-check", EventType: "EDC_CHECK", Required: true, RequireExecutionBinding: true, FailureMetadataKey: "result", FailureMetadataValue: "FAILED"}}
+	set.Obligations = []EDCObligation{{ID: "test-check", EventType: "EDC_CHECK", Required: true, RequireExecutionBinding: true, OutcomeMetadataKey: "result", SuccessMetadataValue: "PASSED", FailureMetadataValue: "FAILED"}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
 	if err != nil { t.Fatal(err) }
 	if got.Results[0].Status != EDCStatusFailed || got.Readiness != EDCNotReady {
