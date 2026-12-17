@@ -147,8 +147,8 @@ func f09Intent(now time.Time) ReconciliationIntent {
 	return ReconciliationIntent{
 		ID: "intent-1", Principal: f09Principal(), EntitlementID: "entitlement-1",
 		EntitlementVersion: 3, DecisionID: "decision-1", Binding: f09Binding(),
-		Rationale     : "Verified provider evidence supports manual disposition.",
-		EvidenceRef   : "evidence://immutable/record-1",
+		Rationale:      "Verified provider evidence supports manual disposition.",
+		EvidenceRef:    "evidence://immutable/record-1",
 		EvidenceSHA256: strings.Repeat("a", 64), CreatedAt: now,
 		CorrelationID: "correlation-1", CausationID: "cause-1",
 	}
