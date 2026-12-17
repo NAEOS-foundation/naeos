@@ -58,10 +58,16 @@ func TestCompileEvidenceCompleteBaseline(t *testing.T) {
 		{ID: "observation", EventType: "SIDE_EFFECT_OBSERVED", Required: true, RequireExecutionBinding: true},
 	}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
-	if err != nil { t.Fatal(err) }
-	if !got.SourceVerified || got.Readiness != EDCReady { t.Fatalf("expected verified READY, got %+v", got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.SourceVerified || got.Readiness != EDCReady {
+		t.Fatalf("expected verified READY, got %+v", got)
+	}
 	for _, result := range got.Results {
-		if result.Status != EDCStatusSatisfied { t.Fatalf("obligation %s: expected SATISFIED, got %+v", result.ObligationID, result) }
+		if result.Status != EDCStatusSatisfied {
+			t.Fatalf("obligation %s: expected SATISFIED, got %+v", result.ObligationID, result)
+		}
 	}
 }
 
@@ -71,7 +77,9 @@ func TestCompileEvidenceMissingRequiredCheck(t *testing.T) {
 	set := edcBaseSet()
 	set.Obligations = []EDCObligation{{ID: "observation", EventType: "SIDE_EFFECT_OBSERVED", Required: true, RequireExecutionBinding: true}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Results[0].Status != EDCStatusMissing || got.Readiness != EDCNotReady {
 		t.Fatalf("expected MISSING/NOT_READY, got %+v", got)
 	}
@@ -85,7 +93,9 @@ func TestCompileEvidenceFailedCheck(t *testing.T) {
 	set := edcBaseSet()
 	set.Obligations = []EDCObligation{{ID: "test-check", EventType: "EDC_CHECK", Required: true, RequireExecutionBinding: true, OutcomeMetadataKey: "result", SuccessMetadataValue: "PASSED", FailureMetadataValue: "FAILED"}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Results[0].Status != EDCStatusFailed || got.Readiness != EDCNotReady {
 		t.Fatalf("expected FAILED/NOT_READY, got %+v", got)
 	}
@@ -97,7 +107,9 @@ func TestCompileEvidenceAmbiguousOutcome(t *testing.T) {
 	set := edcBaseSet()
 	set.Obligations = []EDCObligation{{ID: "terminal", EventType: "EXECUTION_COMPLETED", Required: true, IndeterminateEventType: "EXECUTION_STARTED"}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Results[0].Status != EDCStatusUnknown || got.Readiness != EDCIndeterminate {
 		t.Fatalf("expected UNKNOWN/INDETERMINATE, got %+v", got)
 	}
@@ -113,7 +125,9 @@ func TestCompileEvidenceStaleEvidence(t *testing.T) {
 	set := edcBaseSet()
 	set.Obligations = []EDCObligation{{ID: "observation", EventType: "SIDE_EFFECT_OBSERVED", Required: true, RequireExecutionBinding: true, MaxAge: time.Hour}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: ledger.Events()}, set, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Results[0].Status != EDCStatusStale || got.Readiness != EDCNotReady {
 		t.Fatalf("expected STALE/NOT_READY, got %+v", got)
 	}
@@ -127,7 +141,9 @@ func TestCompileEvidenceRejectsUnattributableEffect(t *testing.T) {
 	set := edcBaseSet()
 	set.Obligations = []EDCObligation{{ID: "observation", EventType: "SIDE_EFFECT_OBSERVED", Required: true, RequireExecutionBinding: true}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Results[0].Status != EDCStatusUnattributable || got.Readiness != EDCNotReady {
 		t.Fatalf("expected UNATTRIBUTABLE/NOT_READY, got %+v", got)
 	}
@@ -137,7 +153,9 @@ func TestCompileEvidenceSourceFailureIsUnknown(t *testing.T) {
 	set := edcBaseSet()
 	set.Obligations = []EDCObligation{{ID: "observation", EventType: "SIDE_EFFECT_OBSERVED", Required: true}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{err: errors.New("ledger offline")}, set, time.Now().UTC())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Results[0].Status != EDCStatusUnknown || got.Readiness != EDCIndeterminate || got.SourceVerified {
 		t.Fatalf("source failure must be UNKNOWN/INDETERMINATE, got %+v", got)
 	}
@@ -150,7 +168,9 @@ func TestCompileEvidenceRejectsTamperedLedgerSnapshot(t *testing.T) {
 	set := edcBaseSet()
 	set.Obligations = []EDCObligation{{ID: "observation", EventType: "SIDE_EFFECT_OBSERVED", Required: true}}
 	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Results[0].Status != EDCStatusUnknown || got.Readiness != EDCIndeterminate {
 		t.Fatalf("tampered source must be UNKNOWN/INDETERMINATE, got %+v", got)
 	}
