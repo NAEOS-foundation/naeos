@@ -74,16 +74,16 @@ type EDCObligationResult struct {
 
 // EDCCompilation is a read-only assessment; it is not an authorization decision.
 type EDCCompilation struct {
-	ObligationSetID      string
-	ObligationSetVersion string
-	DecisionID           string
-	ExecutionID          string
-	ArtifactHash         string
-	Readiness            EDCReadiness
-	Results              []EDCObligationResult
-	SnapshotIntegrityValid       bool
-	SourceError          string
-	CompiledAt           time.Time
+	ObligationSetID        string
+	ObligationSetVersion   string
+	DecisionID             string
+	ExecutionID            string
+	ArtifactHash           string
+	Readiness              EDCReadiness
+	Results                []EDCObligationResult
+	SnapshotIntegrityValid bool
+	SourceError            string
+	CompiledAt             time.Time
 }
 
 // CompileEvidence evaluates an obligation set against an authoritative,
