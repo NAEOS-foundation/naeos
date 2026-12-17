@@ -50,6 +50,7 @@ type EDCObligation struct {
 	FailureMetadataValue    string
 	IndeterminateEventType  string
 	RequireExecutionBinding bool
+	RequirePolicyBinding    bool
 }
 
 // EDCObligationSet is a versioned, execution-scoped set of evidence duties.
@@ -198,6 +199,28 @@ func evaluateEDCObligation(events []LedgerEvent, set EDCObligationSet, obligatio
 		if set.ArtifactHash != "" && event.ArtifactHash != set.ArtifactHash {
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusConflicting,
 				SourceEventIDs: []string{event.ID}, Reason: "event artifact hash differs from obligation-set artifact"}
+		}
+		if obligation.RequirePolicyBinding {
+			policyID := event.Metadata["policy_id"]
+			if set.PolicyID == "" || policyID == "" {
+				return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusUnknown,
+					SourceEventIDs: []string{event.ID}, Reason: "required policy identity is absent"}
+			}
+			if policyID != set.PolicyID {
+				return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusConflicting,
+					SourceEventIDs: []string{event.ID}, Reason: "event policy id differs from obligation-set policy"}
+			}
+			if set.PolicyVersion != "" {
+				policyVersion := event.Metadata["policy_version"]
+				if policyVersion == "" {
+					return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusUnknown,
+						SourceEventIDs: []string{event.ID}, Reason: "required policy version is absent"}
+				}
+				if policyVersion != set.PolicyVersion {
+					return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusConflicting,
+						SourceEventIDs: []string{event.ID}, Reason: "event policy version differs from obligation-set policy"}
+				}
+			}
 		}
 		if set.PolicyID != "" && event.Metadata["policy_id"] != "" && event.Metadata["policy_id"] != set.PolicyID {
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusConflicting,
