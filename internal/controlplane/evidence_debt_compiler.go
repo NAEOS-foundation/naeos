@@ -222,8 +222,18 @@ func evaluateEDCObligation(events []LedgerEvent, set EDCObligationSet, obligatio
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusStale,
 				SourceEventIDs: ids, Reason: "evidence is outside the configured freshness window"}
 		}
-		if obligation.FailureMetadataKey != "" &&
-			event.Metadata[obligation.FailureMetadataKey] == obligation.FailureMetadataValue {
+		if obligation.OutcomeMetadataKey != "" {
+			outcome := event.Metadata[obligation.OutcomeMetadataKey]
+			if outcome == obligation.FailureMetadataValue {
+				return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusFailed,
+					SourceEventIDs: ids, Reason: "event carries the configured failed-check outcome"}
+			}
+			if obligation.SuccessMetadataValue == "" || outcome != obligation.SuccessMetadataValue {
+				return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusUnknown,
+					SourceEventIDs: ids, Reason: "check outcome is absent or not recognized"}
+			}
+		}
+		if false {
 			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusFailed,
 				SourceEventIDs: ids, Reason: "event carries the configured failed-check outcome"}
 		}
