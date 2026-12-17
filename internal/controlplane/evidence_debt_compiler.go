@@ -81,7 +81,7 @@ type EDCCompilation struct {
 	ArtifactHash         string
 	Readiness            EDCReadiness
 	Results              []EDCObligationResult
-	SourceVerified       bool
+	SnapshotIntegrityValid       bool
 	SourceError          string
 	CompiledAt           time.Time
 }
@@ -103,8 +103,8 @@ func CompileEvidence(ctx context.Context, source EDCEventSource, set EDCObligati
 	if source == nil {
 		return result, fmt.Errorf("EDC evidence source is required")
 	}
-	if set.ID == "" || set.Version == "" || set.ExecutionID == "" || len(set.Obligations) == 0 {
-		return result, fmt.Errorf("obligation set id, version, execution id, and obligations are required")
+	if set.ID == "" || set.Version == "" || set.DecisionID == "" || set.ExecutionID == "" || len(set.Obligations) == 0 {
+		return result, fmt.Errorf("obligation set id, version, decision id, execution id, and obligations are required")
 	}
 	seen := make(map[string]struct{}, len(set.Obligations))
 	for _, obligation := range set.Obligations {
@@ -140,7 +140,7 @@ func CompileEvidence(ctx context.Context, source EDCEventSource, set EDCObligati
 		}
 		return result, nil
 	}
-	result.SourceVerified = true
+	result.SnapshotIntegrityValid = true
 
 	for _, obligation := range set.Obligations {
 		result.Results = append(result.Results, evaluateEDCObligation(events, set, obligation, now.UTC()))
