@@ -165,6 +165,7 @@ type ReconciliationIntent struct {
 // is trusted.
 type ReconciliationIntentValidationContext struct {
 	ServerCreatedAt    time.Time
+	Principal          CanonicalPrincipalKey
 	EntitlementID      string
 	EntitlementVersion uint64
 	DecisionID         string
@@ -183,6 +184,9 @@ func ValidateReconciliationIntent(
 ) error {
 	if err := intent.Principal.Validate(); err != nil {
 		return fmt.Errorf("%w: %w", ErrReconciliationIntentInvalid, err)
+	}
+	if err := context.Principal.Validate(); err != nil {
+		return fmt.Errorf("%w: trusted principal is invalid: %w", ErrReconciliationIntentInvalid, err)
 	}
 	if !validRequiredIdentifier(intent.ID) ||
 		!validRequiredIdentifier(intent.EntitlementID) ||
@@ -223,7 +227,8 @@ func ValidateReconciliationIntent(
 		!validRequiredIdentifier(context.EvidenceRef) {
 		return fmt.Errorf("%w: trusted validation context is incomplete or timestamp differs", ErrReconciliationIntentInvalid)
 	}
-	if intent.EntitlementID != context.EntitlementID ||
+	if intent.Principal != context.Principal ||
+		intent.EntitlementID != context.EntitlementID ||
 		intent.EntitlementVersion != context.EntitlementVersion ||
 		intent.DecisionID != context.DecisionID ||
 		intent.Binding != context.Binding ||
