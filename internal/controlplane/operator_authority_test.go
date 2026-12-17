@@ -47,19 +47,19 @@ func TestCanonicalPrincipalRequiresCompleteHumanIdentity(t *testing.T) {
 		t.Fatal("empty ClientID must be preserved")
 	}
 	tests := map[string]func(*CanonicalPrincipalKey){
-		"missing issuer":              func(p *CanonicalPrincipalKey) { p.Issuer = "" },
-		"missing audience":            func(p *CanonicalPrincipalKey) { p.Audience = "" },
-		"missing profile":             func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
-		"missing subject":             func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
-		"missing kind":                func(p *CanonicalPrincipalKey) { p.PrincipalKind = "" },
-		"service principal":           func(p *CanonicalPrincipalKey) { p.PrincipalKind = "service" },
-		"agent principal":             func(p *CanonicalPrincipalKey) { p.PrincipalKind = "agent" },
-		"issuer leading whitespace":   func(p *CanonicalPrincipalKey) { p.Issuer = " " + p.Issuer },
-		"audience trailing whitespace":func(p *CanonicalPrincipalKey) { p.Audience += " " },
-		"profile leading whitespace":  func(p *CanonicalPrincipalKey) { p.TokenProfileID = " " + p.TokenProfileID },
-		"subject trailing whitespace": func(p *CanonicalPrincipalKey) { p.SubjectID += " " },
-		"kind whitespace":             func(p *CanonicalPrincipalKey) { p.PrincipalKind += " " },
-		"client whitespace":           func(p *CanonicalPrincipalKey) { p.ClientID = " " + p.ClientID },
+		"missing issuer":               func(p *CanonicalPrincipalKey) { p.Issuer = "" },
+		"missing audience":             func(p *CanonicalPrincipalKey) { p.Audience = "" },
+		"missing profile":              func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
+		"missing subject":              func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
+		"missing kind":                 func(p *CanonicalPrincipalKey) { p.PrincipalKind = "" },
+		"service principal":            func(p *CanonicalPrincipalKey) { p.PrincipalKind = "service" },
+		"agent principal":              func(p *CanonicalPrincipalKey) { p.PrincipalKind = "agent" },
+		"issuer leading whitespace":    func(p *CanonicalPrincipalKey) { p.Issuer = " " + p.Issuer },
+		"audience trailing whitespace": func(p *CanonicalPrincipalKey) { p.Audience += " " },
+		"profile leading whitespace":   func(p *CanonicalPrincipalKey) { p.TokenProfileID = " " + p.TokenProfileID },
+		"subject trailing whitespace":  func(p *CanonicalPrincipalKey) { p.SubjectID += " " },
+		"kind whitespace":              func(p *CanonicalPrincipalKey) { p.PrincipalKind += " " },
+		"client whitespace":            func(p *CanonicalPrincipalKey) { p.ClientID = " " + p.ClientID },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -82,20 +82,52 @@ func TestValidateOperatorEntitlementAcceptsExactActiveBinding(t *testing.T) {
 func TestValidateOperatorEntitlementFailsClosed(t *testing.T) {
 	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	tests := map[string]func(*OperatorEntitlement, *CanonicalPrincipalKey, *ReconciliationAuthorityBinding, *time.Time, *uint64){
-		"wrong tenant": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { b.TenantID = "tenant-2" },
-		"wrong execution": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { b.ExecutionID = "execution-2" },
-		"wrong action": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { b.Action = "execution.delete" },
-		"wrong attempt": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { b.AttemptID = "attempt-2" },
-		"wrong principal": func(_ *OperatorEntitlement, p *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { p.SubjectID = "spoofed" },
-		"missing permission": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { e.Permission = "naeos:read" },
-		"inactive": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { e.Status = "suspended" },
-		"revoked": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { revoked := now.Add(-time.Second); e.RevokedAt = &revoked },
-		"not yet valid": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { e.NotBefore = now.Add(time.Second) },
-		"expired": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { e.ExpiresAt = now },
-		"missing version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) { e.Version = 0; *v = 0 },
-		"stale positive version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) { e.Version = 3; *v = 4 },
-		"future positive version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) { e.Version = 4; *v = 3 },
-		"entitlement ID whitespace": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) { e.ID += " " },
+		"wrong tenant": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			b.TenantID = "tenant-2"
+		},
+		"wrong execution": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			b.ExecutionID = "execution-2"
+		},
+		"wrong action": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			b.Action = "execution.delete"
+		},
+		"wrong attempt": func(_ *OperatorEntitlement, _ *CanonicalPrincipalKey, b *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			b.AttemptID = "attempt-2"
+		},
+		"wrong principal": func(_ *OperatorEntitlement, p *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			p.SubjectID = "spoofed"
+		},
+		"missing permission": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			e.Permission = "naeos:read"
+		},
+		"inactive": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			e.Status = "suspended"
+		},
+		"revoked": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			revoked := now.Add(-time.Second)
+			e.RevokedAt = &revoked
+		},
+		"not yet valid": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			e.NotBefore = now.Add(time.Second)
+		},
+		"expired": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			e.ExpiresAt = now
+		},
+		"missing version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) {
+			e.Version = 0
+			*v = 0
+		},
+		"stale positive version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) {
+			e.Version = 3
+			*v = 4
+		},
+		"future positive version": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, v *uint64) {
+			e.Version = 4
+			*v = 3
+		},
+		"entitlement ID whitespace": func(e *OperatorEntitlement, _ *CanonicalPrincipalKey, _ *ReconciliationAuthorityBinding, _ *time.Time, _ *uint64) {
+			e.ID += " "
+		},
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -115,8 +147,8 @@ func f09Intent(now time.Time) ReconciliationIntent {
 	return ReconciliationIntent{
 		ID: "intent-1", Principal: f09Principal(), EntitlementID: "entitlement-1",
 		EntitlementVersion: 3, DecisionID: "decision-1", Binding: f09Binding(),
-		Rationale: "Verified provider evidence supports manual disposition.",
-		EvidenceRef: "evidence://immutable/record-1",
+		Rationale     : "Verified provider evidence supports manual disposition.",
+		EvidenceRef   : "evidence://immutable/record-1",
 		EvidenceSHA256: strings.Repeat("a", 64), CreatedAt: now,
 		CorrelationID: "correlation-1", CausationID: "cause-1",
 	}
@@ -137,25 +169,25 @@ func TestValidateReconciliationIntentRequiresCompleteAuditablePayload(t *testing
 		t.Fatalf("valid intent rejected: %v", err)
 	}
 	tests := map[string]func(*ReconciliationIntent){
-		"missing actor": func(i *ReconciliationIntent) { i.Principal.SubjectID = "" },
-		"non-human actor": func(i *ReconciliationIntent) { i.Principal.PrincipalKind = "service" },
-		"missing entitlement": func(i *ReconciliationIntent) { i.EntitlementID = "" },
+		"missing actor":               func(i *ReconciliationIntent) { i.Principal.SubjectID = "" },
+		"non-human actor":             func(i *ReconciliationIntent) { i.Principal.PrincipalKind = "service" },
+		"missing entitlement":         func(i *ReconciliationIntent) { i.EntitlementID = "" },
 		"missing entitlement version": func(i *ReconciliationIntent) { i.EntitlementVersion = 0 },
-		"missing decision": func(i *ReconciliationIntent) { i.DecisionID = "" },
-		"missing tenant": func(i *ReconciliationIntent) { i.Binding.TenantID = "" },
-		"missing execution": func(i *ReconciliationIntent) { i.Binding.ExecutionID = "" },
-		"missing action": func(i *ReconciliationIntent) { i.Binding.Action = "" },
-		"missing attempt": func(i *ReconciliationIntent) { i.Binding.AttemptID = "" },
-		"missing rationale": func(i *ReconciliationIntent) { i.Rationale = "" },
-		"oversized rationale": func(i *ReconciliationIntent) { i.Rationale = strings.Repeat("x", 1025) },
-		"missing evidence reference": func(i *ReconciliationIntent) { i.EvidenceRef = "" },
-		"invalid evidence digest": func(i *ReconciliationIntent) { i.EvidenceSHA256 = "not-a-digest" },
-		"uppercase evidence digest": func(i *ReconciliationIntent) { i.EvidenceSHA256 = strings.Repeat("A", 64) },
-		"missing correlation": func(i *ReconciliationIntent) { i.CorrelationID = "" },
-		"missing causation": func(i *ReconciliationIntent) { i.CausationID = "" },
-		"missing timestamp": func(i *ReconciliationIntent) { i.CreatedAt = time.Time{} },
-		"future timestamp": func(i *ReconciliationIntent) { i.CreatedAt = now.Add(time.Second) },
-		"backdated timestamp": func(i *ReconciliationIntent) { i.CreatedAt = now.Add(-time.Second) },
+		"missing decision":            func(i *ReconciliationIntent) { i.DecisionID = "" },
+		"missing tenant":              func(i *ReconciliationIntent) { i.Binding.TenantID = "" },
+		"missing execution":           func(i *ReconciliationIntent) { i.Binding.ExecutionID = "" },
+		"missing action":              func(i *ReconciliationIntent) { i.Binding.Action = "" },
+		"missing attempt":             func(i *ReconciliationIntent) { i.Binding.AttemptID = "" },
+		"missing rationale":           func(i *ReconciliationIntent) { i.Rationale = "" },
+		"oversized rationale":         func(i *ReconciliationIntent) { i.Rationale = strings.Repeat("x", 1025) },
+		"missing evidence reference":  func(i *ReconciliationIntent) { i.EvidenceRef = "" },
+		"invalid evidence digest":     func(i *ReconciliationIntent) { i.EvidenceSHA256 = "not-a-digest" },
+		"uppercase evidence digest":   func(i *ReconciliationIntent) { i.EvidenceSHA256 = strings.Repeat("A", 64) },
+		"missing correlation":         func(i *ReconciliationIntent) { i.CorrelationID = "" },
+		"missing causation":           func(i *ReconciliationIntent) { i.CausationID = "" },
+		"missing timestamp":           func(i *ReconciliationIntent) { i.CreatedAt = time.Time{} },
+		"future timestamp":            func(i *ReconciliationIntent) { i.CreatedAt = now.Add(time.Second) },
+		"backdated timestamp":         func(i *ReconciliationIntent) { i.CreatedAt = now.Add(-time.Second) },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -171,19 +203,41 @@ func TestValidateReconciliationIntentRequiresCompleteAuditablePayload(t *testing
 func TestValidateReconciliationIntentRejectsMismatchedAuthoritativeReferences(t *testing.T) {
 	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	tests := map[string]func(*ReconciliationIntent, *ReconciliationIntentValidationContext){
-		"entitlement ID": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EntitlementID = "entitlement-other" },
+		"entitlement ID": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.EntitlementID = "entitlement-other"
+		},
 		"entitlement version": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EntitlementVersion = 4 },
-		"decision": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.DecisionID = "decision-other" },
-		"tenant binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Binding.TenantID = "tenant-other" },
-		"execution binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Binding.ExecutionID = "execution-other" },
-		"action binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Binding.Action = "execution.cancel" },
-		"attempt binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Binding.AttemptID = "attempt-other" },
-		"evidence reference": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EvidenceRef = "evidence://other" },
-		"evidence digest": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EvidenceSHA256 = strings.Repeat("b", 64) },
-		"server timestamp": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.ServerCreatedAt = now.Add(time.Second) },
-		"authoritative principal mismatch": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Principal.SubjectID = "different-subject" },
+		"decision": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.DecisionID = "decision-other"
+		},
+		"tenant binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.Binding.TenantID = "tenant-other"
+		},
+		"execution binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.Binding.ExecutionID = "execution-other"
+		},
+		"action binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.Binding.Action = "execution.cancel"
+		},
+		"attempt binding": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.Binding.AttemptID = "attempt-other"
+		},
+		"evidence reference": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.EvidenceRef = "evidence://other"
+		},
+		"evidence digest": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.EvidenceSHA256 = strings.Repeat("b", 64)
+		},
+		"server timestamp": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.ServerCreatedAt = now.Add(time.Second)
+		},
+		"authoritative principal mismatch": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.Principal.SubjectID = "different-subject"
+		},
 		"invalid authoritative principal": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Principal.SubjectID = "" },
-		"missing server timestamp": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.ServerCreatedAt = time.Time{} },
+		"missing server timestamp": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) {
+			c.ServerCreatedAt = time.Time{}
+		},
 		"missing expected version": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EntitlementVersion = 0 },
 	}
 	for name, mutate := range tests {
