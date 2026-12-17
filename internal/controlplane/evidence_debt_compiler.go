@@ -224,7 +224,7 @@ func evaluateEDCObligation(events []LedgerEvent, set EDCObligationSet, obligatio
 		}
 		if obligation.OutcomeMetadataKey != "" {
 			outcome := event.Metadata[obligation.OutcomeMetadataKey]
-			if outcome == obligation.FailureMetadataValue {
+			if obligation.FailureMetadataValue != "" && outcome == obligation.FailureMetadataValue {
 				return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusFailed,
 					SourceEventIDs: ids, Reason: "event carries the configured failed-check outcome"}
 			}
@@ -232,10 +232,6 @@ func evaluateEDCObligation(events []LedgerEvent, set EDCObligationSet, obligatio
 				return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusUnknown,
 					SourceEventIDs: ids, Reason: "check outcome is absent or not recognized"}
 			}
-		}
-		if false {
-			return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusFailed,
-				SourceEventIDs: ids, Reason: "event carries the configured failed-check outcome"}
 		}
 	}
 	return EDCObligationResult{ObligationID: obligation.ID, Status: EDCStatusSatisfied,
