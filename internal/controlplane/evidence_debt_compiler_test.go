@@ -61,7 +61,7 @@ func TestCompileEvidenceCompleteBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.SourceVerified || got.Readiness != EDCReady {
+	if !got.SnapshotIntegrityValid || got.Readiness != EDCReady {
 		t.Fatalf("expected verified READY, got %+v", got)
 	}
 	for _, result := range got.Results {
@@ -156,7 +156,7 @@ func TestCompileEvidenceSourceFailureIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Results[0].Status != EDCStatusUnknown || got.Readiness != EDCIndeterminate || got.SourceVerified {
+	if got.Results[0].Status != EDCStatusUnknown || got.Readiness != EDCIndeterminate || got.SnapshotIntegrityValid {
 		t.Fatalf("source failure must be UNKNOWN/INDETERMINATE, got %+v", got)
 	}
 }
