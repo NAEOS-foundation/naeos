@@ -209,3 +209,45 @@ func TestCompileEvidenceRejectsTamperedLedgerSnapshot(t *testing.T) {
 		t.Fatalf("tampered source must be UNKNOWN/INDETERMINATE, got %+v", got)
 	}
 }
+
+
+func TestCompileEvidenceIgnoresCrossExecutionEventWhenExactEvidenceExists(t *testing.T) {
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	exact := edcEvent("SIDE_EFFECT_OBSERVED")
+	other := edcEvent("SIDE_EFFECT_OBSERVED")
+	other.ExecutionID = "EXEC-OTHER"
+	events := edcTestLedger(now, other, exact)
+	set := edcBaseSet()
+	set.Obligations = []EDCObligation{{ID: "observation", EventType: "SIDE_EFFECT_OBSERVED", Required: true, RequireExecutionBinding: true}}
+
+	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Results[0].Status != EDCStatusSatisfied || len(got.Results[0].SourceEventIDs) != 1 {
+		t.Fatalf("cross-execution event must not contaminate exact evidence, got %+v", got.Results[0])
+	}
+}
+
+func TestCompileEvidenceRejectsMixedDuplicateOutcomes(t *testing.T) {
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	passed := edcEvent("EDC_CHECK")
+	passed.Metadata["result"] = "PASSED"
+	failed := edcEvent("EDC_CHECK")
+	failed.Metadata["result"] = "FAILED"
+	events := edcTestLedger(now, passed, failed)
+	set := edcBaseSet()
+	set.Obligations = []EDCObligation{{
+		ID: "test-check", EventType: "EDC_CHECK", Required: true,
+		RequireExecutionBinding: true, OutcomeMetadataKey: "result",
+		SuccessMetadataValue: "PASSED", FailureMetadataValue: "FAILED",
+	}}
+
+	got, err := CompileEvidence(context.Background(), edcTestSource{events: events}, set, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Results[0].Status != EDCStatusFailed || got.Readiness != EDCNotReady {
+		t.Fatalf("mixed duplicate outcomes must fail closed as FAILED/NOT_READY, got %+v", got)
+	}
+}
