@@ -46,7 +46,7 @@ func TestCanonicalPrincipalRequiresCompleteHumanIdentity(t *testing.T) {
 	if got := (CanonicalPrincipalKey{Issuer: valid.Issuer, Audience: valid.Audience, TokenProfileID: valid.TokenProfileID, PrincipalKind: valid.PrincipalKind, SubjectID: valid.SubjectID}); got.ClientID != "" {
 		t.Fatal("empty ClientID must be preserved")
 	}
-	for name, mutate := range map[string]func(*CanonicalPrincipalKey){
+	tests := map[string]func(*CanonicalPrincipalKey){
 		"missing issuer": func(p *CanonicalPrincipalKey) { p.Issuer = "" },
 		"missing audience": func(p *CanonicalPrincipalKey) { p.Audience = "" },
 		"missing profile": func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
@@ -123,7 +123,8 @@ func f09Intent(now time.Time) ReconciliationIntent {
 
 func f09IntentContext(now time.Time) ReconciliationIntentValidationContext {
 	return ReconciliationIntentValidationContext{
-		ServerCreatedAt: now, EntitlementID: "entitlement-1", EntitlementVersion: 3,
+		ServerCreatedAt: now, Principal: f09Principal(),
+		EntitlementID: "entitlement-1", EntitlementVersion: 3,
 		DecisionID: "decision-1", Binding: f09Binding(),
 		EvidenceRef: "evidence://immutable/record-1", EvidenceSHA256: strings.Repeat("a", 64),
 	}
@@ -179,6 +180,8 @@ func TestValidateReconciliationIntentRejectsMismatchedAuthoritativeReferences(t 
 		"evidence reference": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EvidenceRef = "evidence://other" },
 		"evidence digest": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EvidenceSHA256 = strings.Repeat("b", 64) },
 		"server timestamp": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.ServerCreatedAt = now.Add(time.Second) },
+		"authoritative principal mismatch": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Principal.SubjectID = "different-subject" },
+		"invalid authoritative principal": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.Principal.SubjectID = "" },
 		"missing server timestamp": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.ServerCreatedAt = time.Time{} },
 		"missing expected version": func(i *ReconciliationIntent, c *ReconciliationIntentValidationContext) { c.EntitlementVersion = 0 },
 	}
