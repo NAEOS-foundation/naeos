@@ -5,10 +5,10 @@ package controlplane
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/NAEOS-foundation/naeos/internal/api"
 )
 
@@ -18,30 +18,64 @@ func TestNewPostgresPrincipalBindingRepositoryRejectsNilDB(t *testing.T) {
 	}
 }
 
-func TestResolveAgentBindingFailsClosedForInvalidPrincipal(t *testing.T) {
-	repo := &PostgresPrincipalBindingRepository{}
+func TestResolveAgentBindingRejectsUnavailableRepository(t *testing.T) {
+	var repo *PostgresPrincipalBindingRepository
 	_, err := repo.ResolveAgentBinding(context.Background(), api.CanonicalPrincipal{}, "agent-1")
 	if !errors.Is(err, ErrPrincipalBindingUnavailable) {
-		t.Fatalf("expected unavailable error for nil repository DB, got %v", err)
+		t.Fatalf("nil repository error = %v", err)
 	}
 
-	db, err := NewPostgresPrincipalBindingRepositoryForTest()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.ResolveAgentBinding(context.Background(), api.CanonicalPrincipal{}, "agent-1")
-	if !errors.Is(err, ErrPrincipalBindingInvalid) {
-		t.Fatalf("expected invalid-principal error, got %v", err)
-	}
-	_, err = db.ResolveAgentBinding(context.Background(), api.CanonicalPrincipal{}, " agent-1 ")
-	if !errors.Is(err, ErrPrincipalBindingInvalid) {
-		t.Fatalf("expected invalid-agent error, got %v", err)
+	repo = &PostgresPrincipalBindingRepository{}
+	_, err = repo.ResolveAgentBinding(context.Background(), api.CanonicalPrincipal{}, "agent-1")
+	if !errors.Is(err, ErrPrincipalBindingUnavailable) {
+		t.Fatalf("nil DB error = %v", err)
 	}
 }
 
-// NewPostgresPrincipalBindingRepositoryForTest supplies a real, inert SQL handle
-// without introducing a second mock dependency; the invalid-principal checks
-// must return before any query is attempted.
-func NewPostgresPrincipalBindingRepositoryForTest() (*PostgresPrincipalBindingRepository, error) {
-	return NewPostgresPrincipalBindingRepository(&sql.DB{})
+func TestResolveAgentBindingRejectsInvalidPrincipalAndTargetBeforeQuery(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	repo, err := NewPostgresPrincipalBindingRepository(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = repo.ResolveAgentBinding(context.Background(), api.CanonicalPrincipal{}, "agent-1")
+	if !errors.Is(err, ErrPrincipalBindingInvalid) {
+		t.Fatalf("invalid principal error = %v", err)
+	}
+
+	_, err = repo.ResolveAgentBinding(context.Background(), api.CanonicalPrincipal{}, "")
+	if !errors.Is(err, ErrPrincipalBindingInvalid) {
+		t.Fatalf("empty agent ID error = %v", err)
+	}
+
+	_, err = repo.ResolveAgentBinding(context.Background(), api.CanonicalPrincipal{}, " agent-1 ")
+	if !errors.Is(err, ErrPrincipalBindingInvalid) {
+		t.Fatalf("non-canonical agent ID error = %v", err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("invalid inputs unexpectedly reached database: %v", err)
+	}
+}
+
+func TestPrincipalBindingRepositoryConstructorAcceptsSQLHandle(t *testing.T) {
+	db, _, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	repo, err := NewPostgresPrincipalBindingRepository(db)
+	if err != nil {
+		t.Fatalf("constructor rejected valid SQL handle: %v", err)
+	}
+	if repo == nil || repo.db == nil {
+		t.Fatal("constructor returned repository without database handle")
+	}
 }
