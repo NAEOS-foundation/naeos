@@ -8,12 +8,25 @@ import (
 	"testing"
 )
 
+func actorForEvent(eventType EventType) ActorKind {
+	switch eventType {
+	case EventActionProposed:
+		return ActorPrincipal
+	case EventAttemptOutcomeObserved, EventReconciliationObservationRecorded:
+		return ActorProvider
+	case EventOperatorResolutionRecorded:
+		return ActorOperator
+	default:
+		return ActorSystem
+	}
+}
+
 func validEvent(eventType EventType) Event {
 	return Event{
 		ID: "evt-1", ActionID: "act-1", TenantID: "tenant-1",
 		Principal: Principal{Issuer: "https://issuer.example", Subject: "user-1"},
 		Sequence:  1, SchemaVersion: SchemaVersionV2, Type: eventType,
-		ActorKind: ActorPrincipal, ActorRef: "actor-1",
+		ActorKind: actorForEvent(eventType), ActorRef: "actor-1",
 		IntentDigest: IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "digest-1"},
 	}
 }
@@ -90,6 +103,9 @@ func TestRetryRequiresAuthoritativeNonExecutionAndDistinctAttempt(t *testing.T) 
 		Principal:                         Principal{Issuer: "https://issuer.example", Subject: "user-1"},
 		IntentDigest:                      IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "digest-1"},
 		AdapterContractVersion:            "adapter-v1",
+		ProviderRef:                       "provider-1",
+		ExpectedAggregateVersion:          8,
+		FencingGeneration:                 12,
 		PriorOutcome:                      OutcomeDefiniteNotExecuted,
 		PreviousAttemptID:                 "attempt-1",
 		AuthoritativeNonExecutionEvidence: "evidence-1",
@@ -108,6 +124,29 @@ func TestRetryRequiresAuthoritativeNonExecutionAndDistinctAttempt(t *testing.T) 
 	if err := retry.Validate(); !IsCode(err, CodeUnknownOutcome) {
 		t.Fatalf("retry must use a distinct attempt ID: %v", err)
 	}
+}
+
+func withAuthorizationPrelude(events []Event) []Event {
+	proposal := validEvent(EventActionProposed)
+	proposal.ID = "evt-proposal"
+	proposal.Sequence = 1
+	authorization := validEvent(EventActionAuthorized)
+	authorization.ID = "evt-authorization"
+	authorization.Sequence = 2
+	authorization.DecisionRef = "decision-authorized"
+	out := []Event{proposal, authorization}
+	for _, event := range events {
+		event.Sequence += 2
+		if event.ExpectedAggregateVersion != 0 {
+			event.ExpectedAggregateVersion += 2
+		}
+		if event.Type == EventAttemptReserved || event.Type == EventFinalAuthorizationRevalidated || event.Type == EventDispatchBoundaryCommitted {
+			if event.AdapterContractVersion == "" { event.AdapterContractVersion = "adapter-v1" }
+			if event.ProviderRef == "" { event.ProviderRef = "provider-1" }
+		}
+		out = append(out, event)
+	}
+	return out
 }
 
 func TestDispatchOrderRequiresReservationAndRevalidation(t *testing.T) {
@@ -137,13 +176,13 @@ func TestDispatchOrderRequiresReservationAndRevalidation(t *testing.T) {
 	boundary.AdapterContractVersion = "adapter-v1"
 	boundary.ProviderRef = "provider-1"
 
-	if err := ValidateDispatchOrder([]Event{reserved, revalidated, boundary}, "act-1", "attempt-1", 7); err != nil {
+	if err := ValidateDispatchOrder(withAuthorizationPrelude([]Event{reserved, revalidated, boundary}), "act-1", "attempt-1", 7); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateDispatchOrder([]Event{revalidated, reserved, boundary}, "act-1", "attempt-1", 7); err == nil {
+	if err := ValidateDispatchOrder([]Event{revalidated, reserved, boundary}), "act-1", "attempt-1", 7); err == nil {
 		t.Fatal("expected reordered event stream to be rejected")
 	}
-	if err := ValidateDispatchOrder([]Event{reserved, boundary}, "act-1", "attempt-1", 7); err == nil {
+	if err := ValidateDispatchOrder([]Event{reserved, boundary}), "act-1", "attempt-1", 7); err == nil {
 		t.Fatal("expected incomplete event stream to be rejected")
 	}
 }
@@ -217,7 +256,7 @@ func TestDispatchOrderRejectsAdapterOrProviderDrift(t *testing.T) {
 	boundary.ProviderRef = "provider-1"
 
 	revalidated.ProviderRef = "provider-other"
-	if err := ValidateDispatchOrder([]Event{reserved, revalidated, boundary}, "act-1", "attempt-1", 7); err == nil {
+	if err := ValidateDispatchOrder([]Event{reserved, revalidated, boundary}), "act-1", "attempt-1", 7); err == nil {
 		t.Fatal("provider drift must be rejected")
 	}
 }
@@ -295,6 +334,82 @@ func TestTypedErrorWrapping(t *testing.T) {
 	}
 	if !IsCode(errors.Unwrap(wrapped), CodeUnavailable) {
 		t.Fatal("wrapped cause classification lost")
+	}
+}
+
+func TestEventActorKindIsBoundToEventType(t *testing.T) {
+	event := validEvent(EventActionAuthorized)
+	event.ActorKind = ActorPrincipal
+	if err := event.Validate(); !IsCode(err, CodeUnauthorized) {
+		t.Fatalf("principal must not self-assert authorization: %v", err)
+	}
+	event = validEvent(EventOperatorResolutionRecorded)
+	event.ActorKind = ActorSystem
+	event.ReconciliationID = "recon-1"
+	event.AttemptID = "attempt-1"
+	event.DecisionRef = "authority-1"
+	event.ReasonRef = "reason-1"
+	event.EvidenceRef = "evidence-1"
+	event.AdapterContractVersion = "adapter-v1"
+	event.ProviderRef = "provider-1"
+	event.ExpectedAggregateVersion = 5
+	event.FencingGeneration = 7
+	if err := event.Validate(); !IsCode(err, CodeUnauthorized) {
+		t.Fatalf("system actor must not impersonate operator resolution: %v", err)
+	}
+}
+
+func TestRetryRequiresProviderVersionAndFenceBinding(t *testing.T) {
+	retry := RetryAuthorization{
+		ActionID: "action-1", TenantID: "tenant-1",
+		Principal: Principal{Issuer: "issuer", Subject: "subject"},
+		IntentDigest: IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "digest"},
+		AdapterContractVersion: "adapter-v1", ProviderRef: "provider-1",
+		ExpectedAggregateVersion: 4, FencingGeneration: 9,
+		PriorOutcome: OutcomeDefiniteNotExecuted, PreviousAttemptID: "attempt-1",
+		AuthoritativeNonExecutionEvidence: "evidence-1", FreshDecision: "decision-1", NewAttemptID: "attempt-2",
+	}
+	if err := retry.Validate(); err != nil { t.Fatal(err) }
+	retry.ProviderRef = ""
+	if err := retry.Validate(); !IsCode(err, CodeIntegrityFailure) { t.Fatalf("missing provider must fail: %v", err) }
+}
+
+func TestReconciliationPrincipalCannotResolve(t *testing.T) {
+	binding := ReconciliationBinding{
+		ReconciliationID: "recon-1", ActionID: "action-1", AttemptID: "attempt-1",
+		TenantID: "tenant-1", Principal: Principal{Issuer: "issuer", Subject: "subject"},
+		IntentDigest: IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "digest"},
+		AdapterContractVersion: "adapter-v1", ProviderRef: "provider-1",
+		ExpectedAggregateVersion: 4, FencingGeneration: 8,
+		ActorKind: ActorPrincipal, ActorRef: "caller", AuthorityDecision: "decision-1",
+	}
+	command := ReconciliationResolutionCommand{Binding: binding, EvidenceRef: "validated-evidence"}
+	if err := command.Validate(); !IsCode(err, CodeUnauthorized) { t.Fatalf("principal must not resolve: %v", err) }
+	operator := OperatorResolutionCommand{Binding: binding, EvidenceRef: "evidence", ReasonRef: "reason"}
+	if err := operator.Validate(); !IsCode(err, CodeUnauthorized) { t.Fatalf("caller principal must not use operator path: %v", err) }
+}
+
+func TestDispatchOrderRequiresAuthorizationAndRejectsDenial(t *testing.T) {
+	reserved := validEvent(EventAttemptReserved)
+	reserved.AttemptID = "attempt-1"
+	reserved.FencingGeneration = 3
+	reserved.ExpectedAggregateVersion = 1
+	revalidated := validEvent(EventFinalAuthorizationRevalidated)
+	revalidated.ID = "evt-2"; revalidated.Sequence = 2; revalidated.AttemptID = "attempt-1"
+	revalidated.DecisionRef = "decision-1"; revalidated.FencingGeneration = 3; revalidated.ExpectedAggregateVersion = 2
+	boundary := validEvent(EventDispatchBoundaryCommitted)
+	boundary.ID = "evt-3"; boundary.Sequence = 3; boundary.AttemptID = "attempt-1"
+	boundary.FencingGeneration = 3; boundary.ExpectedAggregateVersion = 3
+	stream := withAuthorizationPrelude([]Event{reserved, revalidated, boundary})
+	stream[1].Type = EventActionDenied
+	stream[1].DecisionRef = "denial"
+	if err := ValidateDispatchOrder(stream, "act-1", "attempt-1", 3); err == nil {
+		t.Fatal("dispatch after denial must fail")
+	}
+	stream = withAuthorizationPrelude([]Event{reserved, revalidated, boundary})
+	stream[1].Type = EventActionProposed
+	if err := ValidateDispatchOrder(stream, "act-1", "attempt-1", 3); err == nil {
+		t.Fatal("duplicate proposal without authorization must fail")
 	}
 }
 

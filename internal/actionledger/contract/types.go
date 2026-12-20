@@ -123,6 +123,33 @@ type Event struct {
 	ProviderRef              string
 }
 
+// validateActorForEvent prevents a caller principal from being treated as
+// a policy engine, provider, system worker, or operator authority.
+func validateActorForEvent(eventType EventType, actor ActorKind) error {
+	allowed := false
+	switch eventType {
+	case EventActionProposed:
+		allowed = actor == ActorPrincipal
+	case EventActionAuthorized, EventActionDenied, EventAttemptReserved,
+		EventFinalAuthorizationRevalidated, EventDispatchBoundaryCommitted,
+		EventAttemptOutcomeAccepted, EventReconciliationEvidenceValidated,
+		EventReconciliationResolved:
+		allowed = actor == ActorSystem
+	case EventAttemptOutcomeObserved:
+		allowed = actor == ActorProvider || actor == ActorSystem
+	case EventReconciliationStarted, EventReconciliationInconclusive:
+		allowed = actor == ActorSystem || actor == ActorOperator
+	case EventReconciliationObservationRecorded:
+		allowed = actor == ActorProvider || actor == ActorSystem || actor == ActorOperator
+	case EventOperatorResolutionRecorded:
+		allowed = actor == ActorOperator
+	}
+	if !allowed {
+		return NewError(CodeUnauthorized, "actor kind is not permitted for event type", nil)
+	}
+	return nil
+}
+
 func (e Event) Validate() error {
 	if e.ID == "" || e.ActionID == "" || e.TenantID == "" || e.Sequence == 0 {
 		return NewError(CodeIntegrityFailure, "event identity, tenant, and positive sequence are required", nil)
@@ -136,13 +163,11 @@ func (e Event) Validate() error {
 	if err := e.IntentDigest.Validate(); err != nil {
 		return err
 	}
-	switch e.ActorKind {
-	case ActorPrincipal, ActorSystem, ActorOperator, ActorProvider:
-		if e.ActorRef == "" {
-			return NewError(CodeIntegrityFailure, "event actor reference is required", nil)
-		}
-	default:
-		return NewError(CodeIntegrityFailure, "unknown event actor kind", nil)
+	if e.ActorRef == "" {
+		return NewError(CodeIntegrityFailure, "event actor reference is required", nil)
+	}
+	if err := validateActorForEvent(e.Type, e.ActorKind); err != nil {
+		return err
 	}
 
 	switch e.Type {
@@ -266,6 +291,9 @@ type RetryAuthorization struct {
 	Principal                         Principal
 	IntentDigest                      IntentDigest
 	AdapterContractVersion            AdapterContractVersion
+	ProviderRef                       string
+	ExpectedAggregateVersion          uint64
+	FencingGeneration                 uint64
 	PriorOutcome                      AttemptOutcome
 	PreviousAttemptID                 AttemptID
 	AuthoritativeNonExecutionEvidence EvidenceRef
@@ -274,8 +302,9 @@ type RetryAuthorization struct {
 }
 
 func (r RetryAuthorization) Validate() error {
-	if r.ActionID == "" || r.TenantID == "" || r.AdapterContractVersion == "" {
-		return NewError(CodeIntegrityFailure, "retry requires action, tenant, and adapter contract binding", nil)
+	if r.ActionID == "" || r.TenantID == "" || r.AdapterContractVersion == "" ||
+		r.ProviderRef == "" || r.ExpectedAggregateVersion == 0 || r.FencingGeneration == 0 {
+		return NewError(CodeIntegrityFailure, "retry requires action, tenant, adapter/provider, expected aggregate version, and fencing binding", nil)
 	}
 	if err := r.Principal.Validate(); err != nil {
 		return err
@@ -307,6 +336,9 @@ func ValidateDispatchOrder(events []Event, action ActionID, attempt AttemptID, g
 	var (
 		expectedSequence uint64 = 1
 		scopeSet         bool
+		proposed         bool
+		authorized       bool
+		denied           bool
 		tenant           TenantID
 		principal        Principal
 		intent           IntentDigest
@@ -338,11 +370,34 @@ func ValidateDispatchOrder(events []Event, action ActionID, attempt AttemptID, g
 			return NewError(CodeIntegrityFailure, "action event tenant, principal, or immutable intent binding changed", nil)
 		}
 
+		switch e.Type {
+		case EventActionProposed:
+			if proposed || authorized || denied {
+				return NewError(CodeIntegrityFailure, "action proposal is duplicated or out of order", nil)
+			}
+			proposed = true
+		case EventActionAuthorized:
+			if !proposed || authorized || denied {
+				return NewError(CodeUnauthorized, "action authorization must follow one proposal and precede denial", nil)
+			}
+			authorized = true
+		case EventActionDenied:
+			if !proposed || denied {
+				return NewError(CodeIntegrityFailure, "action denial is duplicated or lacks proposal", nil)
+			}
+			denied = true
+		}
 		if e.AttemptID != attempt {
 			continue
 		}
 		switch e.Type {
 		case EventAttemptReserved:
+			if !proposed || !authorized || denied {
+				return NewError(CodeUnauthorized, "attempt reservation requires prior action authorization and no denial", nil)
+			}
+			if e.ExpectedAggregateVersion != e.Sequence {
+				return NewError(CodeConflict, "reservation expected aggregate version must match its event sequence", nil)
+			}
 			if adapterVersion == "" {
 				adapterVersion, providerRef = e.AdapterContractVersion, e.ProviderRef
 			} else if adapterVersion != e.AdapterContractVersion || providerRef != e.ProviderRef {
@@ -353,6 +408,9 @@ func ValidateDispatchOrder(events []Event, action ActionID, attempt AttemptID, g
 			}
 			reserved = true
 		case EventFinalAuthorizationRevalidated:
+			if e.ExpectedAggregateVersion != e.Sequence {
+				return NewError(CodeConflict, "revalidation expected aggregate version must match its event sequence", nil)
+			}
 			if adapterVersion != e.AdapterContractVersion || providerRef != e.ProviderRef {
 				return NewError(CodeIntegrityFailure, "revalidation adapter/provider differs from reservation", nil)
 			}
@@ -361,6 +419,9 @@ func ValidateDispatchOrder(events []Event, action ActionID, attempt AttemptID, g
 			}
 			revalidated = true
 		case EventDispatchBoundaryCommitted:
+			if e.ExpectedAggregateVersion != e.Sequence {
+				return NewError(CodeConflict, "dispatch expected aggregate version must match its event sequence", nil)
+			}
 			if adapterVersion != e.AdapterContractVersion || providerRef != e.ProviderRef {
 				return NewError(CodeIntegrityFailure, "dispatch boundary adapter/provider differs from reservation", nil)
 			}
@@ -370,7 +431,7 @@ func ValidateDispatchOrder(events []Event, action ActionID, attempt AttemptID, g
 			dispatched = true
 		}
 	}
-	if !scopeSet || !reserved || !revalidated || !dispatched {
+	if !scopeSet || !proposed || !authorized || denied || !reserved || !revalidated || !dispatched {
 		return NewError(CodeConflict, "complete action stream lacks matching reservation, final revalidation, or dispatch boundary", nil)
 	}
 	return nil
@@ -467,8 +528,8 @@ func (b ReconciliationBinding) Validate() error {
 		b.ActorRef == "" || b.AuthorityDecision == "" {
 		return NewError(CodeIntegrityFailure, "reconciliation binding is incomplete", nil)
 	}
-	if b.ActorKind != ActorPrincipal && b.ActorKind != ActorSystem && b.ActorKind != ActorOperator {
-		return NewError(CodeUnauthorized, "invalid reconciliation actor kind", nil)
+	if b.ActorKind != ActorSystem && b.ActorKind != ActorOperator && b.ActorKind != ActorProvider {
+		return NewError(CodeUnauthorized, "principal actors cannot issue reconciliation commands", nil)
 	}
 	if err := b.Principal.Validate(); err != nil {
 		return err
@@ -498,6 +559,9 @@ type ReconciliationEvidenceCommand struct {
 }
 
 func (c ReconciliationEvidenceCommand) Validate() error {
+	if c.Binding.ActorKind != ActorSystem {
+		return NewError(CodeUnauthorized, "validated evidence must be recorded by a trusted system actor", nil)
+	}
 	if err := c.Binding.Validate(); err != nil {
 		return err
 	}
@@ -513,6 +577,9 @@ type ReconciliationResolutionCommand struct {
 }
 
 func (c ReconciliationResolutionCommand) Validate() error {
+	if c.Binding.ActorKind != ActorSystem {
+		return NewError(CodeUnauthorized, "evidence-based resolution requires a trusted system actor", nil)
+	}
 	if err := c.Binding.Validate(); err != nil {
 		return err
 	}
@@ -522,8 +589,28 @@ func (c ReconciliationResolutionCommand) Validate() error {
 	return nil
 }
 
+type OperatorResolutionCommand struct {
+	Binding     ReconciliationBinding
+	EvidenceRef EvidenceRef
+	ReasonRef   string
+}
+
+func (c OperatorResolutionCommand) Validate() error {
+	if c.Binding.ActorKind != ActorOperator {
+		return NewError(CodeUnauthorized, "operator resolution requires an operator actor", nil)
+	}
+	if err := c.Binding.Validate(); err != nil {
+		return err
+	}
+	if c.EvidenceRef == "" || c.ReasonRef == "" {
+		return NewError(CodeIntegrityFailure, "operator resolution requires reviewed evidence and rationale", nil)
+	}
+	return nil
+}
+
 type ReconciliationRepository interface {
-	RecordObservation(context.Context, ReconciliationObservationCommand) error    // append-only; expected-version and fence checked atomically
+	RecordObservation(context.Context, ReconciliationObservationCommand) error     // append-only; expected-version and fence checked atomically
 	RecordValidatedEvidence(context.Context, ReconciliationEvidenceCommand) error // observation/evidence binding checked atomically
-	AcceptResolution(context.Context, ReconciliationResolutionCommand) error      // one accepted resolution under expected version and fence
+	AcceptResolution(context.Context, ReconciliationResolutionCommand) error       // system acceptance from validated evidence only
+	RecordOperatorResolution(context.Context, OperatorResolutionCommand) error      // separate authority-reviewed operator path
 }

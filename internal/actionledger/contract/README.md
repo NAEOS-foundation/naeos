@@ -19,7 +19,8 @@ Every event is required to carry:
 
 ValidateDispatchOrder expects the complete action event stream in sequence
 order. It rejects sequence gaps/reordering, duplicate event IDs, tenant,
-principal, or intent drift, duplicate reservation/revalidation/boundary facts,
+principal, or intent drift, missing proposal/authorization, denial before
+dispatch, expected-version/sequence mismatch, duplicate reservation/revalidation/boundary facts,
 and a dispatch boundary that is not preceded by one matching reservation and
 final authorization revalidation. Reservation, revalidation, and dispatch
 events must carry the same adapter contract version and provider identity,
@@ -31,7 +32,8 @@ current authorization, or safe adapter invocation.
 ## Retry
 
 RetryAuthorization binds the action, tenant, issuer-qualified principal,
-immutable intent digest, adapter contract version, prior attempt, evidence
+immutable intent digest, adapter contract version, provider identity,
+expected aggregate version, fencing generation, prior attempt, evidence
 reference, fresh decision reference, and distinct new attempt ID. It accepts
 only DEFINITE_NOT_EXECUTED. UNKNOWN is never retry permission.
 
@@ -52,9 +54,18 @@ Reconciliation events and command values bind:
 
 Observation commands require an immutable raw observation reference.
 Validated-evidence commands bind that observation to the validated evidence.
-Resolution commands accept only a validated evidence reference. Operator
-resolution uses the distinct operator actor kind and still requires an
-authority-decision reference and rationale.
+Evidence-based resolution commands accept only a validated evidence reference
+and require a trusted system actor. Caller principals cannot issue
+reconciliation commands. Operator resolution uses a separate
+OperatorResolutionCommand and repository method, requires the distinct
+operator actor kind, authority-decision reference, rationale, and reviewed
+evidence, and is never represented as provider evidence.
+
+Event actor kinds are constrained by event type: a principal may propose an
+action but cannot assert authorization or issue reconciliation resolution;
+policy/ledger decisions are system-attributed; provider observations are
+provider-attributed; operator adjudication is operator-attributed. These
+structural checks do not authenticate the referenced identity or decision.
 
 These are structural requirements. Trusted verifiers must authenticate the
 actor/decision and validate evidence authenticity, freshness, provider scope,
