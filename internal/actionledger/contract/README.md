@@ -1,0 +1,68 @@
+# Action Ledger Contract v2
+
+This package contains pure Go contract values, structural validators, typed
+errors, and declarations for future repository/verifier boundaries.
+
+It does not authenticate actors, authorize commands, verify external evidence,
+persist events, enforce distributed fencing, reserve durable idempotency keys,
+or dispatch work. A structurally valid decision/evidence reference is not
+proof that the referenced authority or evidence is authentic, current, or
+correctly scoped.
+
+## Immutable action and event scope
+
+Every event is required to carry:
+- action ID, tenant ID, and issuer-qualified principal;
+- versioned immutable intent digest;
+- unique event ID, positive sequence, and supported schema version;
+- actor kind and actor reference.
+
+ValidateDispatchOrder expects the complete action event stream in sequence
+order. It rejects sequence gaps/reordering, duplicate event IDs, tenant,
+principal, or intent drift, duplicate reservation/revalidation/boundary facts,
+and a dispatch boundary that is not preceded by one matching reservation and
+final authorization revalidation. Reservation, revalidation, and dispatch
+events must carry the same adapter contract version and provider identity,
+along with expected aggregate version and fencing generation. It remains a
+local structural check only:
+it cannot prove stream completeness, durable integrity, distributed fencing,
+current authorization, or safe adapter invocation.
+
+## Retry
+
+RetryAuthorization binds the action, tenant, issuer-qualified principal,
+immutable intent digest, adapter contract version, prior attempt, evidence
+reference, fresh decision reference, and distinct new attempt ID. It accepts
+only DEFINITE_NOT_EXECUTED. UNKNOWN is never retry permission.
+
+Validation only checks required structure. Implementations must independently
+verify that the non-execution evidence is authoritative and bound to the same
+action, tenant, principal, intent, prior attempt, and adapter contract, and
+that the fresh decision is current and authorizes the new attempt. A reference
+string alone is not evidence or authority.
+
+## Reconciliation
+
+Reconciliation events and command values bind:
+- reconciliation, action, and attempt IDs;
+- tenant, issuer-qualified principal, and immutable intent digest;
+- adapter contract version and provider identity;
+- expected aggregate version and fencing generation;
+- actor identity and authority-decision reference.
+
+Observation commands require an immutable raw observation reference.
+Validated-evidence commands bind that observation to the validated evidence.
+Resolution commands accept only a validated evidence reference. Operator
+resolution uses the distinct operator actor kind and still requires an
+authority-decision reference and rationale.
+
+These are structural requirements. Trusted verifiers must authenticate the
+actor/decision and validate evidence authenticity, freshness, provider scope,
+and attempt binding. Repository implementations must atomically enforce
+expected-version and fencing preconditions and single-resolution semantics.
+
+## Version compatibility
+
+The package is explicitly schema v2. The existing
+internal/actionledger/model schema-v1 reducer remains unchanged and retains
+its historical event semantics. No implicit v1/v2 conversion is provided.
