@@ -143,6 +143,8 @@ func validateActorForEvent(eventType EventType, actor ActorKind) error {
 		allowed = actor == ActorProvider || actor == ActorSystem || actor == ActorOperator
 	case EventOperatorResolutionRecorded:
 		allowed = actor == ActorOperator
+	default:
+		return NewError(CodeIntegrityFailure, "unknown security-relevant event type", nil)
 	}
 	if !allowed {
 		return NewError(CodeUnauthorized, "actor kind is not permitted for event type", nil)
