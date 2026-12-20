@@ -611,8 +611,8 @@ func (c OperatorResolutionCommand) Validate() error {
 }
 
 type ReconciliationRepository interface {
-	RecordObservation(context.Context, ReconciliationObservationCommand) error     // append-only; expected-version and fence checked atomically
+	RecordObservation(context.Context, ReconciliationObservationCommand) error    // append-only; expected-version and fence checked atomically
 	RecordValidatedEvidence(context.Context, ReconciliationEvidenceCommand) error // observation/evidence binding checked atomically
-	AcceptResolution(context.Context, ReconciliationResolutionCommand) error       // system acceptance from validated evidence only
-	RecordOperatorResolution(context.Context, OperatorResolutionCommand) error      // separate authority-reviewed operator path
+	AcceptResolution(context.Context, ReconciliationResolutionCommand) error      // system acceptance from validated evidence only
+	RecordOperatorResolution(context.Context, OperatorResolutionCommand) error    // separate authority-reviewed operator path
 }
