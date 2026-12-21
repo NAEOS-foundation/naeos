@@ -1,0 +1,214 @@
+// Copyright 2026 NAEOS contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package contract
+
+import "testing"
+
+func lifecycleBase() []Event {
+	proposal := validEvent(EventActionProposed)
+	proposal.Sequence = 1
+	proposal.ID = "proposal"
+
+	authorization := validEvent(EventActionAuthorized)
+	authorization.Sequence = 2
+	authorization.ID = "authorization"
+	authorization.DecisionRef = "decision"
+
+	reservation := validEvent(EventAttemptReserved)
+	reservation.Sequence = 3
+	reservation.ID = "reservation"
+	reservation.AttemptID = "attempt-1"
+	reservation.ExpectedAggregateVersion = 3
+	reservation.FencingGeneration = 4
+	reservation.AdapterContractVersion = "adapter-v1"
+	reservation.ProviderRef = "provider-1"
+
+	revalidation := validEvent(EventFinalAuthorizationRevalidated)
+	revalidation.Sequence = 4
+	revalidation.ID = "revalidation"
+	revalidation.AttemptID = "attempt-1"
+	revalidation.ExpectedAggregateVersion = 4
+	revalidation.FencingGeneration = 4
+	revalidation.AdapterContractVersion = "adapter-v1"
+	revalidation.ProviderRef = "provider-1"
+	revalidation.DecisionRef = "fresh-decision"
+
+	dispatch := validEvent(EventDispatchBoundaryCommitted)
+	dispatch.Sequence = 5
+	dispatch.ID = "dispatch"
+	dispatch.AttemptID = "attempt-1"
+	dispatch.ExpectedAggregateVersion = 5
+	dispatch.FencingGeneration = 4
+	dispatch.AdapterContractVersion = "adapter-v1"
+	dispatch.ProviderRef = "provider-1"
+
+	return []Event{proposal, authorization, reservation, revalidation, dispatch}
+}
+
+func appendLifecycleEvent(events []Event, event Event) []Event {
+	event.Sequence = uint64(len(events) + 1)
+	event.ID = EventID("event-" + string(rune('a'+len(events))))
+	if event.ExpectedAggregateVersion != 0 {
+		event.ExpectedAggregateVersion = event.Sequence
+	}
+	return append(events, event)
+}
+
+func TestValidateLifecycleRequiresDispatchBeforeOutcome(t *testing.T) {
+	events := lifecycleBase()
+	observed := validEvent(EventAttemptOutcomeObserved)
+	observed.AttemptID = "attempt-1"
+	observed.ObservationRef = "provider-observation"
+	events = appendLifecycleEvent(events[:2], observed)
+	if err := ValidateLifecycle(events, "act-1"); err == nil {
+		t.Fatal("outcome observed before dispatch must be rejected")
+	}
+}
+
+func TestValidateLifecycleRejectsDuplicateAndPrematureOutcomes(t *testing.T) {
+	observed := validEvent(EventAttemptOutcomeObserved)
+	observed.AttemptID = "attempt-1"
+	observed.ObservationRef = "observation-1"
+
+	events := appendLifecycleEvent(lifecycleBase(), observed)
+	duplicate := observed
+	duplicate.ObservationRef = "observation-2"
+	events = appendLifecycleEvent(events, duplicate)
+	if err := ValidateLifecycle(events, "act-1"); err == nil {
+		t.Fatal("duplicate outcome observation must be rejected")
+	}
+
+	accepted := validEvent(EventAttemptOutcomeAccepted)
+	accepted.AttemptID = "attempt-1"
+	accepted.EvidenceRef = "accepted-evidence"
+	if err := ValidateLifecycle(appendLifecycleEvent(lifecycleBase(), accepted), "act-1"); err == nil {
+		t.Fatal("outcome acceptance without observation must be rejected")
+	}
+}
+
+func TestValidateLifecycleRequiresReconciliationEvidenceBeforeResolution(t *testing.T) {
+	observed := validEvent(EventAttemptOutcomeObserved)
+	observed.AttemptID = "attempt-1"
+	observed.ObservationRef = "attempt-observation"
+	events := appendLifecycleEvent(lifecycleBase(), observed)
+
+	started := validEvent(EventReconciliationStarted)
+	started.AttemptID = "attempt-1"
+	started.ReconciliationID = "recon-1"
+	started.DecisionRef = "reconciliation-authority"
+	started.AdapterContractVersion = "adapter-v1"
+	started.ProviderRef = "provider-1"
+	started.ExpectedAggregateVersion = 7
+	started.FencingGeneration = 4
+	events = appendLifecycleEvent(events, started)
+
+	resolved := validEvent(EventReconciliationResolved)
+	resolved.AttemptID = "attempt-1"
+	resolved.ReconciliationID = "recon-1"
+	resolved.DecisionRef = "reconciliation-authority"
+	resolved.AdapterContractVersion = "adapter-v1"
+	resolved.ProviderRef = "provider-1"
+	resolved.ExpectedAggregateVersion = 8
+	resolved.FencingGeneration = 4
+	resolved.EvidenceRef = "evidence"
+	if err := ValidateLifecycle(appendLifecycleEvent(events, resolved), "act-1"); err == nil {
+		t.Fatal("resolution without recorded and validated observation must be rejected")
+	}
+}
+
+func TestValidateLifecycleRejectsReconciliationOrderAndDuplicateTerminal(t *testing.T) {
+	observed := validEvent(EventAttemptOutcomeObserved)
+	observed.AttemptID = "attempt-1"
+	observed.ObservationRef = "attempt-observation"
+	events := appendLifecycleEvent(lifecycleBase(), observed)
+
+	started := validEvent(EventReconciliationStarted)
+	started.AttemptID = "attempt-1"
+	started.ReconciliationID = "recon-1"
+	started.DecisionRef = "authority"
+	started.AdapterContractVersion = "adapter-v1"
+	started.ProviderRef = "provider-1"
+	started.ExpectedAggregateVersion = 7
+	started.FencingGeneration = 4
+	events = appendLifecycleEvent(events, started)
+
+	observation := validEvent(EventReconciliationObservationRecorded)
+	observation.AttemptID = "attempt-1"
+	observation.ReconciliationID = "recon-1"
+	observation.DecisionRef = "authority"
+	observation.AdapterContractVersion = "adapter-v1"
+	observation.ProviderRef = "provider-1"
+	observation.ExpectedAggregateVersion = 8
+	observation.FencingGeneration = 4
+	observation.ObservationRef = "recon-observation"
+	events = appendLifecycleEvent(events, observation)
+
+	validated := validEvent(EventReconciliationEvidenceValidated)
+	validated.AttemptID = "attempt-1"
+	validated.ReconciliationID = "recon-1"
+	validated.DecisionRef = "authority"
+	validated.AdapterContractVersion = "adapter-v1"
+	validated.ProviderRef = "provider-1"
+	validated.ExpectedAggregateVersion = 9
+	validated.FencingGeneration = 4
+	validated.ObservationRef = "recon-observation"
+	validated.EvidenceRef = "validated-evidence"
+	events = appendLifecycleEvent(events, validated)
+
+	resolved := validEvent(EventReconciliationResolved)
+	resolved.AttemptID = "attempt-1"
+	resolved.ReconciliationID = "recon-1"
+	resolved.DecisionRef = "authority"
+	resolved.AdapterContractVersion = "adapter-v1"
+	resolved.ProviderRef = "provider-1"
+	resolved.ExpectedAggregateVersion = 10
+	resolved.FencingGeneration = 4
+	resolved.EvidenceRef = "validated-evidence"
+	events = appendLifecycleEvent(events, resolved)
+	if err := ValidateLifecycle(events, "act-1"); err != nil {
+		t.Fatalf("valid reconciliation lifecycle rejected: %v", err)
+	}
+
+	events = appendLifecycleEvent(events, resolved)
+	if err := ValidateLifecycle(events, "act-1"); err == nil {
+		t.Fatal("duplicate terminal resolution must be rejected")
+	}
+}
+
+func FuzzValidateLifecycleNeverPanics(f *testing.F) {
+	f.Add([]byte{1, 2, 3, 4, 5})
+	f.Add([]byte{6, 7, 8, 9})
+	f.Fuzz(func(t *testing.T, input []byte) {
+		if len(input) > 128 {
+			input = input[:128]
+		}
+		events := lifecycleBase()[:0]
+		for i, value := range input {
+			eventTypes := []EventType{
+				EventActionProposed, EventActionAuthorized, EventActionDenied,
+				EventAttemptReserved, EventFinalAuthorizationRevalidated,
+				EventDispatchBoundaryCommitted, EventAttemptOutcomeObserved,
+				EventAttemptOutcomeAccepted, EventReconciliationStarted,
+				EventReconciliationObservationRecorded, EventReconciliationEvidenceValidated,
+				EventReconciliationInconclusive, EventReconciliationResolved,
+				EventOperatorResolutionRecorded,
+			}
+			event := validEvent(eventTypes[int(value)%len(eventTypes)])
+			event.ID = EventID("fuzz-" + string(rune(i+1)))
+			event.Sequence = uint64(i + 1)
+			event.AttemptID = "attempt-1"
+			event.ReconciliationID = "recon-1"
+			event.DecisionRef = "decision"
+			event.EvidenceRef = "evidence"
+			event.ObservationRef = "observation"
+			event.ReasonRef = "reason"
+			event.AdapterContractVersion = "adapter-v1"
+			event.ProviderRef = "provider-1"
+			event.ExpectedAggregateVersion = uint64(i + 1)
+			event.FencingGeneration = 4
+			events = append(events, event)
+		}
+		_ = ValidateLifecycle(events, "act-1")
+	})
+}

@@ -77,3 +77,22 @@ expected-version and fencing preconditions and single-resolution semantics.
 The package is explicitly schema v2. The existing
 internal/actionledger/model schema-v1 reducer remains unchanged and retains
 its historical event semantics. No implicit v1/v2 conversion is provided.
+
+
+## Full lifecycle transition validation
+
+`ValidateLifecycle` validates ordered v2 event streams (including valid
+prefixes) across action policy, dispatch attempts, outcomes, and reconciliation.
+It rejects outcome observations before a dispatch boundary, duplicate outcome
+facts, outcome acceptance without a prior observation, reconciliation before
+an observed attempt outcome, observations/evidence outside the matching active
+reconciliation, resolution without validated evidence, and duplicate
+resolution. It also requires reconciliation evidence validation to reference
+an observation recorded by that reconciliation.
+
+The validator is a pure structural transition check. It does not infer whether
+an observed outcome is UNKNOWN or definite because the current event envelope
+does not encode that outcome classification; it does not verify evidence,
+authorize the actor, enforce persistence/concurrency, or prove fencing at a
+runtime boundary. Schema v1 remains handled by the unchanged v1 model reducer;
+this package does not convert v1 events into v2 events.
