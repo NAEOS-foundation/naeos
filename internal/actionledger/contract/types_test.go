@@ -8,7 +8,18 @@ import (
 	"testing"
 )
 
-func actorForEvent(eventType EventType) ActorKind { switch eventType { case EventActionProposed: return ActorPrincipal; case EventAttemptOutcomeObserved, EventReconciliationObservationRecorded: return ActorProvider; case EventOperatorResolutionRecorded: return ActorOperator; default: return ActorSystem } }
+func actorForEvent(eventType EventType) ActorKind {
+	switch eventType {
+	case EventActionProposed:
+		return ActorPrincipal
+	case EventAttemptOutcomeObserved, EventReconciliationObservationRecorded:
+		return ActorProvider
+	case EventOperatorResolutionRecorded:
+		return ActorOperator
+	default:
+		return ActorSystem
+	}
+}
 
 func validEvent(eventType EventType) Event {
 	return Event{
@@ -116,11 +127,30 @@ func TestRetryRequiresAuthoritativeNonExecutionAndDistinctAttempt(t *testing.T) 
 }
 
 func withAuthorizationPrelude(events []Event) []Event {
- proposal:=validEvent(EventActionProposed); proposal.ID="evt-proposal"; proposal.Sequence=1
- authorization:=validEvent(EventActionAuthorized); authorization.ID="evt-authorization"; authorization.Sequence=2; authorization.DecisionRef="decision-authorized"
- out:=[]Event{proposal,authorization}
- for _,event:=range events { event.Sequence+=2; if event.ExpectedAggregateVersion!=0 {event.ExpectedAggregateVersion+=2}; if event.Type==EventAttemptReserved||event.Type==EventFinalAuthorizationRevalidated||event.Type==EventDispatchBoundaryCommitted {if event.AdapterContractVersion=="" {event.AdapterContractVersion="adapter-v1"}; if event.ProviderRef=="" {event.ProviderRef="provider-1"}}; out=append(out,event) }
- return out
+	proposal := validEvent(EventActionProposed)
+	proposal.ID = "evt-proposal"
+	proposal.Sequence = 1
+	authorization := validEvent(EventActionAuthorized)
+	authorization.ID = "evt-authorization"
+	authorization.Sequence = 2
+	authorization.DecisionRef = "decision-authorized"
+	out := []Event{proposal, authorization}
+	for _, event := range events {
+		event.Sequence += 2
+		if event.ExpectedAggregateVersion != 0 {
+			event.ExpectedAggregateVersion += 2
+		}
+		if event.Type == EventAttemptReserved || event.Type == EventFinalAuthorizationRevalidated || event.Type == EventDispatchBoundaryCommitted {
+			if event.AdapterContractVersion == "" {
+				event.AdapterContractVersion = "adapter-v1"
+			}
+			if event.ProviderRef == "" {
+				event.ProviderRef = "provider-1"
+			}
+		}
+		out = append(out, event)
+	}
+	return out
 }
 
 func TestDispatchOrderRequiresReservationAndRevalidation(t *testing.T) {
@@ -312,28 +342,76 @@ func TestTypedErrorWrapping(t *testing.T) {
 }
 
 func TestEventActorKindIsBoundToEventType(t *testing.T) {
- e:=validEvent(EventActionAuthorized); e.ActorKind=ActorPrincipal
- if err:=e.Validate(); !IsCode(err,CodeUnauthorized) {t.Fatalf("principal must not self-assert authorization: %v",err)}
- e=validEvent(EventOperatorResolutionRecorded); e.ActorKind=ActorSystem; e.ReconciliationID="r"; e.AttemptID="a"; e.DecisionRef="d"; e.ReasonRef="r"; e.EvidenceRef="e"; e.AdapterContractVersion="v"; e.ProviderRef="p"; e.ExpectedAggregateVersion=5; e.FencingGeneration=7
- if err:=e.Validate(); !IsCode(err,CodeUnauthorized) {t.Fatalf("system must not impersonate operator: %v",err)}
+	e := validEvent(EventActionAuthorized)
+	e.ActorKind = ActorPrincipal
+	if err := e.Validate(); !IsCode(err, CodeUnauthorized) {
+		t.Fatalf("principal must not self-assert authorization: %v", err)
+	}
+	e = validEvent(EventOperatorResolutionRecorded)
+	e.ActorKind = ActorSystem
+	e.ReconciliationID = "r"
+	e.AttemptID = "a"
+	e.DecisionRef = "d"
+	e.ReasonRef = "r"
+	e.EvidenceRef = "e"
+	e.AdapterContractVersion = "v"
+	e.ProviderRef = "p"
+	e.ExpectedAggregateVersion = 5
+	e.FencingGeneration = 7
+	if err := e.Validate(); !IsCode(err, CodeUnauthorized) {
+		t.Fatalf("system must not impersonate operator: %v", err)
+	}
 }
 func TestRetryRequiresProviderVersionAndFenceBinding(t *testing.T) {
- r:=RetryAuthorization{ActionID:"a",TenantID:"t",Principal:Principal{Issuer:"i",Subject:"s"},IntentDigest:IntentDigest{Algorithm:"sha256",CanonicalizationVersion:"v1",Value:"d"},AdapterContractVersion:"v",ProviderRef:"p",ExpectedAggregateVersion:4,FencingGeneration:9,PriorOutcome:OutcomeDefiniteNotExecuted,PreviousAttemptID:"old",AuthoritativeNonExecutionEvidence:"e",FreshDecision:"d2",NewAttemptID:"new"}
- if err:=r.Validate(); err!=nil {t.Fatal(err)}; r.ProviderRef=""; if err:=r.Validate(); !IsCode(err,CodeIntegrityFailure) {t.Fatalf("missing provider: %v",err)}
+	r := RetryAuthorization{ActionID: "a", TenantID: "t", Principal: Principal{Issuer: "i", Subject: "s"}, IntentDigest: IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "d"}, AdapterContractVersion: "v", ProviderRef: "p", ExpectedAggregateVersion: 4, FencingGeneration: 9, PriorOutcome: OutcomeDefiniteNotExecuted, PreviousAttemptID: "old", AuthoritativeNonExecutionEvidence: "e", FreshDecision: "d2", NewAttemptID: "new"}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r.ProviderRef = ""
+	if err := r.Validate(); !IsCode(err, CodeIntegrityFailure) {
+		t.Fatalf("missing provider: %v", err)
+	}
 }
 func TestReconciliationPrincipalCannotResolve(t *testing.T) {
- b:=ReconciliationBinding{ReconciliationID:"r",ActionID:"a",AttemptID:"at",TenantID:"t",Principal:Principal{Issuer:"i",Subject:"s"},IntentDigest:IntentDigest{Algorithm:"sha256",CanonicalizationVersion:"v1",Value:"d"},AdapterContractVersion:"v",ProviderRef:"p",ExpectedAggregateVersion:4,FencingGeneration:8,ActorKind:ActorPrincipal,ActorRef:"caller",AuthorityDecision:"decision"}
- c:=ReconciliationResolutionCommand{Binding:b,EvidenceRef:"e"}; if err:=c.Validate(); !IsCode(err,CodeUnauthorized) {t.Fatalf("principal resolved: %v",err)}
- o:=OperatorResolutionCommand{Binding:b,EvidenceRef:"e",ReasonRef:"r"}; if err:=o.Validate(); !IsCode(err,CodeUnauthorized) {t.Fatalf("principal used operator path: %v",err)}
+	b := ReconciliationBinding{ReconciliationID: "r", ActionID: "a", AttemptID: "at", TenantID: "t", Principal: Principal{Issuer: "i", Subject: "s"}, IntentDigest: IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "d"}, AdapterContractVersion: "v", ProviderRef: "p", ExpectedAggregateVersion: 4, FencingGeneration: 8, ActorKind: ActorPrincipal, ActorRef: "caller", AuthorityDecision: "decision"}
+	c := ReconciliationResolutionCommand{Binding: b, EvidenceRef: "e"}
+	if err := c.Validate(); !IsCode(err, CodeUnauthorized) {
+		t.Fatalf("principal resolved: %v", err)
+	}
+	o := OperatorResolutionCommand{Binding: b, EvidenceRef: "e", ReasonRef: "r"}
+	if err := o.Validate(); !IsCode(err, CodeUnauthorized) {
+		t.Fatalf("principal used operator path: %v", err)
+	}
 }
 func TestDispatchOrderRejectsDenialAndMissingAuthorization(t *testing.T) {
- r:=validEvent(EventAttemptReserved); r.AttemptID="attempt-1"; r.FencingGeneration=3; r.ExpectedAggregateVersion=1
- v:=validEvent(EventFinalAuthorizationRevalidated); v.ID="evt-2"; v.Sequence=2; v.AttemptID="attempt-1"; v.DecisionRef="d"; v.FencingGeneration=3; v.ExpectedAggregateVersion=2
- d:=validEvent(EventDispatchBoundaryCommitted); d.ID="evt-3"; d.Sequence=3; d.AttemptID="attempt-1"; d.FencingGeneration=3; d.ExpectedAggregateVersion=3
- stream:=withAuthorizationPrelude([]Event{r,v,d}); stream[1].Type=EventActionDenied; stream[1].DecisionRef="denial"
- if err:=ValidateDispatchOrder(stream,"act-1","attempt-1",3); err==nil {t.Fatal("dispatch after denial accepted")}
- stream=withAuthorizationPrelude([]Event{r,v,d}); stream[1].Type=EventActionProposed
- if err:=ValidateDispatchOrder(stream,"act-1","attempt-1",3); err==nil {t.Fatal("duplicate proposal accepted")}
+	r := validEvent(EventAttemptReserved)
+	r.AttemptID = "attempt-1"
+	r.FencingGeneration = 3
+	r.ExpectedAggregateVersion = 1
+	v := validEvent(EventFinalAuthorizationRevalidated)
+	v.ID = "evt-2"
+	v.Sequence = 2
+	v.AttemptID = "attempt-1"
+	v.DecisionRef = "d"
+	v.FencingGeneration = 3
+	v.ExpectedAggregateVersion = 2
+	d := validEvent(EventDispatchBoundaryCommitted)
+	d.ID = "evt-3"
+	d.Sequence = 3
+	d.AttemptID = "attempt-1"
+	d.FencingGeneration = 3
+	d.ExpectedAggregateVersion = 3
+	stream := withAuthorizationPrelude([]Event{r, v, d})
+	stream[1].Type = EventActionDenied
+	stream[1].DecisionRef = "denial"
+	if err := ValidateDispatchOrder(stream, "act-1", "attempt-1", 3); err == nil {
+		t.Fatal("dispatch after denial accepted")
+	}
+	stream = withAuthorizationPrelude([]Event{r, v, d})
+	stream[1].Type = EventActionProposed
+	if err := ValidateDispatchOrder(stream, "act-1", "attempt-1", 3); err == nil {
+		t.Fatal("duplicate proposal accepted")
+	}
 }
 
 func FuzzEventValidationNeverPanics(f *testing.F) {
