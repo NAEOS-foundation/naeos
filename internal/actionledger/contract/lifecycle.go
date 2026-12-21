@@ -74,6 +74,9 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 		}
 		state := attempts[event.AttemptID]
 		if state == nil {
+			if len(attempts) != 0 {
+				return NewError(CodeConflict, "a second attempt requires a separately ratified retry event, which is not in this v2 event vocabulary", nil)
+			}
 			state = &attemptState{}
 			attempts[event.AttemptID] = state
 		}
@@ -130,7 +133,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 		case EventReconciliationObservationRecorded:
 			recon := reconciliations[event.ReconciliationID]
 			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
-				recon.resolved || recon.operatorResolved {
+				recon.evidenceValidated || recon.resolved || recon.operatorResolved {
 				return NewError(CodeConflict, "reconciliation observation requires an active matching reconciliation", nil)
 			}
 			if _, exists := recon.observations[event.ObservationRef]; exists {
