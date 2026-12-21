@@ -55,6 +55,29 @@ func appendLifecycleEvent(events []Event, event Event) []Event {
 	return append(events, event)
 }
 
+func TestValidateLifecycleRejectsImmutableScopeDrift(t *testing.T) {
+	mutations := []struct {
+		name   string
+		mutate func(*Event)
+	}{
+		{"tenant", func(e *Event) { e.TenantID = "tenant-other" }},
+		{"principal issuer", func(e *Event) { e.Principal.Issuer = "https://other-issuer.example" }},
+		{"principal subject", func(e *Event) { e.Principal.Subject = "other-user" }},
+		{"intent digest", func(e *Event) { e.IntentDigest.Value = "different-digest" }},
+		{"digest algorithm", func(e *Event) { e.IntentDigest.Algorithm = "sha512" }},
+		{"canonicalization version", func(e *Event) { e.IntentDigest.CanonicalizationVersion = "v2" }},
+	}
+	for _, mutation := range mutations {
+		t.Run(mutation.name, func(t *testing.T) {
+			events := lifecycleBase()
+			mutation.mutate(&events[1])
+			if err := ValidateLifecycle(events, "act-1"); !IsCode(err, CodeIntegrityFailure) {
+				t.Fatalf("expected immutable scope drift to fail with integrity error, got %v", err)
+			}
+		})
+	}
+}
+
 func TestValidateLifecycleRequiresDispatchBeforeOutcome(t *testing.T) {
 	events := lifecycleBase()
 	observed := validEvent(EventAttemptOutcomeObserved)

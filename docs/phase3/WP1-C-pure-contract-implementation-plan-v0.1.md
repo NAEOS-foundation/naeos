@@ -3,8 +3,9 @@
 
 # Phase 3 WP1-C — Pure Contract and Interface Implementation Plan v0.1
 
-**Status:** IMPLEMENTATION PLAN — WP1 CONTRACT RATIFIED; CODE NOT YET IMPLEMENTED  
+**Status:** IMPLEMENTED IN PR #982 — CI AND INDEPENDENT REVIEW PENDING  
 **Contract authority:** `docs/security/NAEOS-PHASE3-WP1-CONTRACT-AMENDMENTS-v0.1.md` v0.1, ratified 2026-12-20  
+**Implementation evidence:** `internal/actionledger/contract/types.go`, `lifecycle.go`, `types_test.go`, and `lifecycle_test.go` in PR #982. This remains a side-effect-free contract implementation; CI, independent review, and runtime/persistence acceptance are separate gates.  
 **Scope:** Pure Go types, validation, deterministic model, repository/verifier interfaces, and unit tests only.
 
 ## 1. Purpose and boundaries

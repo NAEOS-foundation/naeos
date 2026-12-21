@@ -29,12 +29,22 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 
 	var expected uint64 = 1
 	var proposed, authorized, denied bool
+	var scopeEstablished bool
+	var tenant TenantID
+	var principal Principal
+	var intent IntentDigest
 	for _, event := range events {
 		if err := event.Validate(); err != nil {
 			return NewError(CodeIntegrityFailure, "invalid event in lifecycle stream", err)
 		}
 		if event.ActionID != action {
 			return NewError(CodeIntegrityFailure, "lifecycle stream contains a different action", nil)
+		}
+		if !scopeEstablished {
+			tenant, principal, intent = event.TenantID, event.Principal, event.IntentDigest
+			scopeEstablished = true
+		} else if event.TenantID != tenant || !event.Principal.SameIdentity(principal) || event.IntentDigest != intent {
+			return NewError(CodeIntegrityFailure, "lifecycle stream changes tenant, principal, or immutable intent binding", nil)
 		}
 		if _, exists := seenEvents[event.ID]; exists {
 			return NewError(CodeIntegrityFailure, "duplicate event ID in lifecycle stream", nil)
