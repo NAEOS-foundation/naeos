@@ -13,15 +13,15 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 
 	type attemptState struct {
 		reserved, revalidated, dispatched bool
-		outcomeObserved, outcomeAccepted bool
-		adapter AdapterContractVersion
-		provider string
-		fence uint64
+		outcomeObserved, outcomeAccepted  bool
+		adapter                           AdapterContractVersion
+		provider                          string
+		fence                             uint64
 	}
 	type reconciliationState struct {
-		attempt AttemptID
+		attempt                                                AttemptID
 		started, evidenceValidated, resolved, operatorResolved bool
-		observations map[ObservationRef]struct{}
+		observations                                           map[ObservationRef]struct{}
 	}
 	attempts := make(map[AttemptID]*attemptState)
 	reconciliations := make(map[ReconciliationID]*reconciliationState)
