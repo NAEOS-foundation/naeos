@@ -212,3 +212,18 @@ func FuzzValidateLifecycleNeverPanics(f *testing.F) {
 		_ = ValidateLifecycle(events, "act-1")
 	})
 }
+
+func TestValidateLifecycleRejectsSecondAttemptWithoutRetryEvent(t *testing.T) {
+	events := lifecycleBase()
+	second := validEvent(EventAttemptReserved)
+	second.ID = "second-attempt-reservation"
+	second.Sequence = 6
+	second.AttemptID = "attempt-2"
+	second.ExpectedAggregateVersion = 6
+	second.FencingGeneration = 5
+	second.AdapterContractVersion = "adapter-v1"
+	second.ProviderRef = "provider-1"
+	if err := ValidateLifecycle(append(events, second), "act-1"); err == nil {
+		t.Fatal("second attempt must fail closed until a distinct retry event is ratified")
+	}
+}

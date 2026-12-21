@@ -90,6 +90,10 @@ reconciliation, resolution without validated evidence, and duplicate
 resolution. It also requires reconciliation evidence validation to reference
 an observation recorded by that reconciliation.
 
+The current v2 event vocabulary does not contain a retry-authorization event,
+so the validator rejects a second attempt for the same action rather than
+silently treating a structurally valid new attempt as an authorized retry.
+
 The validator is a pure structural transition check. It does not infer whether
 an observed outcome is UNKNOWN or definite because the current event envelope
 does not encode that outcome classification; it does not verify evidence,
