@@ -13,6 +13,7 @@ kenari_lab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(kenari_lab)
 KenariClient = kenari_lab.KenariClient
 KenariError = kenari_lab.KenariError
+NoRedirectHandler = kenari_lab._NoRedirectHandler
 
 
 class ClientValidationTests(unittest.TestCase):
@@ -40,6 +41,13 @@ class ClientValidationTests(unittest.TestCase):
     def test_accepts_default_trusted_endpoint(self):
         with patch.dict(os.environ, {"KENARI_API_KEY": "test"}, clear=True):
             self.assertEqual(KenariClient().base_url, "https://kenari.id/v1")
+
+    def test_redirects_are_rejected(self):
+        handler = NoRedirectHandler()
+        result = handler.redirect_request(
+            None, None, 302, "Found", {}, "https://attacker.example/steal"
+        )
+        self.assertIsNone(result)
 
     def test_timeout_bounds(self):
         with patch.dict(os.environ, {"KENARI_API_KEY": "test", "KENARI_TIMEOUT_SECONDS": "0"}):
