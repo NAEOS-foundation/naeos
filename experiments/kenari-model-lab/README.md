@@ -34,13 +34,13 @@ $env:KENARI_BASE_URL = "https://kenari.id/v1"
 List models available to the key:
 
 ```bash
-python -m experiments.kenari_model_lab models
+python experiments/kenari-model-lab/__main__.py models
 ```
 
 Run a benchmark only after reviewing the case file and selecting an explicit model:
 
 ```bash
-python -m experiments.kenari_model_lab benchmark \
+python experiments/kenari-model-lab/__main__.py benchmark \
   --model MODEL_ID \
   --cases experiments/kenari-model-lab/cases.example.jsonl \
   --out results.jsonl
