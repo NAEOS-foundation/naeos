@@ -1,3 +1,6 @@
+# Copyright 2025 NAEOS contributors
+# SPDX-License-Identifier: Apache-2.0
+
 """Minimal OpenAI-compatible Kenari API experiment client (stdlib only)."""
 from __future__ import annotations
 
