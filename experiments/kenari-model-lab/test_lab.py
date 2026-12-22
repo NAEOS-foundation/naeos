@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import importlib.util
+import io
 import os
+import urllib.error
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -48,6 +50,36 @@ class ClientValidationTests(unittest.TestCase):
             None, None, 302, "Found", {}, "https://attacker.example/steal"
         )
         self.assertIsNone(result)
+
+    def test_api_errors_do_not_expose_credentials_or_response_body(self):
+        api_key = "mock-api-key"
+        response_body = b"provider echoed mock-api-key"
+        error = urllib.error.HTTPError(
+            "https://kenari.id/v1/models",
+            401,
+            "Unauthorized",
+            {},
+            io.BytesIO(response_body),
+        )
+
+        class FailingOpener:
+            def open(self, request, timeout):
+                raise error
+
+        with patch.dict(os.environ, {"KENARI_API_KEY": api_key}, clear=True):
+            client = KenariClient()
+            with patch.object(
+                kenari_lab.urllib.request,
+                "build_opener",
+                return_value=FailingOpener(),
+            ):
+                with self.assertRaises(KenariError) as raised:
+                    client.models()
+
+        message = str(raised.exception)
+        self.assertIn("HTTP 401", message)
+        self.assertNotIn(api_key, message)
+        self.assertNotIn(response_body.decode(), message)
 
     def test_timeout_bounds(self):
         with patch.dict(os.environ, {"KENARI_API_KEY": "test", "KENARI_TIMEOUT_SECONDS": "0"}):
