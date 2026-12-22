@@ -11,6 +11,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,24 @@ class KenariError(RuntimeError):
 class KenariClient:
     def __init__(self) -> None:
         self.base_url = os.getenv("KENARI_BASE_URL", "https://kenari.id/v1").rstrip("/")
+        try:
+            endpoint = urlsplit(self.base_url)
+            hostname = (endpoint.hostname or "").lower()
+            allowed_host = hostname == "kenari.id" or hostname.endswith(".kenari.id")
+            allowed_port = endpoint.port in (None, 443)
+        except ValueError:
+            raise KenariError("KENARI_BASE_URL is invalid") from None
+        if (
+            endpoint.scheme != "https"
+            or not allowed_host
+            or not allowed_port
+            or endpoint.username is not None
+            or endpoint.password is not None
+            or endpoint.path != "/v1"
+            or endpoint.query
+            or endpoint.fragment
+        ):
+            raise KenariError("KENARI_BASE_URL must be HTTPS on kenari.id with the /v1 path")
         self.api_key = os.getenv("KENARI_API_KEY", "")
         try:
             self.timeout = int(os.getenv("KENARI_TIMEOUT_SECONDS", "45"))
