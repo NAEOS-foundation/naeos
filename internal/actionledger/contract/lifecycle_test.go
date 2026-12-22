@@ -251,7 +251,6 @@ func TestValidateLifecycleRejectsSecondAttemptWithoutRetryEvent(t *testing.T) {
 	}
 }
 
-
 func reconciliationLifecycle(t *testing.T) []Event {
 	t.Helper()
 	events := lifecycleBase()
@@ -308,8 +307,8 @@ func reconciliationLifecycle(t *testing.T) []Event {
 
 func TestValidateLifecycleBindsReconciliationScope(t *testing.T) {
 	mutations := []struct {
-		name string
-		index int
+		name   string
+		index  int
 		mutate func(*Event)
 	}{
 		{"provider", 7, func(e *Event) { e.ProviderRef = "provider-other" }},
@@ -353,7 +352,7 @@ func TestValidateLifecycleRejectsReconciliationAfterTerminalAttemptResolution(t 
 
 func TestValidateLifecycleRejectsAggregateVersionMismatch(t *testing.T) {
 	mutations := []struct {
-		name string
+		name  string
 		index int
 	}{
 		{"reservation", 2},
