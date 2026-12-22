@@ -100,3 +100,16 @@ does not encode that outcome classification; it does not verify evidence,
 authorize the actor, enforce persistence/concurrency, or prove fencing at a
 runtime boundary. Schema v1 remains handled by the unchanged v1 model reducer;
 this package does not convert v1 events into v2 events.
+
+
+### Reconciliation lifecycle binding (WP1-C)
+
+The v2 lifecycle validator binds each reconciliation to its attempt, provider,
+adapter contract version, and fencing generation. Every subsequent event in
+that reconciliation must preserve those values. Evidence-based resolution must
+reference the exact evidence reference recorded by the validation event, and
+an attempt accepts at most one terminal resolution across all reconciliation
+IDs. Events that carry an expected aggregate version must match the event's
+contiguous lifecycle sequence. These are structural checks only: they do not
+authenticate evidence, establish distributed fencing, or provide persistence
+and concurrency guarantees.

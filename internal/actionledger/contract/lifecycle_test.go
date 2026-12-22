@@ -250,3 +250,125 @@ func TestValidateLifecycleRejectsSecondAttemptWithoutRetryEvent(t *testing.T) {
 		t.Fatal("second attempt must fail closed until a distinct retry event is ratified")
 	}
 }
+
+
+func reconciliationLifecycle(t *testing.T) []Event {
+	t.Helper()
+	events := lifecycleBase()
+	observed := validEvent(EventAttemptOutcomeObserved)
+	observed.AttemptID = "attempt-1"
+	observed.ObservationRef = "attempt-observation"
+	events = appendLifecycleEvent(events, observed)
+
+	started := validEvent(EventReconciliationStarted)
+	started.AttemptID = "attempt-1"
+	started.ReconciliationID = "recon-1"
+	started.DecisionRef = "reconciliation-authority"
+	started.AdapterContractVersion = "adapter-v1"
+	started.ProviderRef = "provider-1"
+	started.ExpectedAggregateVersion = 1
+	started.FencingGeneration = 4
+	events = appendLifecycleEvent(events, started)
+
+	observation := validEvent(EventReconciliationObservationRecorded)
+	observation.AttemptID = "attempt-1"
+	observation.ReconciliationID = "recon-1"
+	observation.DecisionRef = "reconciliation-authority"
+	observation.AdapterContractVersion = "adapter-v1"
+	observation.ProviderRef = "provider-1"
+	observation.ExpectedAggregateVersion = 1
+	observation.FencingGeneration = 4
+	observation.ObservationRef = "recon-observation"
+	events = appendLifecycleEvent(events, observation)
+
+	validated := validEvent(EventReconciliationEvidenceValidated)
+	validated.AttemptID = "attempt-1"
+	validated.ReconciliationID = "recon-1"
+	validated.DecisionRef = "reconciliation-authority"
+	validated.AdapterContractVersion = "adapter-v1"
+	validated.ProviderRef = "provider-1"
+	validated.ExpectedAggregateVersion = 1
+	validated.FencingGeneration = 4
+	validated.ObservationRef = "recon-observation"
+	validated.EvidenceRef = "validated-evidence"
+	events = appendLifecycleEvent(events, validated)
+
+	resolved := validEvent(EventReconciliationResolved)
+	resolved.AttemptID = "attempt-1"
+	resolved.ReconciliationID = "recon-1"
+	resolved.DecisionRef = "reconciliation-authority"
+	resolved.AdapterContractVersion = "adapter-v1"
+	resolved.ProviderRef = "provider-1"
+	resolved.ExpectedAggregateVersion = 1
+	resolved.FencingGeneration = 4
+	resolved.EvidenceRef = "validated-evidence"
+	events = appendLifecycleEvent(events, resolved)
+	return events
+}
+
+func TestValidateLifecycleBindsReconciliationScope(t *testing.T) {
+	mutations := []struct {
+		name string
+		index int
+		mutate func(*Event)
+	}{
+		{"provider", 7, func(e *Event) { e.ProviderRef = "provider-other" }},
+		{"adapter", 8, func(e *Event) { e.AdapterContractVersion = "adapter-other" }},
+		{"fencing generation", 9, func(e *Event) { e.FencingGeneration++ }},
+	}
+	for _, tc := range mutations {
+		t.Run(tc.name, func(t *testing.T) {
+			events := reconciliationLifecycle(t)
+			tc.mutate(&events[tc.index])
+			if err := ValidateLifecycle(events, "act-1"); err == nil {
+				t.Fatal("reconciliation scope drift must be rejected")
+			}
+		})
+	}
+}
+
+func TestValidateLifecycleRequiresExactValidatedEvidenceReference(t *testing.T) {
+	events := reconciliationLifecycle(t)
+	events[len(events)-1].EvidenceRef = "different-evidence"
+	if err := ValidateLifecycle(events, "act-1"); err == nil {
+		t.Fatal("resolution must reference the exact evidence reference that was validated")
+	}
+}
+
+func TestValidateLifecycleRejectsReconciliationAfterTerminalAttemptResolution(t *testing.T) {
+	events := reconciliationLifecycle(t)
+	started := validEvent(EventReconciliationStarted)
+	started.AttemptID = "attempt-1"
+	started.ReconciliationID = "recon-2"
+	started.DecisionRef = "new-authority"
+	started.AdapterContractVersion = "adapter-v1"
+	started.ProviderRef = "provider-1"
+	started.ExpectedAggregateVersion = 1
+	started.FencingGeneration = 4
+	events = appendLifecycleEvent(events, started)
+	if err := ValidateLifecycle(events, "act-1"); err == nil {
+		t.Fatal("a terminally resolved attempt must not accept a new reconciliation")
+	}
+}
+
+func TestValidateLifecycleRejectsAggregateVersionMismatch(t *testing.T) {
+	mutations := []struct {
+		name string
+		index int
+	}{
+		{"reservation", 2},
+		{"reconciliation start", 6},
+		{"reconciliation observation", 7},
+		{"evidence validation", 8},
+		{"resolution", 9},
+	}
+	for _, tc := range mutations {
+		t.Run(tc.name, func(t *testing.T) {
+			events := reconciliationLifecycle(t)
+			events[tc.index].ExpectedAggregateVersion++
+			if err := ValidateLifecycle(events, "act-1"); err == nil {
+				t.Fatal("aggregate version mismatch must be rejected")
+			}
+		})
+	}
+}

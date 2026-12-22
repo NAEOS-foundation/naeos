@@ -3,7 +3,7 @@
 
 # Phase 3 WP1-C — Pure Contract and Interface Implementation Plan v0.1
 
-**Status:** IMPLEMENTED IN PR #982 — CI AND INDEPENDENT REVIEW PENDING  
+**Status:** AUDIT REMEDIATION IMPLEMENTED IN PR #982 — CI AND INDEPENDENT REVIEW PENDING  
 **Contract authority:** `docs/security/NAEOS-PHASE3-WP1-CONTRACT-AMENDMENTS-v0.1.md` v0.1, ratified 2026-12-20  
 **Implementation evidence:** `internal/actionledger/contract/types.go`, `lifecycle.go`, `types_test.go`, and `lifecycle_test.go` in PR #982. This remains a side-effect-free contract implementation; CI, independent review, and runtime/persistence acceptance are separate gates.  
 **Scope:** Pure Go types, validation, deterministic model, repository/verifier interfaces, and unit tests only.
@@ -222,3 +222,24 @@ The following remain outside this plan:
 - staging, production, endpoint activation and external dispatch.
 
 Each requires a separate proposal, security review, test plan and explicit project-owner approval.
+
+
+## 12. Independent review remediation — AL-001 through AL-004
+
+The independent review identified four lifecycle-validator gaps. The remediation
+in the current PR branch adds:
+
+- reconciliation-level immutable binding to attempt, provider, adapter contract
+  version, and fencing generation;
+- exact equality between the evidence reference validated by the lifecycle and
+  the evidence reference consumed by evidence-based resolution;
+- attempt-level terminal resolution state, preventing another reconciliation
+  from resolving the same attempt after a terminal decision;
+- expected aggregate version checks against the contiguous lifecycle sequence
+  for dispatch and reconciliation events that require this field.
+
+Regression tests cover reconciliation scope drift, mismatched validated evidence,
+post-terminal reconciliation, and aggregate-version mismatch. These changes
+remain pure Go contract/test/documentation work. They do not authenticate
+evidence, enforce distributed fencing, add persistence, or authorize WP2.
+CI and independent review of the remediation commit remain pending.

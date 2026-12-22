@@ -3,6 +3,19 @@
 
 package contract
 
+func requiresAggregateVersion(eventType EventType) bool {
+	switch eventType {
+	case EventAttemptReserved, EventFinalAuthorizationRevalidated,
+		EventDispatchBoundaryCommitted, EventReconciliationStarted,
+		EventReconciliationObservationRecorded, EventReconciliationEvidenceValidated,
+		EventReconciliationInconclusive, EventReconciliationResolved,
+		EventOperatorResolutionRecorded:
+		return true
+	default:
+		return false
+	}
+}
+
 // ValidateLifecycle validates the ordered v2 lifecycle for one action. It
 // checks structural transitions only; it does not authenticate evidence,
 // authorize actors, prove durable integrity, or enforce distributed fencing.
@@ -20,7 +33,11 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 	}
 	type reconciliationState struct {
 		attempt                                                AttemptID
+		adapter                                                AdapterContractVersion
+		provider                                               string
+		fence                                                  uint64
 		started, evidenceValidated, resolved, operatorResolved bool
+		validatedEvidence                                      EvidenceRef
 		observations                                           map[ObservationRef]struct{}
 	}
 	attempts := make(map[AttemptID]*attemptState)
@@ -52,6 +69,9 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 		seenEvents[event.ID] = struct{}{}
 		if event.Sequence != expected {
 			return NewError(CodeIntegrityFailure, "lifecycle sequence is not contiguous and ordered", nil)
+		}
+		if requiresAggregateVersion(event.Type) && event.ExpectedAggregateVersion != event.Sequence {
+			return NewError(CodeConflict, "event expected aggregate version must match its lifecycle sequence", nil)
 		}
 		expected++
 
@@ -128,7 +148,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 			state.outcomeAccepted = true
 
 		case EventReconciliationStarted:
-			if !state.outcomeObserved {
+			if !state.outcomeObserved || state.resolved {
 				return NewError(CodeConflict, "reconciliation requires a prior observed attempt outcome", nil)
 			}
 			recon := reconciliations[event.ReconciliationID]
@@ -136,13 +156,16 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 				return NewError(CodeConflict, "reconciliation ID may be started only once", nil)
 			}
 			reconciliations[event.ReconciliationID] = &reconciliationState{
-				attempt: event.AttemptID, started: true,
-				observations: make(map[ObservationRef]struct{}),
+				attempt: event.AttemptID, adapter: event.AdapterContractVersion,
+				provider: event.ProviderRef, fence: event.FencingGeneration,
+				started: true, observations: make(map[ObservationRef]struct{}),
 			}
 
 		case EventReconciliationObservationRecorded:
 			recon := reconciliations[event.ReconciliationID]
 			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
+				recon.fence != event.FencingGeneration ||
 				recon.evidenceValidated || recon.resolved || recon.operatorResolved {
 				return NewError(CodeConflict, "reconciliation observation requires an active matching reconciliation", nil)
 			}
@@ -154,6 +177,8 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 		case EventReconciliationEvidenceValidated:
 			recon := reconciliations[event.ReconciliationID]
 			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
+				recon.fence != event.FencingGeneration ||
 				len(recon.observations) == 0 || recon.evidenceValidated ||
 				recon.resolved || recon.operatorResolved {
 				return NewError(CodeConflict, "validated evidence requires a prior observation in an active reconciliation", nil)
@@ -162,10 +187,13 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 				return NewError(CodeIntegrityFailure, "validated evidence must reference a recorded observation", nil)
 			}
 			recon.evidenceValidated = true
+			recon.validatedEvidence = event.EvidenceRef
 
 		case EventReconciliationInconclusive:
 			recon := reconciliations[event.ReconciliationID]
 			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
+				recon.fence != event.FencingGeneration ||
 				recon.resolved || recon.operatorResolved {
 				return NewError(CodeConflict, "inconclusive result requires an active matching reconciliation", nil)
 			}
@@ -173,18 +201,25 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 		case EventReconciliationResolved:
 			recon := reconciliations[event.ReconciliationID]
 			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
-				!recon.evidenceValidated || recon.resolved || recon.operatorResolved {
+				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
+				recon.fence != event.FencingGeneration ||
+				!recon.evidenceValidated || recon.validatedEvidence != event.EvidenceRef ||
+				recon.resolved || recon.operatorResolved || state.resolved {
 				return NewError(CodeConflict, "resolution requires validated evidence and one active matching reconciliation", nil)
 			}
 			recon.resolved = true
+			state.resolved = true
 
 		case EventOperatorResolutionRecorded:
 			recon := reconciliations[event.ReconciliationID]
 			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
-				recon.resolved || recon.operatorResolved {
+				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
+				recon.fence != event.FencingGeneration ||
+				recon.resolved || recon.operatorResolved || state.resolved {
 				return NewError(CodeConflict, "operator resolution requires one active matching reconciliation", nil)
 			}
 			recon.operatorResolved = true
+			state.resolved = true
 		}
 	}
 	if !proposed {
