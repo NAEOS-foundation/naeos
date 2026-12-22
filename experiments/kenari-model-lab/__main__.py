@@ -52,9 +52,8 @@ class KenariClient:
                     raise KenariError("API response exceeded 2 MB safety limit")
                 return json.loads(raw.decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            # Do not include request headers or secrets in surfaced errors.
-            detail = exc.read(4096).decode("utf-8", errors="replace")
-            raise KenariError(f"Kenari API returned HTTP {exc.code}: {detail}") from None
+            # Suppress response bodies; providers may echo sensitive request context.
+            raise KenariError(f"Kenari API returned HTTP {exc.code}; response body suppressed") from None
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise KenariError(f"Kenari request failed: {type(exc).__name__}") from None
 
