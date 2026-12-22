@@ -1,3 +1,6 @@
+# Copyright 2025 NAEOS contributors
+# SPDX-License-Identifier: Apache-2.0
+
 import importlib.util
 import os
 import unittest
