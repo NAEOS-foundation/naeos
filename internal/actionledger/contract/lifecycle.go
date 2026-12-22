@@ -27,6 +27,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 	type attemptState struct {
 		reserved, revalidated, dispatched bool
 		outcomeObserved, outcomeAccepted  bool
+		resolved                          bool
 		adapter                           AdapterContractVersion
 		provider                          string
 		fence                             uint64
