@@ -1,0 +1,43 @@
+name: Kenari Model Inventory
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kenari-model-inventory-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    name: Export available Kenari model IDs
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch model inventory
+        env:
+          KENARI_API_KEY: ${{ secrets.KENARI_API_KEY }}
+          KENARI_BASE_URL: https://kenari.id/v1
+        run: |
+          set -euo pipefail
+          python experiments/kenari-model-lab/__main__.py models > kenari-model-inventory.jsonl
+          test -s kenari-model-inventory.jsonl
+          echo "Model inventory generated. IDs and owner metadata are stored only in the workflow artifact."
+
+      - name: Upload inventory artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kenari-model-inventory
+          path: kenari-model-inventory.jsonl
+          if-no-files-found: error
+          retention-days: 7
