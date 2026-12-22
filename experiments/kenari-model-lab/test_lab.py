@@ -1,9 +1,15 @@
-import json
+import importlib.util
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from experiments.kenari_model_lab.__main__ import KenariClient, KenariError
+module_path = Path(__file__).with_name("__main__.py")
+spec = importlib.util.spec_from_file_location("kenari_lab", module_path)
+kenari_lab = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(kenari_lab)
+KenariClient = kenari_lab.KenariClient
+KenariError = kenari_lab.KenariError
 
 
 class ClientValidationTests(unittest.TestCase):
