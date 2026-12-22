@@ -21,6 +21,13 @@ class KenariError(RuntimeError):
     pass
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent bearer credentials from being forwarded through redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class KenariClient:
     def __init__(self) -> None:
         self.base_url = os.getenv("KENARI_BASE_URL", "https://kenari.id/v1").rstrip("/")
@@ -65,7 +72,8 @@ class KenariClient:
             method="GET" if body is None else "POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            opener = urllib.request.build_opener(_NoRedirectHandler)
+            with opener.open(request, timeout=self.timeout) as response:
                 raw = response.read(2_000_001)
                 if len(raw) > 2_000_000:
                     raise KenariError("API response exceeded 2 MB safety limit")
