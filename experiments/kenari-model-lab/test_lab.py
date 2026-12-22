@@ -21,6 +21,26 @@ class ClientValidationTests(unittest.TestCase):
             with self.assertRaises(KenariError):
                 KenariClient()
 
+    def test_rejects_untrusted_api_host(self):
+        with patch.dict(os.environ, {
+            "KENARI_API_KEY": "test",
+            "KENARI_BASE_URL": "https://attacker.example/v1",
+        }, clear=True):
+            with self.assertRaises(KenariError):
+                KenariClient()
+
+    def test_rejects_insecure_api_scheme(self):
+        with patch.dict(os.environ, {
+            "KENARI_API_KEY": "test",
+            "KENARI_BASE_URL": "http://kenari.id/v1",
+        }, clear=True):
+            with self.assertRaises(KenariError):
+                KenariClient()
+
+    def test_accepts_default_trusted_endpoint(self):
+        with patch.dict(os.environ, {"KENARI_API_KEY": "test"}, clear=True):
+            self.assertEqual(KenariClient().base_url, "https://kenari.id/v1")
+
     def test_timeout_bounds(self):
         with patch.dict(os.environ, {"KENARI_API_KEY": "test", "KENARI_TIMEOUT_SECONDS": "0"}):
             with self.assertRaises(KenariError):
