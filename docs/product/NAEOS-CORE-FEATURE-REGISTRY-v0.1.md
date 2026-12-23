@@ -14,7 +14,7 @@ This registry establishes one feature inventory for the NAEOS product family. It
 
 | Repository | Responsibility | Audited main commit |
 |---|---|---|
-| [NAEOS Core](https://github.com/NAEOS-foundation/naeos) | Engineering control plane, specification/NEIR pipeline, policy, runtime, evidence, verification, integrations | `ff1a37325dcf178ffc5822fb8ce32855fea9b0af` (2026-12-23; delta-reviewed from 2026-12-11 snapshot) |
+| [NAEOS Core](https://github.com/NAEOS-foundation/naeos) | Engineering control plane, specification/NEIR pipeline, policy, runtime, evidence, verification, integrations | `c3b09d20d5885995a6f9737d0ffa60e7a0f05f4d` (2026-12-23; delta-reviewed from 2026-12-11 snapshot) |
 | [NAEOS Intelligence](https://github.com/NAEOS-foundation/naeos-intelligence) | Read-only engineering intelligence service, API, context, planning, model-provider abstraction, evidence | `42693b89599595a4e4ba5818b2e1ff9c84c60a1c` (2026-11-28) |
 
 The Core baseline is current as of 2026-12-23 after a bounded delta review; Intelligence remains at the 2026-11-28 snapshot and must be refreshed before release decisions. NAEOS Intelligence explicitly describes controlled tool execution as a future capability and states that it does not replace Core, Runtime, or governance.
@@ -159,4 +159,4 @@ This document is based on static inspection of the listed GitHub default-branch 
 
 ## Current-head delta review (2026-12-23)
 
-Core was rechecked against `ff1a37325dcf178ffc5822fb8ce32855fea9b0af` after the Kenari Model Lab merge. The complete comparison from the prior Core snapshot `e6b3a28a31c1028de44c8cfa6b2134246c08bf71` contains only isolated Kenari experiment/client files and Kenari-specific workflows/tests; it contains no changes to the Core product implementation paths assessed in this registry. Therefore the feature classifications below remain unchanged by this delta. This is a bounded repository-diff review, not a fresh full-source audit or release acceptance. NAEOS Intelligence remains pinned to `42693b89599595a4e4ba5818b2e1ff9c84c60a1c`; no newer Intelligence head was inspected in this pass.
+Core was rechecked against `c3b09d20d5885995a6f9737d0ffa60e7a0f05f4d` after the Kenari Model Lab merge. The complete comparison from the prior Core snapshot `e6b3a28a31c1028de44c8cfa6b2134246c08bf71` contains only isolated Kenari experiment/client files and Kenari-specific workflows/tests; it contains no changes to the Core product implementation paths assessed in this registry. Therefore the feature classifications below remain unchanged by this delta. This is a bounded repository-diff review, not a fresh full-source audit or release acceptance. NAEOS Intelligence remains pinned to `42693b89599595a4e4ba5818b2e1ff9c84c60a1c`; no newer Intelligence head was inspected in this pass.
