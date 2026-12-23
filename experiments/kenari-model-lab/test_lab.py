@@ -32,6 +32,14 @@ class ClientValidationTests(unittest.TestCase):
             with self.assertRaises(KenariError):
                 KenariClient()
 
+    def test_rejects_unapproved_kenari_subdomain(self):
+        with patch.dict(os.environ, {
+            "KENARI_API_KEY": "test",
+            "KENARI_BASE_URL": "https://attacker.kenari.id/v1",
+        }, clear=True):
+            with self.assertRaises(KenariError):
+                KenariClient()
+
     def test_rejects_insecure_api_scheme(self):
         with patch.dict(os.environ, {
             "KENARI_API_KEY": "test",

@@ -34,7 +34,7 @@ class KenariClient:
         try:
             endpoint = urlsplit(self.base_url)
             hostname = (endpoint.hostname or "").lower()
-            allowed_host = hostname == "kenari.id" or hostname.endswith(".kenari.id")
+            allowed_host = hostname == "kenari.id"
             allowed_port = endpoint.port in (None, 443)
         except ValueError:
             raise KenariError("KENARI_BASE_URL is invalid") from None
