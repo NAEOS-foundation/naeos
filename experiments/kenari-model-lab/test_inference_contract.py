@@ -58,6 +58,17 @@ class KenariInferenceContractTests(unittest.TestCase):
         with self.assertRaises(KenariError):
             client.complete("m" * 201, "synthetic prompt")
 
+    def test_complete_rejects_out_of_range_request_bounds(self):
+        client = self.make_client()
+        with patch.object(client, "_request") as request:
+            for max_tokens in (0, 4001, True):
+                with self.subTest(max_tokens=max_tokens):
+                    with self.assertRaises(KenariError):
+                        client.complete("model-a", "synthetic prompt", max_tokens=max_tokens)
+            with self.assertRaises(KenariError):
+                client.complete("model-a", "p" * 12001)
+        request.assert_not_called()
+
     def test_complete_does_not_call_provider_for_invalid_model_id(self):
         client = self.make_client()
         with patch.object(client, "_request") as request:
