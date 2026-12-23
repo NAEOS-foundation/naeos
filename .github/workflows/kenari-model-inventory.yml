@@ -1,0 +1,37 @@
+name: Kenari Model Inventory Validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kenari-model-inventory-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    name: Validate authenticated Kenari catalog access
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate model catalog response without retaining account metadata
+        env:
+          KENARI_API_KEY: ${{ secrets.KENARI_API_KEY }}
+          KENARI_BASE_URL: https://kenari.id/v1
+        run: |
+          set -euo pipefail
+          # The client validates the /models response. Suppress stdout and stderr
+          # because model IDs, ownership metadata, and account-specific counts
+          # must not be persisted in public Actions logs or artifacts.
+          python experiments/kenari-model-lab/__main__.py models > /dev/null 2>&1
+          echo "PASS: authenticated Kenari model catalog response validated; no model or account metadata retained."
