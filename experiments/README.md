@@ -1,5 +1,15 @@
 # NAEOS Experiments
 
+## Kenari Model Lab v1
+
+[Kenari Model Lab](kenari-model-lab/README.md) is an isolated, opt-in harness for listing available Kenari models and benchmarking explicitly selected models against synthetic JSONL cases. It does not connect to the NAEOS runtime or grant model execution authority.
+
+Run its unit tests with:
+
+```bash
+python -m unittest discover -s experiments/kenari-model-lab -p 'test_*.py'
+```
+
 Experiments are deterministic, reproducible tests of NAEOS engineering and governance assumptions.
 
 ## Flagship governance experiment
