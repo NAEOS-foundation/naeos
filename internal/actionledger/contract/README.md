@@ -84,8 +84,9 @@ its historical event semantics. No implicit v1/v2 conversion is provided.
 `ValidateLifecycle` validates ordered v2 event streams (including valid
 prefixes) across action policy, dispatch attempts, outcomes, and reconciliation.
 It rejects outcome observations before a dispatch boundary, duplicate outcome
-facts, outcome acceptance without a prior observation, reconciliation before
-an observed attempt outcome, observations/evidence outside the matching active
+facts, outcome acceptance without a prior observation, outcome acceptance after
+reconciliation begins, reconciliation after an accepted outcome, multiple
+reconciliation IDs for one attempt, reconciliation before an observed attempt outcome, observations/evidence outside the matching active
 reconciliation, resolution without validated evidence, and duplicate
 resolution. It also requires reconciliation evidence validation to reference
 an observation recorded by that reconciliation.
@@ -113,3 +114,11 @@ IDs. Events that carry an expected aggregate version must match the event's
 contiguous lifecycle sequence. These are structural checks only: they do not
 authenticate evidence, establish distributed fencing, or provide persistence
 and concurrency guarantees.
+
+
+The attempt-level outcome paths are mutually exclusive: an observed outcome
+may be accepted, or the attempt may enter one reconciliation, but neither path
+may be entered after the other has begun. A reconciliation ID is bound once
+per attempt. An inconclusive event is non-terminal: the same reconciliation
+remains active and may receive further observations and evidence. Evidence
+resolution and operator resolution remain mutually exclusive terminal paths.
