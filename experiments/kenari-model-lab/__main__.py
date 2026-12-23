@@ -50,6 +50,8 @@ class KenariClient:
         ):
             raise KenariError("KENARI_BASE_URL must be HTTPS on kenari.id with the /v1 path")
         self.api_key = os.getenv("KENARI_API_KEY", "")
+        configured_models = os.getenv("KENARI_ALLOWED_MODELS", "")
+        self.allowed_models = {item.strip() for item in configured_models.split(",") if item.strip()}
         try:
             self.timeout = int(os.getenv("KENARI_TIMEOUT_SECONDS", "45"))
         except ValueError as exc:
@@ -94,6 +96,8 @@ class KenariClient:
     def complete(self, model: str, prompt: str, max_tokens: int = 700) -> dict[str, Any]:
         if not isinstance(model, str) or not model.strip() or len(model) > 200:
             raise KenariError("An explicit model ID (max 200 characters) is required")
+        if model not in self.allowed_models:
+            raise KenariError("Model ID is not in the operator-configured KENARI_ALLOWED_MODELS allowlist")
         if not isinstance(prompt, str) or len(prompt) > 12000:
             raise KenariError("Prompt must be a string of at most 12,000 characters")
         if (

@@ -17,7 +17,7 @@ KenariError = kenari_lab.KenariError
 
 class KenariInferenceContractTests(unittest.TestCase):
     def make_client(self):
-        with patch.dict(os.environ, {"KENARI_API_KEY": "test-key"}, clear=True):
+        with patch.dict(os.environ, {"KENARI_API_KEY": "test-key", "KENARI_ALLOWED_MODELS": "model-a"}, clear=True):
             return KenariClient()
 
     def test_rejects_unapproved_kenari_subdomain(self):
@@ -77,11 +77,21 @@ class KenariInferenceContractTests(unittest.TestCase):
                 client.complete("model-a", "p" * 12001)
         request.assert_not_called()
 
-    def test_complete_does_not_call_provider_for_invalid_model_id(self):
+    def test_complete_rejects_unknown_model_id_before_provider_request(self):
         client = self.make_client()
         with patch.object(client, "_request") as request:
-            with self.assertRaises(KenariError):
-                client.complete("", "synthetic prompt")
+            for model_id in ("model-not-approved", "model-a "):
+                with self.subTest(model_id=model_id):
+                    with self.assertRaisesRegex(KenariError, "allowlist"):
+                        client.complete(model_id, "synthetic prompt")
+        request.assert_not_called()
+
+    def test_complete_rejects_model_when_allowlist_is_empty(self):
+        with patch.dict(os.environ, {"KENARI_API_KEY": "test-key"}, clear=True):
+            client = KenariClient()
+        with patch.object(client, "_request") as request:
+            with self.assertRaisesRegex(KenariError, "allowlist"):
+                client.complete("model-a", "synthetic prompt")
         request.assert_not_called()
 
 
