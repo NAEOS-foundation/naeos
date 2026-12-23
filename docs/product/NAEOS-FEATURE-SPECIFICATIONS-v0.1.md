@@ -2,8 +2,14 @@
 
 **Document ID:** NAEOS-PROD-SPEC-001  
 **Status:** Proposed — specification baseline; implementation acceptance remains separate  
-**Date:** 2026-12-20  
+**Date:** 2026-12-23  
 **Parent registry:** [NAEOS Core Feature Registry v0.1](NAEOS-CORE-FEATURE-REGISTRY-v0.1.md)
+
+
+
+## Current-head delta review (2026-12-23)
+
+Core was rechecked against `ff1a37325dcf178ffc5822fb8ce32855fea9b0af` after the Kenari Model Lab merge. The complete comparison from the prior Core snapshot `e6b3a28a31c1028de44c8cfa6b2134246c08bf71` contains only isolated Kenari experiment/client files and Kenari-specific workflows/tests; it contains no changes to the Core product implementation paths assessed in this registry. Therefore the feature classifications below remain unchanged by this delta. This is a bounded repository-diff review, not a fresh full-source audit or release acceptance. NAEOS Intelligence remains pinned to `42693b89599595a4e4ba5818b2e1ff9c84c60a1c`; no newer Intelligence head was inspected in this pass.
 
 ## 1. Specification rules
 
