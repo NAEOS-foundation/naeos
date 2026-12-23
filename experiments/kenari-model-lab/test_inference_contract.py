@@ -20,6 +20,14 @@ class KenariInferenceContractTests(unittest.TestCase):
         with patch.dict(os.environ, {"KENARI_API_KEY": "test-key"}, clear=True):
             return KenariClient()
 
+    def test_rejects_unapproved_kenari_subdomain(self):
+        with patch.dict(os.environ, {
+            "KENARI_API_KEY": "test",
+            "KENARI_BASE_URL": "https://attacker.kenari.id/v1",
+        }, clear=True):
+            with self.assertRaises(KenariError):
+                KenariClient()
+
     def test_models_requires_data_array(self):
         client = self.make_client()
         with patch.object(client, "_request", return_value={"data": "not-an-array"}):
