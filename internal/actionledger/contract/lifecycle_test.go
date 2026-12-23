@@ -371,3 +371,99 @@ func TestValidateLifecycleRejectsAggregateVersionMismatch(t *testing.T) {
 		})
 	}
 }
+
+
+func TestValidateLifecycleEnforcesMutuallyExclusiveOutcomeAndReconciliation(t *testing.T) {
+	observed := validEvent(EventAttemptOutcomeObserved)
+	observed.AttemptID = "attempt-1"
+	observed.ObservationRef = "attempt-observation"
+	base := appendLifecycleEvent(lifecycleBase(), observed)
+
+	t.Run("reconciliation after accepted outcome", func(t *testing.T) {
+		events := append([]Event(nil), base...)
+		accepted := validEvent(EventAttemptOutcomeAccepted)
+		accepted.AttemptID = "attempt-1"
+		accepted.EvidenceRef = "accepted-evidence"
+		events = appendLifecycleEvent(events, accepted)
+		started := validEvent(EventReconciliationStarted)
+		started.AttemptID = "attempt-1"
+		started.ReconciliationID = "recon-1"
+		started.DecisionRef = "authority"
+		started.AdapterContractVersion = "adapter-v1"
+		started.ProviderRef = "provider-1"
+		started.ExpectedAggregateVersion = 1
+		started.FencingGeneration = 4
+		events = appendLifecycleEvent(events, started)
+		if err := ValidateLifecycle(events, "act-1"); err == nil {
+			t.Fatal("reconciliation after accepted outcome must be rejected")
+		}
+	})
+
+	t.Run("acceptance after reconciliation starts", func(t *testing.T) {
+		events := append([]Event(nil), base...)
+		started := validEvent(EventReconciliationStarted)
+		started.AttemptID = "attempt-1"
+		started.ReconciliationID = "recon-1"
+		started.DecisionRef = "authority"
+		started.AdapterContractVersion = "adapter-v1"
+		started.ProviderRef = "provider-1"
+		started.ExpectedAggregateVersion = 1
+		started.FencingGeneration = 4
+		events = appendLifecycleEvent(events, started)
+		accepted := validEvent(EventAttemptOutcomeAccepted)
+		accepted.AttemptID = "attempt-1"
+		accepted.EvidenceRef = "accepted-evidence"
+		events = appendLifecycleEvent(events, accepted)
+		if err := ValidateLifecycle(events, "act-1"); err == nil {
+			t.Fatal("outcome acceptance after reconciliation starts must be rejected")
+		}
+	})
+
+	t.Run("second reconciliation ID for same attempt", func(t *testing.T) {
+		events := append([]Event(nil), base...)
+		started := validEvent(EventReconciliationStarted)
+		started.AttemptID = "attempt-1"
+		started.ReconciliationID = "recon-1"
+		started.DecisionRef = "authority"
+		started.AdapterContractVersion = "adapter-v1"
+		started.ProviderRef = "provider-1"
+		started.ExpectedAggregateVersion = 1
+		started.FencingGeneration = 4
+		events = appendLifecycleEvent(events, started)
+		second := started
+		second.ReconciliationID = "recon-2"
+		second.DecisionRef = "authority-2"
+		events = appendLifecycleEvent(events, second)
+		if err := ValidateLifecycle(events, "act-1"); err == nil {
+			t.Fatal("a second reconciliation ID for one attempt must be rejected")
+		}
+	})
+}
+
+func TestValidateLifecycleAllowsInconclusiveReconciliationToContinue(t *testing.T) {
+	events := reconciliationLifecycle(t)[:7]
+	inconclusive := validEvent(EventReconciliationInconclusive)
+	inconclusive.AttemptID = "attempt-1"
+	inconclusive.ReconciliationID = "recon-1"
+	inconclusive.DecisionRef = "reconciliation-authority"
+	inconclusive.AdapterContractVersion = "adapter-v1"
+	inconclusive.ProviderRef = "provider-1"
+	inconclusive.ExpectedAggregateVersion = 1
+	inconclusive.FencingGeneration = 4
+	inconclusive.ReasonRef = "not-yet-conclusive"
+	events = appendLifecycleEvent(events, inconclusive)
+
+	observation := validEvent(EventReconciliationObservationRecorded)
+	observation.AttemptID = "attempt-1"
+	observation.ReconciliationID = "recon-1"
+	observation.DecisionRef = "reconciliation-authority"
+	observation.AdapterContractVersion = "adapter-v1"
+	observation.ProviderRef = "provider-1"
+	observation.ExpectedAggregateVersion = 1
+	observation.FencingGeneration = 4
+	observation.ObservationRef = "recon-observation-after-inconclusive"
+	events = appendLifecycleEvent(events, observation)
+	if err := ValidateLifecycle(events, "act-1"); err != nil {
+		t.Fatalf("inconclusive reconciliation must remain open for further evidence: %v", err)
+	}
+}
