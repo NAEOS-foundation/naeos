@@ -467,3 +467,21 @@ func TestValidateLifecycleAllowsInconclusiveReconciliationToContinue(t *testing.
 		t.Fatalf("inconclusive reconciliation must remain open for further evidence: %v", err)
 	}
 }
+
+
+func TestValidateLifecycleRejectsInconclusiveAfterEvidenceValidation(t *testing.T) {
+	events := reconciliationLifecycle(t)[:9]
+	inconclusive := validEvent(EventReconciliationInconclusive)
+	inconclusive.AttemptID = "attempt-1"
+	inconclusive.ReconciliationID = "recon-1"
+	inconclusive.DecisionRef = "reconciliation-authority"
+	inconclusive.AdapterContractVersion = "adapter-v1"
+	inconclusive.ProviderRef = "provider-1"
+	inconclusive.ExpectedAggregateVersion = 1
+	inconclusive.FencingGeneration = 4
+	inconclusive.ReasonRef = "late-inconclusive"
+	events = appendLifecycleEvent(events, inconclusive)
+	if err := ValidateLifecycle(events, "act-1"); err == nil {
+		t.Fatal("inconclusive event after evidence validation must be rejected")
+	}
+}
