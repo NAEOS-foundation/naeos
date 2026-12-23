@@ -145,8 +145,8 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 			state.outcomeObserved = true
 
 		case EventAttemptOutcomeAccepted:
-			if !state.outcomeObserved || state.outcomeAccepted {
-				return NewError(CodeConflict, "attempt outcome acceptance requires one prior observation", nil)
+			if !state.outcomeObserved || state.outcomeAccepted || state.reconciliationStarted || state.resolved {
+				return NewError(CodeConflict, "outcome acceptance requires one prior observation and must precede reconciliation", nil)
 			}
 			state.outcomeAccepted = true
 
