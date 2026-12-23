@@ -27,6 +27,8 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 	type attemptState struct {
 		reserved, revalidated, dispatched bool
 		outcomeObserved, outcomeAccepted  bool
+		reconciliationStarted            bool
+		reconciliationID                 ReconciliationID
 		resolved                          bool
 		adapter                           AdapterContractVersion
 		provider                          string
@@ -149,13 +151,15 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 			state.outcomeAccepted = true
 
 		case EventReconciliationStarted:
-			if !state.outcomeObserved || state.resolved {
-				return NewError(CodeConflict, "reconciliation requires a prior observed attempt outcome", nil)
+			if !state.outcomeObserved || state.outcomeAccepted || state.reconciliationStarted || state.resolved {
+				return NewError(CodeConflict, "reconciliation requires an observed, unaccepted outcome and may start only once per attempt", nil)
 			}
 			recon := reconciliations[event.ReconciliationID]
 			if recon != nil {
 				return NewError(CodeConflict, "reconciliation ID may be started only once", nil)
 			}
+			state.reconciliationStarted = true
+			state.reconciliationID = event.ReconciliationID
 			reconciliations[event.ReconciliationID] = &reconciliationState{
 				attempt: event.AttemptID, adapter: event.AdapterContractVersion,
 				provider: event.ProviderRef, fence: event.FencingGeneration,
@@ -164,7 +168,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 
 		case EventReconciliationObservationRecorded:
 			recon := reconciliations[event.ReconciliationID]
-			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+			if recon == nil || !recon.started || state.reconciliationID != event.ReconciliationID || recon.attempt != event.AttemptID ||
 				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
 				recon.fence != event.FencingGeneration ||
 				recon.evidenceValidated || recon.resolved || recon.operatorResolved {
