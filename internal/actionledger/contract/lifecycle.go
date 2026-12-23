@@ -181,7 +181,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 
 		case EventReconciliationEvidenceValidated:
 			recon := reconciliations[event.ReconciliationID]
-			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+			if recon == nil || !recon.started || state.reconciliationID != event.ReconciliationID || recon.attempt != event.AttemptID ||
 				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
 				recon.fence != event.FencingGeneration ||
 				len(recon.observations) == 0 || recon.evidenceValidated ||
@@ -196,7 +196,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 
 		case EventReconciliationInconclusive:
 			recon := reconciliations[event.ReconciliationID]
-			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+			if recon == nil || !recon.started || state.reconciliationID != event.ReconciliationID || recon.attempt != event.AttemptID ||
 				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
 				recon.fence != event.FencingGeneration ||
 				recon.resolved || recon.operatorResolved {
@@ -205,7 +205,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 
 		case EventReconciliationResolved:
 			recon := reconciliations[event.ReconciliationID]
-			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+			if recon == nil || !recon.started || state.reconciliationID != event.ReconciliationID || recon.attempt != event.AttemptID ||
 				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
 				recon.fence != event.FencingGeneration ||
 				!recon.evidenceValidated || recon.validatedEvidence != event.EvidenceRef ||
@@ -217,7 +217,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 
 		case EventOperatorResolutionRecorded:
 			recon := reconciliations[event.ReconciliationID]
-			if recon == nil || !recon.started || recon.attempt != event.AttemptID ||
+			if recon == nil || !recon.started || state.reconciliationID != event.ReconciliationID || recon.attempt != event.AttemptID ||
 				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
 				recon.fence != event.FencingGeneration ||
 				recon.resolved || recon.operatorResolved || state.resolved {
