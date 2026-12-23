@@ -92,8 +92,16 @@ class KenariClient:
         return [item for item in data if isinstance(item, dict) and isinstance(item.get("id"), str)]
 
     def complete(self, model: str, prompt: str, max_tokens: int = 700) -> dict[str, Any]:
-        if not model or len(model) > 200:
+        if not isinstance(model, str) or not model.strip() or len(model) > 200:
             raise KenariError("An explicit model ID (max 200 characters) is required")
+        if not isinstance(prompt, str) or len(prompt) > 12000:
+            raise KenariError("Prompt must be a string of at most 12,000 characters")
+        if (
+            not isinstance(max_tokens, int)
+            or isinstance(max_tokens, bool)
+            or not 1 <= max_tokens <= 4000
+        ):
+            raise KenariError("max_tokens must be an integer between 1 and 4000")
         return self._request("/chat/completions", {
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
