@@ -199,7 +199,7 @@ func ValidateLifecycle(events []Event, action ActionID) error {
 			if recon == nil || !recon.started || state.reconciliationID != event.ReconciliationID || recon.attempt != event.AttemptID ||
 				recon.adapter != event.AdapterContractVersion || recon.provider != event.ProviderRef ||
 				recon.fence != event.FencingGeneration ||
-				recon.resolved || recon.operatorResolved {
+				recon.evidenceValidated || recon.resolved || recon.operatorResolved {
 				return NewError(CodeConflict, "inconclusive result requires an active matching reconciliation", nil)
 			}
 
