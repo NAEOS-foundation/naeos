@@ -1,0 +1,33 @@
+name: Kenari Model Lab Contract Tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "experiments/kenari-model-lab/**"
+      - ".github/workflows/kenari-model-lab-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kenari-model-lab-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract-tests:
+    name: Offline Kenari client contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Run isolated contract tests
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m unittest discover \
+            -s experiments/kenari-model-lab \
+            -p 'test_*.py' \
+            -v
