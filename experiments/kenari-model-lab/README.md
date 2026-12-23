@@ -20,6 +20,7 @@ Python 3.11+, standard library only.
 ```bash
 export KENARI_API_KEY="..."
 export KENARI_BASE_URL="https://kenari.id/v1"
+export KENARI_ALLOWED_MODELS="MODEL_ID_1,MODEL_ID_2"
 ```
 
 On Windows PowerShell:
@@ -27,6 +28,7 @@ On Windows PowerShell:
 ```powershell
 $env:KENARI_API_KEY = "..."
 $env:KENARI_BASE_URL = "https://kenari.id/v1"
+$env:KENARI_ALLOWED_MODELS = "MODEL_ID_1,MODEL_ID_2"
 ```
 
 ## Commands
@@ -53,6 +55,7 @@ The example case is synthetic. Results include model ID, case ID, UTC timestamp,
 - `KENARI_BASE_URL`: defaults to `https://kenari.id/v1`.
 - `KENARI_API_KEY`: required for network commands.
 - `KENARI_TIMEOUT_SECONDS`: defaults to 45; valid range 1–180.
+- `KENARI_ALLOWED_MODELS`: required operator-maintained comma-separated allowlist. `complete()` rejects any model ID not present in this allowlist before making a provider request. An empty or unset allowlist denies all inference calls by default. Populate it only with model IDs explicitly reviewed and approved for the experiment; catalog discovery alone does not grant approval.
 
 The adapter calls `GET /models` and `POST /chat/completions`. It does not assume all catalog models support the same capabilities.
 
