@@ -7,11 +7,17 @@ import "testing"
 
 func validV3Assertion(outcome AttemptOutcome) OutcomeAssertion {
 	return OutcomeAssertion{
-		SchemaVersion: SchemaVersionV3, ActionID: "action-1", AttemptID: "attempt-1",
-		TenantID: "tenant-1", Principal: Principal{Issuer: "https://issuer.example", Subject: "subject-1"},
-		IntentDigest: IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "digest"},
-		ProviderRef: "provider-1", AdapterContractVersion: "adapter-v1",
-		Outcome: outcome, ObservationRef: "observation-1", EvidenceRef: "evidence-1",
+		SchemaVersion:	SchemaVersionV3,
+		ActionID:	"action-1",
+		AttemptID:	"attempt-1",
+		TenantID:	"tenant-1",
+		Principal:	Principal{Issuer: "https://issuer.example", Subject: "subject-1"},
+		IntentDigest:	IntentDigest{Algorithm: "sha256", CanonicalizationVersion: "v1", Value: "digest"},
+		ProviderRef:	"provider-1",
+		AdapterContractVersion:	"adapter-v1",
+		Outcome:	outcome,
+		ObservationRef:	"observation-1",
+		EvidenceRef:	"evidence-1",
 	}
 }
 
