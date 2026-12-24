@@ -108,7 +108,7 @@ func registerAPIAuth(server *api.Server) error {
 	return nil
 }
 
-func newAPICommand() *cobra.Command {
+// apiListenAddr keeps the API listener local unless a future, separately\n// reviewed secure-exposure configuration is introduced.\nfunc apiListenAddr(port string) string {\n\treturn "127.0.0.1:" + port\n}\n\nfunc newAPICommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "api",
 		Short: "Start NAEOS REST API server",
@@ -147,7 +147,7 @@ func newAPICommand() *cobra.Command {
 				Supabase:    supabaseAuth,
 			}
 
-			server := api.NewServer(":"+apiPort, auth)
+			server := api.NewServer(apiListenAddr(apiPort), auth)
 			if err := attachDatabase(server); err != nil {
 				return err
 			}
