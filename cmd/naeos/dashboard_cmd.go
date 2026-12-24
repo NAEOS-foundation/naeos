@@ -137,9 +137,9 @@ func newDashboardCommand() *cobra.Command {
 			srv := &http.Server{
 				Addr: addr, Handler: handler,
 				ReadHeaderTimeout: 10 * time.Second,
-				ReadTimeout: 15 * time.Second,
-				WriteTimeout: 15 * time.Second,
-				IdleTimeout: 60 * time.Second,
+				ReadTimeout:       15 * time.Second,
+				WriteTimeout:      15 * time.Second,
+				IdleTimeout:       60 * time.Second,
 			}
 			go func() {
 				<-ctx.Done()
