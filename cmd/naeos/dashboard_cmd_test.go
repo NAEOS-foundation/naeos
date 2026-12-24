@@ -21,7 +21,7 @@ func TestDashboardHelp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dashboard help failed: %v", err)
 	}
-	if !strings.Contains(output, "Start the NAEOS web dashboard") {
+	if !strings.Contains(output, "Start the read-only NAEOS web dashboard") {
 		t.Fatalf("expected dashboard help text, got %q", output)
 	}
 	if !strings.Contains(output, "--port") {
