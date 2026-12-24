@@ -22,8 +22,9 @@ go install github.com/NAEOS-foundation/naeos/cmd/naeos@latest
 ### Docker
 
 ```bash
-docker pull ghcr.io/naeos-foundation/naeos:latest
-docker run --rm -v $(pwd):/workspace ghcr.io/naeos-foundation/naeos:latest naeos version
+IMAGE_REF='ghcr.io/naeos-foundation/naeos@sha256:<digest-from-release-summary>'
+docker pull "$IMAGE_REF"
+docker run --rm -v "$(pwd):/workspace" "$IMAGE_REF" naeos version
 ```
 
 ### Bangun dari Sumber
