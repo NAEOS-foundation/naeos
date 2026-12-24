@@ -24,3 +24,22 @@ func FuzzOutcomeAssertionV3RejectsUnsupportedOutcome(f *testing.F) {
 		}
 	})
 }
+
+func FuzzVerifiedReconciliationEvidenceBindingV3RejectsMismatches(f *testing.F) {
+	f.Add("attempt-1", "provider-1", "adapter-v1", "SUCCEEDED")
+	f.Add("attempt-2", "provider-1", "adapter-v1", "SUCCEEDED")
+	f.Add("attempt-1", "provider-2", "adapter-v1", "SUCCEEDED")
+	f.Add("attempt-1", "provider-1", "adapter-v2", "SUCCEEDED")
+	f.Add("attempt-1", "provider-1", "adapter-v1", "UNKNOWN")
+	f.Fuzz(func(t *testing.T, attemptID, providerRef, adapterVersion, outcome string) {
+		a := validV3Assertion(OutcomeUnknown)
+		b := validV3EvidenceBinding(a, "recon-1", AttemptOutcome(outcome))
+		b.AttemptID, b.ProviderRef, b.AdapterContractVersion = AttemptID(attemptID), providerRef, AdapterContractVersion(adapterVersion)
+		err := b.ValidateFor(a, "recon-1", AttemptOutcome(outcome), b.EvidenceRef)
+		valid := attemptID == string(a.AttemptID) && providerRef == a.ProviderRef &&
+			adapterVersion == string(a.AdapterContractVersion) &&
+			(outcome == string(OutcomeSucceeded) || outcome == string(OutcomeDefiniteNotExecuted) || outcome == string(OutcomeDefiniteFailure))
+		if valid && err != nil { t.Fatalf("matching binding rejected: %v", err) }
+		if !valid && err == nil { t.Fatalf("mismatched binding accepted: %q %q %q %q", attemptID, providerRef, adapterVersion, outcome) }
+	})
+}

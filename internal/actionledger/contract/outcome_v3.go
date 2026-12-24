@@ -47,6 +47,50 @@ func (a OutcomeAssertion) Validate() error {
 	}
 }
 
+// VerifiedReconciliationEvidenceBinding is a typed attestation envelope
+// emitted by the trusted reconciliation evidence-verification boundary.
+// It binds evidence to the exact action/attempt descriptor and outcome.
+//
+// This is not a cryptographic proof. The caller must authenticate VerifierRef
+// and VerificationRef and ensure only the trusted verifier issues this value.
+type VerifiedReconciliationEvidenceBinding struct {
+	SchemaVersion uint32
+	ActionID ActionID
+	AttemptID AttemptID
+	TenantID TenantID
+	Principal Principal
+	IntentDigest IntentDigest
+	ProviderRef string
+	AdapterContractVersion AdapterContractVersion
+	ReconciliationID ReconciliationID
+	Outcome AttemptOutcome
+	ObservationRef ObservationRef
+	EvidenceRef EvidenceRef
+	EvidenceDigest string
+	VerifierRef string
+	VerificationRef DecisionRef
+}
+
+func (b VerifiedReconciliationEvidenceBinding) ValidateFor(assertion OutcomeAssertion, reconciliationID ReconciliationID, outcome AttemptOutcome, evidenceRef EvidenceRef) error {
+	if b.SchemaVersion != SchemaVersionV3 ||
+		b.ActionID != assertion.ActionID || b.AttemptID != assertion.AttemptID ||
+		b.TenantID != assertion.TenantID || !b.Principal.SameIdentity(assertion.Principal) ||
+		b.IntentDigest != assertion.IntentDigest || b.ProviderRef != assertion.ProviderRef ||
+		b.AdapterContractVersion != assertion.AdapterContractVersion ||
+		b.ReconciliationID != reconciliationID || b.Outcome != outcome ||
+		b.EvidenceRef == "" || b.EvidenceRef != evidenceRef ||
+		b.ObservationRef == "" || b.EvidenceDigest == "" ||
+		b.VerifierRef == "" || b.VerificationRef == "" {
+		return NewError(CodeIntegrityFailure, "verified reconciliation evidence is missing or does not bind the exact attempt, descriptor, reconciliation, outcome, and verifier decision", nil)
+	}
+	if err := b.Principal.Validate(); err != nil { return err }
+	if err := b.IntentDigest.Validate(); err != nil { return err }
+	if outcome != OutcomeSucceeded && outcome != OutcomeDefiniteNotExecuted && outcome != OutcomeDefiniteFailure {
+		return NewError(CodeIntegrityFailure, "verified reconciliation evidence requires a definite supported outcome", nil)
+	}
+	return nil
+}
+
 // V3LifecycleEventKind identifies the state transition represented by a
 // schema-v3 lifecycle event. Events are supplied in aggregate sequence order.
 type V3LifecycleEventKind string
@@ -69,6 +113,7 @@ type V3LifecycleEvent struct {
 	ReconciliationID     ReconciliationID
 	Outcome              AttemptOutcome
 	EvidenceRef          EvidenceRef
+	EvidenceBinding      *VerifiedReconciliationEvidenceBinding
 	ActorKind            ActorKind
 	AuthorityDecisionRef DecisionRef
 	RationaleRef         string
@@ -123,11 +168,10 @@ func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) 
 			reconciliationID = event.ReconciliationID
 		case V3EventReconciliationResolved:
 			if !reconciliationStarted || reconciliationFinished || operatorDisposition ||
-				event.ReconciliationID != reconciliationID || event.EvidenceRef == "" ||
-				event.Outcome == OutcomeUnknown ||
-				(event.Outcome != OutcomeSucceeded && event.Outcome != OutcomeDefiniteNotExecuted && event.Outcome != OutcomeDefiniteFailure) {
-				return NewError(CodeConflict, "evidence resolution requires one active reconciliation and a definite supported outcome", nil)
+				event.ReconciliationID != reconciliationID || event.EvidenceBinding == nil {
+				return NewError(CodeConflict, "evidence resolution requires one active reconciliation and a verifier-issued evidence binding", nil)
 			}
+			if err := event.EvidenceBinding.ValidateFor(assertion, reconciliationID, event.Outcome, event.EvidenceRef); err != nil { return err }
 			reconciliationFinished = true
 		case V3EventReconciliationInconclusive:
 			if !reconciliationStarted || reconciliationFinished || operatorDisposition ||
