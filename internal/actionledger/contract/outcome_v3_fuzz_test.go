@@ -39,7 +39,11 @@ func FuzzVerifiedReconciliationEvidenceBindingV3RejectsMismatches(f *testing.F) 
 		valid := attemptID == string(a.AttemptID) && providerRef == a.ProviderRef &&
 			adapterVersion == string(a.AdapterContractVersion) &&
 			(outcome == string(OutcomeSucceeded) || outcome == string(OutcomeDefiniteNotExecuted) || outcome == string(OutcomeDefiniteFailure))
-		if valid && err != nil { t.Fatalf("matching binding rejected: %v", err) }
-		if !valid && err == nil { t.Fatalf("mismatched binding accepted: %q %q %q %q", attemptID, providerRef, adapterVersion, outcome) }
+		if valid && err != nil {
+			t.Fatalf("matching binding rejected: %v", err)
+		}
+		if !valid && err == nil {
+			t.Fatalf("mismatched binding accepted: %q %q %q %q", attemptID, providerRef, adapterVersion, outcome)
+		}
 	})
 }

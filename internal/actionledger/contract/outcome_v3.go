@@ -54,21 +54,21 @@ func (a OutcomeAssertion) Validate() error {
 // This is not a cryptographic proof. The caller must authenticate VerifierRef
 // and VerificationRef and ensure only the trusted verifier issues this value.
 type VerifiedReconciliationEvidenceBinding struct {
-	SchemaVersion uint32
-	ActionID ActionID
-	AttemptID AttemptID
-	TenantID TenantID
-	Principal Principal
-	IntentDigest IntentDigest
-	ProviderRef string
+	SchemaVersion          uint32
+	ActionID               ActionID
+	AttemptID              AttemptID
+	TenantID               TenantID
+	Principal              Principal
+	IntentDigest           IntentDigest
+	ProviderRef            string
 	AdapterContractVersion AdapterContractVersion
-	ReconciliationID ReconciliationID
-	Outcome AttemptOutcome
-	ObservationRef ObservationRef
-	EvidenceRef EvidenceRef
-	EvidenceDigest string
-	VerifierRef string
-	VerificationRef DecisionRef
+	ReconciliationID       ReconciliationID
+	Outcome                AttemptOutcome
+	ObservationRef         ObservationRef
+	EvidenceRef            EvidenceRef
+	EvidenceDigest         string
+	VerifierRef            string
+	VerificationRef        DecisionRef
 }
 
 func (b VerifiedReconciliationEvidenceBinding) ValidateFor(assertion OutcomeAssertion, reconciliationID ReconciliationID, outcome AttemptOutcome, evidenceRef EvidenceRef) error {
@@ -83,8 +83,12 @@ func (b VerifiedReconciliationEvidenceBinding) ValidateFor(assertion OutcomeAsse
 		b.VerifierRef == "" || b.VerificationRef == "" {
 		return NewError(CodeIntegrityFailure, "verified reconciliation evidence is missing or does not bind the exact attempt, descriptor, reconciliation, outcome, and verifier decision", nil)
 	}
-	if err := b.Principal.Validate(); err != nil { return err }
-	if err := b.IntentDigest.Validate(); err != nil { return err }
+	if err := b.Principal.Validate(); err != nil {
+		return err
+	}
+	if err := b.IntentDigest.Validate(); err != nil {
+		return err
+	}
 	if outcome != OutcomeSucceeded && outcome != OutcomeDefiniteNotExecuted && outcome != OutcomeDefiniteFailure {
 		return NewError(CodeIntegrityFailure, "verified reconciliation evidence requires a definite supported outcome", nil)
 	}
@@ -171,7 +175,9 @@ func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) 
 				event.ReconciliationID != reconciliationID || event.EvidenceBinding == nil {
 				return NewError(CodeConflict, "evidence resolution requires one active reconciliation and a verifier-issued evidence binding", nil)
 			}
-			if err := event.EvidenceBinding.ValidateFor(assertion, reconciliationID, event.Outcome, event.EvidenceRef); err != nil { return err }
+			if err := event.EvidenceBinding.ValidateFor(assertion, reconciliationID, event.Outcome, event.EvidenceRef); err != nil {
+				return err
+			}
 			reconciliationFinished = true
 		case V3EventReconciliationInconclusive:
 			if !reconciliationStarted || reconciliationFinished || operatorDisposition ||
