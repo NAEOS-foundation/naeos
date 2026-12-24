@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/NAEOS-foundation/naeos/internal/serve"
 )
 
 func TestServeCommandShowsHelp(t *testing.T) {
@@ -103,3 +105,36 @@ func TestServeInstallUserUnit(t *testing.T) {
 		t.Fatal("expected unit file to be removed")
 	}
 }
+
+func TestBuildServeConfigDefaultsToLoopback(t *testing.T) {
+	cfg, err := buildServeConfig("", "8080", "", "", "", false)
+	if err != nil {
+		t.Fatalf("build default serve config: %v", err)
+	}
+	if len(cfg.Listeners) != 1 {
+		t.Fatalf("expected one API listener, got %d", len(cfg.Listeners))
+	}
+	if got, want := cfg.Listeners[0].Addr, "127.0.0.1:8080"; got != want {
+		t.Fatalf("default listener = %q, want %q", got, want)
+	}
+	if cfg.Auth.Enabled {
+		t.Fatal("default serve config must not silently enable auth")
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("loopback default must validate without remote auth: %v", err)
+	}
+}
+
+func TestBuildServeConfigCustomPortRemainsLoopback(t *testing.T) {
+	cfg, err := buildServeConfig("", "9443", "", "", "", false)
+	if err != nil {
+		t.Fatalf("build custom-port serve config: %v", err)
+	}
+	if got, want := cfg.Listeners[0].Addr, "127.0.0.1:9443"; got != want {
+		t.Fatalf("custom-port listener = %q, want %q", got, want)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("custom loopback listener must validate: %v", err)
+	}
+}
+
