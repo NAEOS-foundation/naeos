@@ -192,7 +192,7 @@ func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) 
 		}
 		switch event.Kind {
 		case V3EventDispatchCommitted:
-			if dispatched || outcomeAccepted || reconciliationStarted {
+			if dispatched || outcomeRecorded || outcomeAccepted || reconciliationStarted {
 				return NewError(CodeConflict, "dispatch boundary must occur exactly once before outcome transitions", nil)
 			}
 			dispatched = true
