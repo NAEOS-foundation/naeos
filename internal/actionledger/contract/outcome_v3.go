@@ -3,6 +3,8 @@
 
 package contract
 
+import "context"
+
 // SchemaVersionV3 introduces explicit, immutable attempt outcome assertions.
 // It is additive: the v1 reducer and v2 Event contract are unchanged.
 const SchemaVersionV3 uint32 = 3
@@ -80,7 +82,7 @@ func (b VerifiedReconciliationEvidenceBinding) ValidateFor(assertion OutcomeAsse
 		b.ReconciliationID != reconciliationID || b.Outcome != outcome ||
 		b.EvidenceRef == "" || b.EvidenceRef != evidenceRef ||
 		b.ObservationRef == "" || b.EvidenceDigest == "" ||
-		b.VerifierRef == "" || b.VerificationRef == "" {
+		b.VerifierRef == "" || b.VerifierKeyID == "" || b.VerificationRef == "" || b.AttestationSignature == "" {
 		return NewError(CodeIntegrityFailure, "verified reconciliation evidence is missing or does not bind the exact attempt, descriptor, reconciliation, outcome, and verifier decision", nil)
 	}
 	if err := b.Principal.Validate(); err != nil {
@@ -91,6 +93,43 @@ func (b VerifiedReconciliationEvidenceBinding) ValidateFor(assertion OutcomeAsse
 	}
 	if outcome != OutcomeSucceeded && outcome != OutcomeDefiniteNotExecuted && outcome != OutcomeDefiniteFailure {
 		return NewError(CodeIntegrityFailure, "verified reconciliation evidence requires a definite supported outcome", nil)
+	}
+	return nil
+}
+
+// ReconciliationEvidenceAttestationVerifier authenticates the verifier-issued
+// envelope, verifies its signature/key identity, and verifies the referenced
+// evidence bytes and digest against the bound attempt descriptor.
+type ReconciliationEvidenceAttestationVerifier interface {
+	VerifyReconciliationEvidenceAttestation(context.Context, VerifiedReconciliationEvidenceBinding) error
+}
+
+// ValidateLifecycleV3WithEvidenceVerifier is the trusted acceptance path.
+// It first applies structural lifecycle validation, then authenticates every
+// definite reconciliation evidence attestation. Callers must not treat the
+// structural-only ValidateLifecycleV3 result as authoritative evidence proof.
+func ValidateLifecycleV3WithEvidenceVerifier(
+	ctx context.Context,
+	events []V3LifecycleEvent,
+	assertion OutcomeAssertion,
+	verifier ReconciliationEvidenceAttestationVerifier,
+) error {
+	if verifier == nil {
+		return NewError(CodeUnauthorized, "trusted reconciliation evidence attestation verifier is required", nil)
+	}
+	if err := ValidateLifecycleV3(events, assertion); err != nil {
+		return err
+	}
+	for _, event := range events {
+		if event.Kind != V3EventReconciliationResolved {
+			continue
+		}
+		if event.EvidenceBinding == nil {
+			return NewError(CodeIntegrityFailure, "reconciliation resolution has no evidence attestation", nil)
+		}
+		if err := verifier.VerifyReconciliationEvidenceAttestation(ctx, *event.EvidenceBinding); err != nil {
+			return NewError(CodeIntegrityFailure, "reconciliation evidence attestation verification failed", err)
+		}
 	}
 	return nil
 }

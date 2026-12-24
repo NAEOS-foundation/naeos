@@ -3,7 +3,11 @@
 
 package contract
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func validV3Assertion(outcome AttemptOutcome) OutcomeAssertion {
 	return OutcomeAssertion{
@@ -37,7 +41,9 @@ func validV3EvidenceBinding(a OutcomeAssertion, rid ReconciliationID, outcome At
 		EvidenceRef:            "resolved-evidence",
 		EvidenceDigest:         "sha256:abc123",
 		VerifierRef:            "trusted-evidence-verifier",
+		VerifierKeyID:          "trusted-verifier-key-1",
 		VerificationRef:        "verification-decision-1",
+		AttestationSignature:   "valid-test-signature",
 	}
 }
 
@@ -162,6 +168,8 @@ func TestLifecycleV3RejectsEvidenceBindingMismatch(t *testing.T) {
 		{"evidence ref mismatch", func(b *VerifiedReconciliationEvidenceBinding) { b.EvidenceRef = "other-evidence" }},
 		{"missing evidence digest", func(b *VerifiedReconciliationEvidenceBinding) { b.EvidenceDigest = "" }},
 		{"missing verifier", func(b *VerifiedReconciliationEvidenceBinding) { b.VerifierRef = "" }},
+		{"missing verifier key", func(b *VerifiedReconciliationEvidenceBinding) { b.VerifierKeyID = "" }},
+		{"missing signature", func(b *VerifiedReconciliationEvidenceBinding) { b.AttestationSignature = "" }},
 		{"missing verification decision", func(b *VerifiedReconciliationEvidenceBinding) { b.VerificationRef = "" }},
 	}
 	for _, tt := range tests {
@@ -190,5 +198,61 @@ func TestLifecycleV3RejectsResolutionOutcomeMismatch(t *testing.T) {
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("evidence for a different outcome accepted")
+	}
+}
+
+type evidenceAttestationVerifierFunc func(context.Context, VerifiedReconciliationEvidenceBinding) error
+
+func (f evidenceAttestationVerifierFunc) VerifyReconciliationEvidenceAttestation(ctx context.Context, binding VerifiedReconciliationEvidenceBinding) error {
+	return f(ctx, binding)
+}
+
+func TestLifecycleV3WithEvidenceVerifierRejectsMissingVerifier(t *testing.T) {
+	a := validV3Assertion(OutcomeUnknown)
+	events := []V3LifecycleEvent{
+		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
+		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+	}
+	if err := ValidateLifecycleV3WithEvidenceVerifier(context.Background(), events, a, nil); err == nil {
+		t.Fatal("trusted evidence verifier absence accepted")
+	}
+}
+
+func TestLifecycleV3WithEvidenceVerifierRejectsInvalidSignature(t *testing.T) {
+	a := validV3Assertion(OutcomeUnknown)
+	b := validV3EvidenceBinding(a, "recon-1", OutcomeSucceeded)
+	b.AttestationSignature = "forged-signature"
+	events := []V3LifecycleEvent{
+		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
+		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
+	}
+	verifier := evidenceAttestationVerifierFunc(func(_ context.Context, binding VerifiedReconciliationEvidenceBinding) error {
+		if binding.AttestationSignature != "valid-test-signature" {
+			return errors.New("signature verification failed")
+		}
+		return nil
+	})
+	if err := ValidateLifecycleV3WithEvidenceVerifier(context.Background(), events, a, verifier); err == nil {
+		t.Fatal("invalid verifier attestation signature accepted")
+	}
+}
+
+func TestLifecycleV3WithEvidenceVerifierAcceptsVerifiedAttestation(t *testing.T) {
+	a := validV3Assertion(OutcomeUnknown)
+	b := validV3EvidenceBinding(a, "recon-1", OutcomeSucceeded)
+	events := []V3LifecycleEvent{
+		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
+		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
+	}
+	verifier := evidenceAttestationVerifierFunc(func(_ context.Context, binding VerifiedReconciliationEvidenceBinding) error {
+		if binding.AttestationSignature != "valid-test-signature" || binding.VerifierKeyID == "" {
+			return errors.New("invalid attestation")
+		}
+		return nil
+	})
+	if err := ValidateLifecycleV3WithEvidenceVerifier(context.Background(), events, a, verifier); err != nil {
+		t.Fatalf("valid verifier attestation rejected: %v", err)
 	}
 }

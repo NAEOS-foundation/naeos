@@ -26,15 +26,18 @@ A definite reconciliation resolution must carry a
 `VerifiedReconciliationEvidenceBinding` containing the exact action, attempt,
 tenant, issuer-qualified principal, intent digest, provider, adapter contract
 version, reconciliation ID, resolved outcome, reconciliation observation,
-evidence reference and digest, verifier reference, and verifier decision
-reference. The validator rejects absent or mismatched fields, including
+evidence reference and digest, verifier reference and key ID, verifier decision
+reference, and attestation signature. The validator rejects absent or mismatched fields, including
 cross-attempt and cross-descriptor evidence.
 
 This is a typed attestation envelope, not a cryptographic proof. The trusted
 verifier boundary must authenticate the verifier identity and decision, verify
 the evidence bytes/digest, and issue the attestation. The structural validator
 cannot prove that an arbitrary caller did not forge it; non-empty verifier
-references alone do not establish authenticity.
+references alone do not establish authenticity. Authoritative acceptance must
+use `ValidateLifecycleV3WithEvidenceVerifier` with a trusted implementation
+of `ReconciliationEvidenceAttestationVerifier`; structural-only validation
+is not an evidence-verification result.
 
 ## Lifecycle
 
