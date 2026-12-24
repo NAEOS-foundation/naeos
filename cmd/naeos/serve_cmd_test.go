@@ -69,7 +69,7 @@ func TestServeInstallUserUnit(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	cfg := filepath.Join(home, "server.yaml")
-	if err := os.WriteFile(cfg, []byte("listeners:\\n  - addr: \\\":9090\\\"\\n"), 0644); err != nil {
+	if err := os.WriteFile(cfg, []byte("listeners:\n  - addr: \":9090\"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
