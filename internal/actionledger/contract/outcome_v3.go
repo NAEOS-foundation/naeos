@@ -1,0 +1,154 @@
+// Copyright 2026 NAEOS contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package contract
+
+// SchemaVersionV3 introduces explicit, immutable attempt outcome assertions.
+// It is additive: the v1 reducer and v2 Event contract are unchanged.
+const SchemaVersionV3 uint32 = 3
+
+// OutcomeAssertion is a verifier-bound statement about one dispatched attempt.
+// Validate checks structure and binding completeness only; trusted verifier
+// code must authenticate the evidence and prove that it supports the outcome.
+type OutcomeAssertion struct {
+	SchemaVersion          uint32
+	ActionID                ActionID
+	AttemptID               AttemptID
+	TenantID                 TenantID
+	Principal                Principal
+	IntentDigest             IntentDigest
+	ProviderRef              string
+	AdapterContractVersion   AdapterContractVersion
+	Outcome                  AttemptOutcome
+	ObservationRef           ObservationRef
+	EvidenceRef              EvidenceRef
+}
+
+func (a OutcomeAssertion) Validate() error {
+	if a.SchemaVersion != SchemaVersionV3 {
+		return NewError(CodeIntegrityFailure, "unsupported outcome assertion schema version", nil)
+	}
+	if a.ActionID == "" || a.AttemptID == "" || a.TenantID == "" ||
+		a.ProviderRef == "" || a.AdapterContractVersion == "" ||
+		a.ObservationRef == "" || a.EvidenceRef == "" {
+		return NewError(CodeIntegrityFailure, "outcome assertion requires complete action, attempt, tenant, provider, adapter, observation, and evidence bindings", nil)
+	}
+	if err := a.Principal.Validate(); err != nil {
+		return err
+	}
+	if err := a.IntentDigest.Validate(); err != nil {
+		return err
+	}
+	switch a.Outcome {
+	case OutcomeSucceeded, OutcomeDefiniteNotExecuted, OutcomeDefiniteFailure, OutcomeUnknown:
+		return nil
+	default:
+		return NewError(CodeIntegrityFailure, "unsupported attempt outcome classification", nil)
+	}
+}
+
+// V3LifecycleEventKind identifies the state transition represented by a
+// schema-v3 lifecycle event. Events are supplied in aggregate sequence order.
+type V3LifecycleEventKind string
+
+const (
+	V3EventDispatchCommitted       V3LifecycleEventKind = "DISPATCH_COMMITTED"
+	V3EventOutcomeAccepted         V3LifecycleEventKind = "OUTCOME_ACCEPTED"
+	V3EventReconciliationStarted  V3LifecycleEventKind = "RECONCILIATION_STARTED"
+	V3EventReconciliationResolved V3LifecycleEventKind = "RECONCILIATION_RESOLVED"
+	V3EventReconciliationInconclusive V3LifecycleEventKind = "RECONCILIATION_INCONCLUSIVE"
+	V3EventOperatorDisposition    V3LifecycleEventKind = "OPERATOR_DISPOSITION"
+)
+
+// V3LifecycleEvent carries the immutable attempt binding for a transition.
+// Outcome is used only by OutcomeAccepted and ReconciliationResolved.
+type V3LifecycleEvent struct {
+	Sequence              uint64
+	Kind                  V3LifecycleEventKind
+	Assertion             OutcomeAssertion
+	ReconciliationID      ReconciliationID
+	Outcome               AttemptOutcome
+	EvidenceRef           EvidenceRef
+	ActorKind             ActorKind
+	AuthorityDecisionRef  DecisionRef
+	RationaleRef          string
+}
+
+// ValidateLifecycleV3 validates one attempt's v3 outcome and reconciliation
+// transitions. It is a pure structural check, not evidence verification,
+// authentication, authorization, persistence, or distributed concurrency.
+func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) error {
+	if err := assertion.Validate(); err != nil {
+		return err
+	}
+	if len(events) == 0 {
+		return NewError(CodeConflict, "v3 lifecycle requires at least one event", nil)
+	}
+
+	var (
+		expected uint64 = 1
+		dispatched, outcomeRecorded, outcomeAccepted, reconciliationStarted bool
+		reconciliationFinished, operatorDisposition bool
+		reconciliationID ReconciliationID
+	)
+	for _, event := range events {
+		if event.Sequence != expected {
+			return NewError(CodeIntegrityFailure, "v3 lifecycle sequence must be contiguous and ordered", nil)
+		}
+		expected++
+		if event.Assertion != assertion {
+			return NewError(CodeIntegrityFailure, "v3 lifecycle event changed immutable outcome assertion binding", nil)
+		}
+		switch event.Kind {
+		case V3EventDispatchCommitted:
+			if dispatched || outcomeAccepted || reconciliationStarted {
+				return NewError(CodeConflict, "dispatch boundary must occur exactly once before outcome transitions", nil)
+			}
+			dispatched = true
+		case V3EventOutcomeAccepted:
+			if !dispatched || outcomeRecorded || outcomeAccepted || reconciliationStarted {
+				return NewError(CodeConflict, "outcome acceptance requires one prior dispatch and must precede reconciliation", nil)
+			}
+			if event.Outcome != assertion.Outcome || event.EvidenceRef != assertion.EvidenceRef {
+				return NewError(CodeIntegrityFailure, "accepted outcome must exactly match the immutable verified assertion", nil)
+			}
+			outcomeRecorded = true
+			outcomeAccepted = event.Outcome != OutcomeUnknown
+		case V3EventReconciliationStarted:
+			if !dispatched || outcomeAccepted || reconciliationStarted || assertion.Outcome != OutcomeUnknown || event.ReconciliationID == "" {
+				return NewError(CodeConflict, "reconciliation requires a dispatched UNKNOWN attempt and one reconciliation ID", nil)
+			}
+			reconciliationStarted = true
+			reconciliationID = event.ReconciliationID
+		case V3EventReconciliationResolved:
+			if !reconciliationStarted || reconciliationFinished || operatorDisposition ||
+				event.ReconciliationID != reconciliationID || event.EvidenceRef == "" ||
+				event.Outcome == OutcomeUnknown ||
+				(event.Outcome != OutcomeSucceeded && event.Outcome != OutcomeDefiniteNotExecuted && event.Outcome != OutcomeDefiniteFailure) {
+				return NewError(CodeConflict, "evidence resolution requires one active reconciliation and a definite supported outcome", nil)
+			}
+			reconciliationFinished = true
+		case V3EventReconciliationInconclusive:
+			if !reconciliationStarted || reconciliationFinished || operatorDisposition ||
+				event.ReconciliationID != reconciliationID || event.Outcome != OutcomeUnknown {
+				return NewError(CodeConflict, "inconclusive resolution requires one active reconciliation and preserves UNKNOWN", nil)
+			}
+			reconciliationFinished = true
+		case V3EventOperatorDisposition:
+			if !reconciliationStarted || reconciliationFinished || operatorDisposition ||
+				event.ReconciliationID != reconciliationID || event.ActorKind != ActorOperator ||
+				event.AuthorityDecisionRef == "" || event.RationaleRef == "" || event.EvidenceRef == "" {
+				return NewError(CodeUnauthorized, "operator disposition requires a distinct authorized administrative record", nil)
+			}
+			// Deliberately does not change assertion.Outcome and cannot grant retry.
+			operatorDisposition = true
+			reconciliationFinished = true
+		default:
+			return NewError(CodeIntegrityFailure, "unknown schema-v3 lifecycle event kind", nil)
+		}
+	}
+	if !dispatched {
+		return NewError(CodeConflict, "v3 lifecycle has no dispatch boundary", nil)
+	}
+	return nil
+}
