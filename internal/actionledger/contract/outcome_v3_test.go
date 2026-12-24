@@ -147,7 +147,10 @@ func TestLifecycleV3RequiresVerifierAttestation(t *testing.T) {
 
 func TestLifecycleV3RejectsEvidenceBindingMismatch(t *testing.T) {
 	a := validV3Assertion(OutcomeUnknown)
-	tests := []struct { name string; mutate func(*VerifiedReconciliationEvidenceBinding) }{
+	tests := []struct {
+		name   string
+		mutate func(*VerifiedReconciliationEvidenceBinding)
+	}{
 		{"cross attempt", func(b *VerifiedReconciliationEvidenceBinding) { b.AttemptID = "attempt-2" }},
 		{"cross action", func(b *VerifiedReconciliationEvidenceBinding) { b.ActionID = "action-2" }},
 		{"cross tenant", func(b *VerifiedReconciliationEvidenceBinding) { b.TenantID = "tenant-2" }},
@@ -165,13 +168,16 @@ func TestLifecycleV3RejectsEvidenceBindingMismatch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b := validV3EvidenceBinding(a, "recon-1", OutcomeSucceeded)
 			tt.mutate(b)
-		events := []V3LifecycleEvent{
-			{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-			{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-			{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: "resolved-evidence", EvidenceBinding: b},
-		}
-		if err := ValidateLifecycleV3(events, a); err == nil { t.Fatal("mismatched evidence binding accepted") }
-	}) }
+			events := []V3LifecycleEvent{
+				{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
+				{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+				{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: "resolved-evidence", EvidenceBinding: b},
+			}
+			if err := ValidateLifecycleV3(events, a); err == nil {
+				t.Fatal("mismatched evidence binding accepted")
+			}
+		})
+	}
 }
 
 func TestLifecycleV3RejectsResolutionOutcomeMismatch(t *testing.T) {
