@@ -63,6 +63,7 @@ jobs:
           image: ghcr.io/naeos-foundation/naeos:${{ steps.image.outputs.tag }}
           output-file: naeos-image.spdx.json
           format: spdx-json
+          syft-version: v1.58.0
           artifact-name: naeos-image-sbom
           upload-artifact: true
           upload-release-assets: false
