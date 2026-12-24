@@ -206,8 +206,8 @@ func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) 
 			outcomeRecorded = true
 			outcomeAccepted = event.Outcome != OutcomeUnknown
 		case V3EventReconciliationStarted:
-			if !dispatched || outcomeAccepted || reconciliationStarted || assertion.Outcome != OutcomeUnknown || event.ReconciliationID == "" {
-				return NewError(CodeConflict, "reconciliation requires a dispatched UNKNOWN attempt and one reconciliation ID", nil)
+			if !dispatched || !outcomeRecorded || outcomeAccepted || reconciliationStarted || assertion.Outcome != OutcomeUnknown || event.ReconciliationID == "" {
+				return NewError(CodeConflict, "reconciliation requires a recorded UNKNOWN outcome after dispatch and one reconciliation ID", nil)
 			}
 			reconciliationStarted = true
 			reconciliationID = event.ReconciliationID
