@@ -27,6 +27,19 @@ func TestOutcomeAssertionV3RejectsUnknownClassificationValue(t *testing.T) {
 	if err := a.Validate(); err == nil { t.Fatal("unsupported outcome accepted") }
 }
 
+func TestLifecycleV3AllowsReconciliationAfterAcceptedUnknown(t *testing.T) {
+	a := validV3Assertion(OutcomeUnknown)
+	events := []V3LifecycleEvent{
+		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: OutcomeUnknown, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 4, Kind: V3EventReconciliationInconclusive, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeUnknown},
+	}
+	if err := ValidateLifecycleV3(events, a); err != nil {
+		t.Fatalf("accepted UNKNOWN must remain reconcilable: %v", err)
+	}
+}
+
 func TestLifecycleV3ReconciliationRequiresUnknown(t *testing.T) {
 	a := validV3Assertion(OutcomeSucceeded)
 	events := []V3LifecycleEvent{
