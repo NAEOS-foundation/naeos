@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NAEOS-foundation/naeos/internal/serve"
 )
 
 func TestServeCommandShowsHelp(t *testing.T) {
