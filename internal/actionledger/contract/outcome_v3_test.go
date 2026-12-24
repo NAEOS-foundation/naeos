@@ -82,7 +82,8 @@ func TestLifecycleV3RejectsReconciliationBeforeUnknownOutcomeRecorded(t *testing
 	a := validV3Assertion(OutcomeUnknown)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("reconciliation started before UNKNOWN outcome was recorded")
@@ -93,7 +94,8 @@ func TestLifecycleV3ReconciliationRequiresUnknown(t *testing.T) {
 	a := validV3Assertion(OutcomeSucceeded)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("reconciliation started for definite outcome")
@@ -104,8 +106,9 @@ func TestLifecycleV3AcceptsUnknownInconclusiveAndPreservesUnknown(t *testing.T) 
 	a := validV3Assertion(OutcomeUnknown)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-		{Sequence: 3, Kind: V3EventReconciliationInconclusive, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeUnknown},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 4, Kind: V3EventReconciliationInconclusive, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeUnknown},
 	}
 	if err := ValidateLifecycleV3(events, a); err != nil {
 		t.Fatalf("valid inconclusive lifecycle rejected: %v", err)
@@ -120,9 +123,10 @@ func TestLifecycleV3RejectsSecondTerminalResolution(t *testing.T) {
 	binding := validV3EvidenceBinding(a, "recon-1", OutcomeSucceeded)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-		{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: binding.EvidenceRef, EvidenceBinding: binding},
-		{Sequence: 4, Kind: V3EventOperatorDisposition, Assertion: a, ReconciliationID: "recon-1", ActorKind: ActorOperator, AuthorityDecisionRef: "decision", RationaleRef: "reason", EvidenceRef: "reviewed"},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 4, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: binding.EvidenceRef, EvidenceBinding: binding},
+		{Sequence: 5, Kind: V3EventOperatorDisposition, Assertion: a, ReconciliationID: "recon-1", ActorKind: ActorOperator, AuthorityDecisionRef: "decision", RationaleRef: "reason", EvidenceRef: "reviewed"},
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("competing terminal resolution accepted")
@@ -135,7 +139,8 @@ func TestLifecycleV3RejectsAssertionBindingDrift(t *testing.T) {
 	changed.ProviderRef = "provider-2"
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: changed, ReconciliationID: "recon-1"},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: changed, ReconciliationID: "recon-1"},
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("provider binding drift accepted")
@@ -154,8 +159,9 @@ func TestLifecycleV3RequiresVerifierAttestation(t *testing.T) {
 	a := validV3Assertion(OutcomeUnknown)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-		{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: "resolved-evidence"},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 4, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: "resolved-evidence"},
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("resolution without verifier attestation accepted")
@@ -189,9 +195,10 @@ func TestLifecycleV3RejectsEvidenceBindingMismatch(t *testing.T) {
 			tt.mutate(b)
 			events := []V3LifecycleEvent{
 				{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-				{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-				{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: "resolved-evidence", EvidenceBinding: b},
-			}
+				{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+				{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+				{Sequence: 4, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: "resolved-evidence", EvidenceBinding: b},
+	}
 			if err := ValidateLifecycleV3(events, a); err == nil {
 				t.Fatal("mismatched evidence binding accepted")
 			}
@@ -204,8 +211,9 @@ func TestLifecycleV3RejectsResolutionOutcomeMismatch(t *testing.T) {
 	b := validV3EvidenceBinding(a, "recon-1", OutcomeDefiniteFailure)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-		{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 4, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("evidence for a different outcome accepted")
@@ -222,7 +230,8 @@ func TestLifecycleV3WithEvidenceVerifierRejectsMissingVerifier(t *testing.T) {
 	a := validV3Assertion(OutcomeUnknown)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
 	}
 	if err := ValidateLifecycleV3WithEvidenceVerifier(context.Background(), events, a, nil); err == nil {
 		t.Fatal("trusted evidence verifier absence accepted")
@@ -235,8 +244,9 @@ func TestLifecycleV3WithEvidenceVerifierRejectsInvalidSignature(t *testing.T) {
 	b.AttestationSignature = "forged-signature"
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-		{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 4, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
 	}
 	verifier := evidenceAttestationVerifierFunc(func(_ context.Context, binding VerifiedReconciliationEvidenceBinding) error {
 		if binding.AttestationSignature != "valid-test-signature" {
@@ -254,8 +264,9 @@ func TestLifecycleV3WithEvidenceVerifierAcceptsVerifiedAttestation(t *testing.T)
 	b := validV3EvidenceBinding(a, "recon-1", OutcomeSucceeded)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
-		{Sequence: 3, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 4, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: b.EvidenceRef, EvidenceBinding: b},
 	}
 	verifier := evidenceAttestationVerifierFunc(func(_ context.Context, binding VerifiedReconciliationEvidenceBinding) error {
 		if binding.AttestationSignature != "valid-test-signature" || binding.VerifierKeyID == "" {
