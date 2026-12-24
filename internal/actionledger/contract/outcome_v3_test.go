@@ -219,7 +219,7 @@ func TestLifecycleV3RejectsEvidenceBindingMismatch(t *testing.T) {
 				{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
 				{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
 				{Sequence: 4, Kind: V3EventReconciliationResolved, Assertion: a, ReconciliationID: "recon-1", Outcome: OutcomeSucceeded, EvidenceRef: "resolved-evidence", EvidenceBinding: b},
-	}
+			}
 			if err := ValidateLifecycleV3(events, a); err == nil {
 				t.Fatal("mismatched evidence binding accepted")
 			}
