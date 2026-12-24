@@ -22,6 +22,15 @@ func TestMCPHelp(t *testing.T) {
 	if !strings.Contains(output, "Model Context Protocol") {
 		t.Fatalf("expected mcp help text, got %q", output)
 	}
+	if !strings.Contains(output, "loopback by default") {
+		t.Fatalf("expected loopback security note, got %q", output)
+	}
+}
+
+func TestMCPListenAddrUsesLoopback(t *testing.T) {
+	if got, want := mcpListenAddr(3000), "127.0.0.1:3000"; got != want {
+		t.Fatalf("MCP listener = %q, want %q", got, want)
+	}
 }
 
 func TestMCPInvalidPortFlag(t *testing.T) {
