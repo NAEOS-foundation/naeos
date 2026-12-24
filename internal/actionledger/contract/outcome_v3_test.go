@@ -78,6 +78,16 @@ func TestLifecycleV3AllowsReconciliationAfterAcceptedUnknown(t *testing.T) {
 	}
 }
 
+func TestLifecycleV3RequiresAcceptedOutcomeRecord(t *testing.T) {
+	a := validV3Assertion(OutcomeSucceeded)
+	events := []V3LifecycleEvent{
+		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
+	}
+	if err := ValidateLifecycleV3(events, a); err == nil {
+		t.Fatal("lifecycle without an accepted outcome record was accepted")
+	}
+}
+
 func TestLifecycleV3RejectsReconciliationBeforeUnknownOutcomeRecorded(t *testing.T) {
 	a := validV3Assertion(OutcomeUnknown)
 	events := []V3LifecycleEvent{
