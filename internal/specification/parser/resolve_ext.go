@@ -71,7 +71,7 @@ func (r *IncludeResolver) resolveWithDepth(input string, depth int) (string, err
 			continue
 		}
 
-		content, err := os.ReadFile(filePath)
+		content, err := os.ReadFile(filePath) //nolint:gosec // G703: filePath is validated against baseDir, or rejected when no baseDir is configured
 		if err != nil {
 			return "", naeoserr.Wrapf(err, naeoserr.ErrNotFound, "include %s", matches[1])
 		}
@@ -148,7 +148,7 @@ func (r *ImportResolver) resolveWithDepth(input string, depth int) (string, erro
 			continue
 		}
 
-		content, err := os.ReadFile(filePath)
+		content, err := os.ReadFile(filePath) //nolint:gosec // G703: filePath is validated against baseDir, or rejected when no baseDir is configured
 		if err != nil {
 			return "", naeoserr.Wrapf(err, naeoserr.ErrNotFound, "import %s", matches[1])
 		}
