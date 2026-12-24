@@ -11,17 +11,17 @@ const SchemaVersionV3 uint32 = 3
 // Validate checks structure and binding completeness only; trusted verifier
 // code must authenticate the evidence and prove that it supports the outcome.
 type OutcomeAssertion struct {
-	SchemaVersion          uint32
-	ActionID               ActionID
-	AttemptID              AttemptID
-	TenantID                TenantID
-	Principal               Principal
-	IntentDigest            IntentDigest
-	ProviderRef             string
-	AdapterContractVersion  AdapterContractVersion
-	Outcome                 AttemptOutcome
-	ObservationRef          ObservationRef
-	EvidenceRef             EvidenceRef
+	SchemaVersion	uint32
+	ActionID	ActionID
+	AttemptID	AttemptID
+	TenantID	TenantID
+	Principal	Principal
+	IntentDigest	IntentDigest
+	ProviderRef	string
+	AdapterContractVersion	AdapterContractVersion
+	Outcome	AttemptOutcome
+	ObservationRef	ObservationRef
+	EvidenceRef	EvidenceRef
 }
 
 func (a OutcomeAssertion) Validate() error {
@@ -63,15 +63,15 @@ const (
 // V3LifecycleEvent carries the immutable attempt binding for a transition.
 // Outcome is used only by OutcomeAccepted and ReconciliationResolved.
 type V3LifecycleEvent struct {
-	Sequence             uint64
-	Kind                 V3LifecycleEventKind
-	Assertion            OutcomeAssertion
-	ReconciliationID     ReconciliationID
-	Outcome              AttemptOutcome
-	EvidenceRef          EvidenceRef
-	ActorKind            ActorKind
-	AuthorityDecisionRef DecisionRef
-	RationaleRef         string
+	Sequence		uint64
+	Kind			V3LifecycleEventKind
+	Assertion		OutcomeAssertion
+	ReconciliationID	ReconciliationID
+	Outcome			AttemptOutcome
+	EvidenceRef		EvidenceRef
+	ActorKind		ActorKind
+	AuthorityDecisionRef	DecisionRef
+	RationaleRef		string
 }
 
 // ValidateLifecycleV3 validates one attempt's v3 outcome and reconciliation
