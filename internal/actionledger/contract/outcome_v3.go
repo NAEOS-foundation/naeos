@@ -242,5 +242,8 @@ func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) 
 	if !dispatched {
 		return NewError(CodeConflict, "v3 lifecycle has no dispatch boundary", nil)
 	}
+	if !outcomeRecorded {
+		return NewError(CodeConflict, "v3 lifecycle has no accepted outcome record", nil)
+	}
 	return nil
 }
