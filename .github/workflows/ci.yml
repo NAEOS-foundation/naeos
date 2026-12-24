@@ -689,3 +689,7 @@ jobs:
         run: go test -fuzz='^FuzzNormalizeRaw$' -fuzztime=30s ./internal/specification/normalizer/
       - name: Fuzz flatten
         run: go test -fuzz='^FuzzFlatten$' -fuzztime=30s ./internal/specification/normalizer/
+      - name: Fuzz Action Ledger v3 outcome classification
+        run: go test -fuzz='^FuzzOutcomeAssertionV3RejectsUnsupportedOutcome$' -fuzztime=30s ./internal/actionledger/contract/
+      - name: Fuzz Action Ledger v3 evidence binding
+        run: go test -fuzz='^FuzzVerifiedReconciliationEvidenceBindingV3RejectsMismatches$' -fuzztime=30s ./internal/actionledger/contract/

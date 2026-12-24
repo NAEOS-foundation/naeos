@@ -1,10 +1,6 @@
 name: Action Ledger v3 fuzz
 
 on:
-  pull_request:
-    paths:
-      - "internal/actionledger/contract/**"
-      - ".github/workflows/actionledger-v3-fuzz.yml"
   push:
     branches: [main]
     paths:
