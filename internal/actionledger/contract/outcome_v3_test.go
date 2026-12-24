@@ -82,11 +82,22 @@ func TestLifecycleV3RejectsReconciliationBeforeUnknownOutcomeRecorded(t *testing
 	a := validV3Assertion(OutcomeUnknown)
 	events := []V3LifecycleEvent{
 		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
-		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: a.Outcome, EvidenceRef: a.EvidenceRef},
-		{Sequence: 3, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
+		{Sequence: 2, Kind: V3EventReconciliationStarted, Assertion: a, ReconciliationID: "recon-1"},
 	}
 	if err := ValidateLifecycleV3(events, a); err == nil {
 		t.Fatal("reconciliation started before UNKNOWN outcome was recorded")
+	}
+}
+
+func TestLifecycleV3RejectsSecondDispatchAfterUnknownOutcomeRecorded(t *testing.T) {
+	a := validV3Assertion(OutcomeUnknown)
+	events := []V3LifecycleEvent{
+		{Sequence: 1, Kind: V3EventDispatchCommitted, Assertion: a},
+		{Sequence: 2, Kind: V3EventOutcomeAccepted, Assertion: a, Outcome: OutcomeUnknown, EvidenceRef: a.EvidenceRef},
+		{Sequence: 3, Kind: V3EventDispatchCommitted, Assertion: a},
+	}
+	if err := ValidateLifecycleV3(events, a); err == nil {
+		t.Fatal("second dispatch accepted after UNKNOWN outcome was recorded")
 	}
 }
 
