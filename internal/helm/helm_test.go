@@ -107,6 +107,9 @@ func TestRenderValues(t *testing.T) {
 	if !strings.Contains(values, "tag: \"3.0.0\"") {
 		t.Error("missing image tag")
 	}
+	if !strings.Contains(values, "digest: \"\"") {
+		t.Error("missing empty image digest default")
+	}
 }
 
 func TestDefaultImageRepo(t *testing.T) {
@@ -206,6 +209,15 @@ func TestTemplateDeploymentContainsKind(t *testing.T) {
 	}
 	if !strings.Contains(content, "myapp.fullname") {
 		t.Error("expected fullname helper")
+	}
+	if !strings.Contains(content, `regexMatch "^sha256:[a-f0-9]{64}$" .Values.image.digest`) {
+		t.Error("expected SHA-256 digest validation")
+	}
+	if !strings.Contains(content, `.Values.image.repository }}@{{ .Values.image.digest`) {
+		t.Error("expected immutable digest image reference branch")
+	}
+	if !strings.Contains(content, `.Values.image.repository }}:{{ .Values.image.tag`) {
+		t.Error("expected tag fallback when digest is empty")
 	}
 }
 

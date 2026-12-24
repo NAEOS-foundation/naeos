@@ -82,6 +82,7 @@ func NewChart(cfg ChartConfig) (*Chart, error) {
 		"replicaCount":                               {Type: "int", Default: 1, Description: "Number of replicas"},
 		"image.repository":                           {Type: "string", Default: DefaultImageRepo(chart.Name), Description: "Container image repository"},
 		"image.tag":                                  {Type: "string", Default: chart.AppVersion, Description: "Container image tag"},
+		"image.digest":                               {Type: "string", Default: "", Description: "Optional immutable OCI digest (sha256:...) that takes precedence over image.tag"},
 		"image.pullPolicy":                           {Type: "string", Default: "IfNotPresent", Description: "Image pull policy"},
 		"service.type":                               {Type: "string", Default: "ClusterIP", Description: "Kubernetes service type"},
 		"service.port":                               {Type: "int", Default: 80, Description: "Service port"},
@@ -186,6 +187,7 @@ func (c *Chart) RenderValues() string {
 	fmt.Fprintf(&b, "image:\n")
 	fmt.Fprintf(&b, "  repository: %s\n", DefaultImageRepo(c.Name))
 	fmt.Fprintf(&b, "  tag: %q\n", c.AppVersion)
+	fmt.Fprintf(&b, "  digest: \"\"\n")
 	fmt.Fprintf(&b, "  pullPolicy: IfNotPresent\n\n")
 	fmt.Fprintf(&b, "imagePullSecrets: []\n")
 	fmt.Fprintf(&b, "nameOverride: \"\"\n")
