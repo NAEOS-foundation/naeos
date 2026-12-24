@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: external-validation-main
+  # Keep PR validations independent; only supersede runs for the same PR/ref.
+  group: external-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
