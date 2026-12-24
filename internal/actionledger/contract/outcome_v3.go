@@ -70,7 +70,9 @@ type VerifiedReconciliationEvidenceBinding struct {
 	EvidenceRef            EvidenceRef
 	EvidenceDigest         string
 	VerifierRef            string
+	VerifierKeyID          string
 	VerificationRef        DecisionRef
+	AttestationSignature   string
 }
 
 func (b VerifiedReconciliationEvidenceBinding) ValidateFor(assertion OutcomeAssertion, reconciliationID ReconciliationID, outcome AttemptOutcome, evidenceRef EvidenceRef) error {

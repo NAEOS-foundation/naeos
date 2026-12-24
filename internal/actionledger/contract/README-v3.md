@@ -27,8 +27,8 @@ A definite reconciliation resolution must carry a
 tenant, issuer-qualified principal, intent digest, provider, adapter contract
 version, reconciliation ID, resolved outcome, reconciliation observation,
 evidence reference and digest, verifier reference and key ID, verifier decision
-reference, and attestation signature. The validator rejects absent or mismatched fields, including
-cross-attempt and cross-descriptor evidence.
+reference, and attestation signature. The validator rejects absent or
+mismatched fields, including cross-attempt and cross-descriptor evidence.
 
 This is a typed attestation envelope, not a cryptographic proof. The trusted
 verifier boundary must authenticate the verifier identity and decision, verify
@@ -51,8 +51,9 @@ outcome and does not grant retry or redispatch permission.
 
 This validator is an in-memory structural check. It does not provide durable
 uniqueness, transactionality, distributed fencing, authentication,
-authorization, evidence-byte verification, attestation authentication, or runtime enforcement. F-09 operator
-authority and WP2 persistence remain separately gated.
+authorization, evidence-byte verification, attestation authentication, or
+runtime enforcement. F-09 operator authority and WP2 persistence remain
+separately gated.
 
 ## Compatibility and scope
 
