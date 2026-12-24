@@ -41,9 +41,10 @@ is not an evidence-verification result.
 
 ## Lifecycle
 
-`ValidateLifecycleV3` validates a single-attempt, ordered event stream.
-Reconciliation can start only after dispatch and only when the immutable
-assertion class is `UNKNOWN`. A reconciliation has one terminal resolution:
+`ValidateLifecycleV3` validates a complete single-attempt, ordered event stream.
+A dispatch boundary must be followed by exactly one `OUTCOME_ACCEPTED` record;
+reconciliation can start only after that record and only when the immutable
+assertion class is `UNKNOWN`. A second dispatch after outcome recording is rejected. A reconciliation has one terminal resolution:
 evidence-based definite resolution, inconclusive (which preserves UNKNOWN),
 or operator disposition. Competing terminal resolutions are rejected.
 Operator disposition is administrative only; it does not mutate provider
