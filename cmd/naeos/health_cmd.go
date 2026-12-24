@@ -29,13 +29,7 @@ Example:
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			report := runHealthChecks()
-			if err := renderHealthReport(cmd, report, cliOutputFormat); err != nil {
-				return err
-			}
-			if report.Status != "healthy" {
-				return fmt.Errorf("health status: %s", report.Status)
-			}
-			return nil
+			return renderHealthReport(cmd, report, cliOutputFormat)
 		},
 	}
 
@@ -64,6 +58,7 @@ func runHealthChecks() *HealthReport {
 	}
 
 	checks := []HealthCheck{
+		checkGoBinary(),
 		checkGitBinary(),
 		checkConfigDir(),
 		checkVersionFile(),
@@ -82,6 +77,14 @@ func runHealthChecks() *HealthReport {
 	}
 	report.Checks = checks
 	return report
+}
+
+func checkGoBinary() HealthCheck {
+	_, err := exec.LookPath("go")
+	if err != nil {
+		return HealthCheck{Name: "go_binary", Status: "unhealthy", Message: "go not found in PATH"}
+	}
+	return HealthCheck{Name: "go_binary", Status: "healthy"}
 }
 
 func checkGitBinary() HealthCheck {

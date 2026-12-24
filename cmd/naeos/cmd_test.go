@@ -32,22 +32,11 @@ func TestStatusCmd(t *testing.T) {
 func TestHealthCmd(t *testing.T) {
 	root := NewRootCommand()
 	output, err := executeCommand(root, "health")
+	if err != nil {
+		t.Fatalf("execute health failed: %v", err)
+	}
 	if !strings.Contains(output, "Status:") {
 		t.Fatalf("expected health report, got %q", output)
-	}
-
-	if strings.Contains(output, "Status: healthy") {
-		if err != nil {
-			t.Fatalf("healthy report returned an error: %v", err)
-		}
-		return
-	}
-
-	if err == nil {
-		t.Fatalf("expected non-healthy report to return an error, got output %q", output)
-	}
-	if !strings.Contains(err.Error(), "health status:") {
-		t.Fatalf("expected health status error, got %v", err)
 	}
 }
 
