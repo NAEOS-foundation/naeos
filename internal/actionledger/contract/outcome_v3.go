@@ -87,7 +87,7 @@ func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) 
 
 	var (
 		expected uint64 = 1
-		dispatched, outcomeAccepted, reconciliationStarted bool
+		dispatched, outcomeRecorded, outcomeAccepted, reconciliationStarted bool
 		reconciliationFinished, operatorDisposition bool
 		reconciliationID ReconciliationID
 	)
@@ -106,13 +106,14 @@ func ValidateLifecycleV3(events []V3LifecycleEvent, assertion OutcomeAssertion) 
 			}
 			dispatched = true
 		case V3EventOutcomeAccepted:
-			if !dispatched || outcomeAccepted || reconciliationStarted {
+			if !dispatched || outcomeRecorded || outcomeAccepted || reconciliationStarted {
 				return NewError(CodeConflict, "outcome acceptance requires one prior dispatch and must precede reconciliation", nil)
 			}
 			if event.Outcome != assertion.Outcome || event.EvidenceRef != assertion.EvidenceRef {
 				return NewError(CodeIntegrityFailure, "accepted outcome must exactly match the immutable verified assertion", nil)
 			}
-			outcomeAccepted = true
+			outcomeRecorded = true
+			outcomeAccepted = event.Outcome != OutcomeUnknown
 		case V3EventReconciliationStarted:
 			if !dispatched || outcomeAccepted || reconciliationStarted || assertion.Outcome != OutcomeUnknown || event.ReconciliationID == "" {
 				return NewError(CodeConflict, "reconciliation requires a dispatched UNKNOWN attempt and one reconciliation ID", nil)
