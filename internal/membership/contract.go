@@ -19,9 +19,9 @@ const DefaultMaxSnapshotAge = 60 * time.Second
 
 var (
 	ErrInvalidPrincipal = errors.New("membership: invalid canonical principal")
-	ErrInvalidScope = errors.New("membership: invalid tenant scope")
-	ErrInvalidSnapshot = errors.New("membership: invalid snapshot")
-	ErrSnapshotExpired = errors.New("membership: snapshot expired")
+	ErrInvalidScope     = errors.New("membership: invalid tenant scope")
+	ErrInvalidSnapshot  = errors.New("membership: invalid snapshot")
+	ErrSnapshotExpired  = errors.New("membership: snapshot expired")
 	ErrMembershipDenied = errors.New("membership: membership is not active")
 )
 
@@ -29,7 +29,7 @@ var (
 // request-body tenant fields. Organization is mandatory; workspace is separate.
 type Scope struct {
 	OrganizationID string
-	WorkspaceID string
+	WorkspaceID    string
 }
 
 func (s Scope) Validate() error {
@@ -43,34 +43,34 @@ func (s Scope) Validate() error {
 type SnapshotStatus string
 
 const (
-	StatusActive SnapshotStatus = "active"
+	StatusActive   SnapshotStatus = "active"
 	StatusInactive SnapshotStatus = "inactive"
-	StatusRevoked SnapshotStatus = "revoked"
+	StatusRevoked  SnapshotStatus = "revoked"
 )
 
 // Snapshot is an authority-sourced membership fact, not an authorization
 // decision. Revision must increase monotonically for a membership identity.
 type Snapshot struct {
-	Issuer string
-	Subject string
-	PrincipalKind identity.PrincipalKind
-	ProfileID string
-	ProfileVersion uint64
-	OrganizationID string
-	WorkspaceID string
-	MembershipID string
-	Revision uint64
-	Status SnapshotStatus
+	Issuer          string
+	Subject         string
+	PrincipalKind   identity.PrincipalKind
+	ProfileID       string
+	ProfileVersion  uint64
+	OrganizationID  string
+	WorkspaceID     string
+	MembershipID    string
+	Revision        uint64
+	Status          SnapshotStatus
 	AuthoritySource string
-	ResolvedAt time.Time
-	ValidUntil time.Time
+	ResolvedAt      time.Time
+	ValidUntil      time.Time
 }
 
 type principalBinding struct {
-	issuer string
-	subject string
-	kind identity.PrincipalKind
-	profileID string
+	issuer         string
+	subject        string
+	kind           identity.PrincipalKind
+	profileID      string
 	profileVersion uint64
 }
 
@@ -81,10 +81,10 @@ func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now ti
 		return ErrInvalidPrincipal
 	}
 	return s.validateBinding(principalBinding{
-		issuer: principal.Issuer(),
-		subject: principal.SubjectID(),
-		kind: principal.Kind(),
-		profileID: principal.ProfileID(),
+		issuer:         principal.Issuer(),
+		subject:        principal.SubjectID(),
+		kind:           principal.Kind(),
+		profileID:      principal.ProfileID(),
 		profileVersion: principal.ProfileVersion(),
 	}, scope, now, maxAge)
 }
