@@ -1,6 +1,6 @@
 # F-01 Read-only Grant Inventory — Output Contract
 
-**Status:** Draft for review; not approved for execution against any shared database.  
+**Status:** Draft for owner ratification; not approved for execution against any shared database.  
 **SQL:** `F01-READ-ONLY-GRANT-INVENTORY.sql`  
 **Source baseline:** `main` at `a0f2bd0574569bebc8f1a6cc61133d0e135098f3`  
 **Scope:** Read-only aggregates over the existing Control Plane grants, approvals, policy versions, and ledger events.
@@ -40,19 +40,21 @@
 6. The output does not identify which legacy values map to a trusted principal. Any mapping requires independent authoritative issuer/subject/principal-kind evidence, profile ID/version, provenance, and separately verified tenant membership.
 7. This inventory does not authorize grant creation, grant updates, approval migration, ledger mutation, schema changes, runtime activation, or production cutover.
 
-## Static review notes
+## Validation evidence
 
-- Table and column names were checked against the initial Control Plane migration at the source baseline.
-- `grants.grant_payload` is constrained to JSON objects by the migration. The payload checks are retained to detect schema drift or inconsistent imported snapshots.
-- The migration has a non-unique index on `grants.agent_id`; the inventory therefore reports duplicate groups explicitly.
-- No live database was queried while preparing this draft.
-- SQL execution against ephemeral PostgreSQL remains pending; do not mark the SQL as runtime-verified until that test is recorded.
+- The SQL's relation names and column references were statically checked against the initial Control Plane migration at the source baseline.
+- Runtime validation was performed in a newly created, isolated Neon PostgreSQL 17 project with synthetic-only tables and fixtures. The project was not cloned from an NAEOS database and was deleted after testing.
+- All inventory query shapes/result groups were executed under a transaction using a dedicated `NOLOGIN` role with schema `USAGE` and table `SELECT` only. The relation-presence guard passed and the aggregate outputs matched the synthetic fixture conditions.
+- A write attempt under the inventory role was rejected with PostgreSQL SQLSTATE `42501`; post-test fixture counts remained unchanged (4 grants, 2 approvals, 2 ledger events).
+- Exercised fixture cases: active, expired-by-time, revoked, inactive, duplicate agent IDs, grant payload ID/status mismatch, expired pending and approved approvals, and matching/missing/conflicting approval-to-ledger links.
+- Not yet exercised by the synthetic fixture: a missing policy snapshot, malformed ledger hash, and non-object grant payload. The source migration constrains grant payloads to JSON objects, but the defensive check remains in the query.
+- No NAEOS staging or production database was queried. No real grant mapping or provisioning was performed.
 
 ## Acceptance gates before broader use
 
-- [ ] SQL syntax and all result sets executed against a fresh ephemeral PostgreSQL instance.
-- [ ] Synthetic fixtures cover active, expired, revoked, inactive, duplicate-agent, missing-policy, payload-mismatch, pending/expired approval, and ledger match/mismatch cases.
-- [ ] A read-only transaction test proves attempted writes are rejected and the fixture row counts remain unchanged.
-- [ ] A SELECT-only inventory role is used; runtime and admin credentials are not reused.
-- [ ] Output is reviewed for absence of raw identifiers and sensitive payload values.
+- [x] SQL query shapes and all result groups executed against a fresh ephemeral PostgreSQL instance.
+- [ ] Add synthetic coverage for missing policy snapshots and malformed ledger hash values; document non-object payload coverage as schema-drift-only because the source migration constrains the payload type.
+- [x] A read-only transaction test proved attempted writes are rejected and fixture row counts remain unchanged.
+- [x] A dedicated SELECT-only inventory role was used; runtime and admin credentials were not used for inventory queries.
+- [x] Output was reviewed for absence of raw identifiers and sensitive payload values.
 - [ ] Owner ratifies the final SQL and output contract before any isolated snapshot inventory.
