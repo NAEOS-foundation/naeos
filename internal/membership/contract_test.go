@@ -65,7 +65,10 @@ func TestSnapshotValidateBinding(t *testing.T) {
 		{name: "tenant mismatch", mutate: func(s *Snapshot, _ *principalBinding, _ *Scope) { s.OrganizationID = "org-2" }, maxAge: DefaultMaxSnapshotAge, want: ErrInvalidScope},
 		{name: "workspace mismatch", mutate: func(s *Snapshot, _ *principalBinding, _ *Scope) { s.WorkspaceID = "ws-1" }, maxAge: DefaultMaxSnapshotAge, want: ErrInvalidScope},
 		{name: "organization membership considered for workspace", mutate: func(_ *Snapshot, _ *principalBinding, scope *Scope) { scope.WorkspaceID = "ws-1" }, maxAge: DefaultMaxSnapshotAge},
-		{name: "different workspace membership", mutate: func(s *Snapshot, _ *principalBinding, scope *Scope) { s.WorkspaceID = "ws-2"; scope.WorkspaceID = "ws-1" }, maxAge: DefaultMaxSnapshotAge, want: ErrInvalidScope},
+		{name: "different workspace membership", mutate: func(s *Snapshot, _ *principalBinding, scope *Scope) {
+			s.WorkspaceID = "ws-2"
+			scope.WorkspaceID = "ws-1"
+		}, maxAge: DefaultMaxSnapshotAge, want: ErrInvalidScope},
 		{name: "revoked", mutate: func(s *Snapshot, _ *principalBinding, _ *Scope) { s.Status = StatusRevoked }, maxAge: DefaultMaxSnapshotAge, want: ErrMembershipDenied},
 		{name: "inactive", mutate: func(s *Snapshot, _ *principalBinding, _ *Scope) { s.Status = StatusInactive }, maxAge: DefaultMaxSnapshotAge, want: ErrMembershipDenied},
 		{name: "zero revision", mutate: func(s *Snapshot, _ *principalBinding, _ *Scope) { s.Revision = 0 }, maxAge: DefaultMaxSnapshotAge, want: ErrInvalidSnapshot},
