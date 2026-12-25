@@ -27,7 +27,11 @@ func testSnapshot(now time.Time) Snapshot {
 }
 
 func TestScopeValidate(t *testing.T) {
-	tests := []struct { name string; scope Scope; wantErr bool }{
+	tests := []struct {
+		name    string
+		scope   Scope
+		wantErr bool
+	}{
 		{name: "organization only", scope: Scope{OrganizationID: "org-1"}},
 		{name: "organization and workspace", scope: Scope{OrganizationID: "org-1", WorkspaceID: "ws-1"}},
 		{name: "missing organization", scope: Scope{}, wantErr: true},
@@ -37,7 +41,9 @@ func TestScopeValidate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.scope.Validate()
-			if (err != nil) != tt.wantErr { t.Fatalf("Validate() error = %v, wantErr %v", err, tt.wantErr) }
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Validate() error = %v, wantErr %v", err, tt.wantErr)
+			}
 		})
 	}
 }
@@ -46,10 +52,10 @@ func TestSnapshotValidateBinding(t *testing.T) {
 	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
 	scope := Scope{OrganizationID: "org-1"}
 	tests := []struct {
-		name string
+		name   string
 		mutate func(*Snapshot, *principalBinding, *Scope)
 		maxAge time.Duration
-		want error
+		want   error
 	}{
 		{name: "valid", maxAge: DefaultMaxSnapshotAge},
 		{name: "issuer mismatch", mutate: func(_ *Snapshot, p *principalBinding, _ *Scope) { p.issuer = "https://other.example" }, maxAge: DefaultMaxSnapshotAge, want: ErrInvalidPrincipal},
@@ -70,10 +76,16 @@ func TestSnapshotValidateBinding(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			snapshot, principal, testScope := testSnapshot(now), testBinding(), scope
-			if tt.mutate != nil { tt.mutate(&snapshot, &principal, &testScope) }
+			if tt.mutate != nil {
+				tt.mutate(&snapshot, &principal, &testScope)
+			}
 			err := snapshot.validateBinding(principal, testScope, now, tt.maxAge)
-			if tt.want == nil && err != nil { t.Fatalf("validateBinding() error = %v, want nil", err) }
-			if tt.want != nil && !errors.Is(err, tt.want) { t.Fatalf("validateBinding() error = %v, want %v", err, tt.want) }
+			if tt.want == nil && err != nil {
+				t.Fatalf("validateBinding() error = %v, want nil", err)
+			}
+			if tt.want != nil && !errors.Is(err, tt.want) {
+				t.Fatalf("validateBinding() error = %v, want %v", err, tt.want)
+			}
 		})
 	}
 }
@@ -81,5 +93,7 @@ func TestSnapshotValidateBinding(t *testing.T) {
 func TestSnapshotValidateRejectsZeroPrincipal(t *testing.T) {
 	now := time.Now().UTC()
 	err := (Snapshot{}).Validate(api.CanonicalPrincipal{}, Scope{OrganizationID: "org-1"}, now, DefaultMaxSnapshotAge)
-	if !errors.Is(err, ErrInvalidPrincipal) { t.Fatalf("Validate() error = %v, want %v", err, ErrInvalidPrincipal) }
+	if !errors.Is(err, ErrInvalidPrincipal) {
+		t.Fatalf("Validate() error = %v, want %v", err, ErrInvalidPrincipal)
+	}
 }
