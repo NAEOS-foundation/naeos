@@ -49,7 +49,9 @@ const (
 )
 
 // Snapshot is an authority-sourced membership fact, not an authorization
-// decision. Revision must increase monotonically for a membership identity.
+// decision. An empty WorkspaceID denotes organization scope; a non-empty value
+// denotes membership scoped to exactly one workspace. Revision must increase
+// monotonically for a membership identity.
 type Snapshot struct {
 	Issuer          string
 	Subject         string
@@ -75,7 +77,9 @@ type principalBinding struct {
 }
 
 // Validate binds a snapshot to an opaque, cryptographically verified principal
-// and a server-selected tenant scope. The ratified 60-second limit is fixed.
+// and a server-selected tenant scope. Parent organization membership can be
+// considered for a workspace request; capability inheritance is not implied.
+// The ratified 60-second limit is fixed.
 func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now time.Time) error {
 	if !principal.Valid() {
 		return ErrInvalidPrincipal
@@ -105,7 +109,14 @@ func (s Snapshot) validateBinding(principal principalBinding, scope Scope, now t
 		s.ProfileVersion != principal.profileVersion {
 		return ErrInvalidPrincipal
 	}
-	if s.OrganizationID != scope.OrganizationID || s.WorkspaceID != scope.WorkspaceID {
+	if s.OrganizationID != scope.OrganizationID {
+		return ErrInvalidScope
+	}
+	// An organization-scoped membership (empty snapshot WorkspaceID) is a
+	// parent-scope fact and may be considered for a workspace request. A
+	// workspace-scoped membership must match the requested workspace exactly.
+	// This establishes hierarchy only; capability inheritance remains policy work.
+	if s.WorkspaceID != "" && s.WorkspaceID != scope.WorkspaceID {
 		return ErrInvalidScope
 	}
 	if s.MembershipID == "" || s.AuthoritySource == "" || s.Revision == 0 ||
