@@ -16,12 +16,12 @@ import (
 )
 
 type reconciliationTestIdentity struct {
-	claims *api.JWTClaims
-	err    error
+	principal api.CanonicalPrincipal
+	err       error
 }
 
-func (i reconciliationTestIdentity) Validate(context.Context, string) (*api.JWTClaims, error) {
-	return i.claims, i.err
+func (i reconciliationTestIdentity) ValidateAndResolvePrincipal(context.Context, string) (api.CanonicalPrincipal, error) {
+	return i.principal, i.err
 }
 
 type reconciliationTestEvidenceVerifier struct {
@@ -51,7 +51,7 @@ func (r *reconciliationTestRepository) ReconcileExecution(_ context.Context, exe
 func TestProductionReconciliationRequiresDedicatedScope(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
-		identity:         reconciliationTestIdentity{claims: &api.JWTClaims{Sub: "operator-1", Scope: "naeos:read"}},
+		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:read")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://verified/1"},
 	}
@@ -72,7 +72,7 @@ func TestProductionReconciliationRequiresDedicatedScope(t *testing.T) {
 func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
-		identity:         reconciliationTestIdentity{claims: &api.JWTClaims{Sub: "operator-from-jwt", Scopes: []string{"naeos:execution:reconcile"}}},
+		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:execution:reconcile")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://immutable/sha256:abc"},
 	}
@@ -89,7 +89,7 @@ func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) 
 	if repository.calls != 1 || repository.executionID != "exec-9" ||
 		repository.outcome != ExecutionOutcomeNotCommitted ||
 		repository.evidenceRef != "evidence://immutable/sha256:abc" ||
-		repository.reconciler != "operator-from-jwt" {
+		repository.reconciler != newProductionTestPrincipal(t, "naeos:execution:reconcile").BindingID() {
 		t.Fatalf("repository did not receive verified principal/evidence: %+v", repository)
 	}
 }
@@ -97,7 +97,7 @@ func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) 
 func TestProductionReconciliationFailsClosedWhenEvidenceCannotBeVerified(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
-		identity:         reconciliationTestIdentity{claims: &api.JWTClaims{Sub: "operator-1", Scope: "naeos:execution:reconcile"}},
+		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:execution:reconcile")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{err: errors.New("evidence unavailable")},
 	}
@@ -118,7 +118,7 @@ func TestProductionReconciliationFailsClosedWhenEvidenceCannotBeVerified(t *test
 func TestProductionReconciliationRejectsUnknownRequestFields(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
-		identity:         reconciliationTestIdentity{claims: &api.JWTClaims{Sub: "operator-1", Scope: "naeos:execution:reconcile"}},
+		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:execution:reconcile")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://verified/1"},
 	}

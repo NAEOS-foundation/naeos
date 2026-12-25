@@ -20,7 +20,7 @@ import (
 )
 
 type productionTokenValidator interface {
-	Validate(context.Context, string) (*api.JWTClaims, error)
+	ValidateAndResolvePrincipal(context.Context, string) (api.CanonicalPrincipal, error)
 }
 
 // ProductionRuntime owns the dedicated PostgreSQL connections and repository

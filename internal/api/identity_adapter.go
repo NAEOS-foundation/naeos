@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"time"
@@ -24,10 +25,10 @@ type CanonicalPrincipal struct {
 	subjectID        string
 	clientID         string
 	subjectSemantics identity.SubjectSemantics
+	scope            string
+	scopes           []string
 }
 
-// Valid reports whether this value contains the minimum canonical identity
-// provenance required by downstream authorization code.
 func (p CanonicalPrincipal) Valid() bool {
 	return p.issuer != "" && p.audience != "" && p.profileID != "" &&
 		p.profileVersion != 0 && p.kind != "" && p.subjectID != "" && p.subjectSemantics != ""
@@ -42,18 +43,42 @@ func (p CanonicalPrincipal) SubjectID() string                           { retur
 func (p CanonicalPrincipal) ClientID() string                            { return p.clientID }
 func (p CanonicalPrincipal) SubjectSemantics() identity.SubjectSemantics { return p.subjectSemantics }
 
+// HasScope checks only scopes copied from the cryptographically verified token.
+func (p CanonicalPrincipal) HasScope(expected string) bool {
+	if expected == "" {
+		return false
+	}
+	for _, scope := range strings.Fields(p.scope) {
+		if scope == expected {
+			return true
+		}
+	}
+	for _, scope := range p.scopes {
+		if strings.TrimSpace(scope) == expected {
+			return true
+		}
+	}
+	return false
+}
+
+// BindingID encodes the canonical issuer+subject+kind tuple without lossy
+// normalization or delimiter ambiguity. It is an opaque internal principal key.
+func (p CanonicalPrincipal) BindingID() string {
+	if !p.Valid() {
+		return ""
+	}
+	encode := base64.RawURLEncoding.EncodeToString
+	return "naeos-principal:v1:" + encode([]byte(p.issuer)) + ":" +
+		encode([]byte(p.kind)) + ":" + encode([]byte(p.subjectID))
+}
+
 var ErrCanonicalPrincipalInvalid = errors.New("verified token does not satisfy canonical identity profile")
 
-// ProfiledJWKSValidator binds a cryptographic JWKS validator to an immutable
-// deployment-governed profile registry. The registry is fixed at construction
-// time and cannot be replaced per request.
 type ProfiledJWKSValidator struct {
 	validator *JWKSValidator
 	registry  *identity.TokenProfileRegistry
 }
 
-// NewProfiledJWKSValidator constructs the validator and pins its trusted
-// profile registry. The registry must come from trusted deployment config.
 func NewProfiledJWKSValidator(
 	issuer string,
 	audience string,
@@ -70,8 +95,6 @@ func NewProfiledJWKSValidator(
 	return &ProfiledJWKSValidator{validator: validator, registry: registry}, nil
 }
 
-// Warmup initializes the configured JWKS cache before the validator is
-// considered ready by a server composition root.
 func (v *ProfiledJWKSValidator) Warmup(ctx context.Context) error {
 	if v == nil || v.validator == nil || v.registry == nil {
 		return ErrCanonicalPrincipalInvalid
@@ -79,9 +102,6 @@ func (v *ProfiledJWKSValidator) Warmup(ctx context.Context) error {
 	return v.validator.Warmup(ctx)
 }
 
-// ValidateAndResolvePrincipal accepts only the raw bearer credential. It
-// performs cryptographic JWT validation itself before resolving the pinned
-// trusted profile registry; callers cannot supply claims or replace profiles.
 func (v *ProfiledJWKSValidator) ValidateAndResolvePrincipal(
 	ctx context.Context,
 	token string,
@@ -100,11 +120,10 @@ func (v *ProfiledJWKSValidator) ValidateAndResolvePrincipal(
 	if err != nil {
 		return CanonicalPrincipal{}, err
 	}
-	// The selected profile and the validator must share the same trust anchors.
-	// A profile cannot redirect validation to a caller-selected JWKS endpoint.
-	if profile.Issuer != v.validator.issuer || profile.Audience != v.validator.audience || profile.JWKSURL != v.validator.url ||
+	if profile.Issuer != v.validator.issuer || profile.Audience != v.validator.audience ||
+		profile.JWKSURL != v.validator.url ||
 		!identityProfileAllowsAlgorithm(profile.AllowedAlgorithms, claims.Algorithm) ||
-		(claims.Sub == "" || hasCanonicalSurroundingWhitespace(claims.Sub)) {
+		claims.Sub == "" || hasCanonicalSurroundingWhitespace(claims.Sub) {
 		return CanonicalPrincipal{}, ErrCanonicalPrincipalInvalid
 	}
 	clientID := claims.ClientID
@@ -126,14 +145,11 @@ func (v *ProfiledJWKSValidator) ValidateAndResolvePrincipal(
 	}
 
 	return CanonicalPrincipal{
-		issuer:           profile.Issuer,
-		audience:         profile.Audience,
-		profileID:        profile.ID,
-		profileVersion:   profile.Version,
-		kind:             profile.PrincipalKind,
-		subjectID:        claims.Sub,
-		clientID:         clientID,
-		subjectSemantics: profile.SubjectSemantics,
+		issuer: profile.Issuer, audience: profile.Audience,
+		profileID: profile.ID, profileVersion: profile.Version,
+		kind: profile.PrincipalKind, subjectID: claims.Sub,
+		clientID: clientID, subjectSemantics: profile.SubjectSemantics,
+		scope: claims.Scope, scopes: append([]string(nil), claims.Scopes...),
 	}, nil
 }
 
