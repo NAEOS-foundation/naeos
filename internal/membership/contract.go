@@ -8,6 +8,7 @@ package membership
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/NAEOS-foundation/naeos/internal/api"
@@ -24,23 +25,21 @@ var (
 	ErrMembershipDenied = errors.New("membership: membership is not active")
 )
 
-// Scope is selected by trusted server-side routing/policy, never by request-body
-// tenant fields. Organization is mandatory; workspace is independently scoped.
+// Scope is selected by trusted server-side routing/policy, never from
+// request-body tenant fields. Organization is mandatory; workspace is separate.
 type Scope struct {
 	OrganizationID string
 	WorkspaceID string
 }
 
 func (s Scope) Validate() error {
-	if s.OrganizationID == "" || s.OrganizationID != trim(s.OrganizationID) ||
-		s.WorkspaceID != trim(s.WorkspaceID) {
+	if s.OrganizationID == "" || s.OrganizationID != strings.TrimSpace(s.OrganizationID) ||
+		s.WorkspaceID != strings.TrimSpace(s.WorkspaceID) {
 		return ErrInvalidScope
 	}
 	return nil
 }
 
-// SnapshotStatus is an authoritative membership fact, not an authorization
-// decision. Only active membership can be used as input to policy evaluation.
 type SnapshotStatus string
 
 const (
@@ -49,8 +48,8 @@ const (
 	StatusRevoked SnapshotStatus = "revoked"
 )
 
-// Snapshot is a point-in-time, authority-sourced membership fact. Revision is
-// monotonic within the authority's membership identity and scope.
+// Snapshot is an authority-sourced membership fact, not an authorization
+// decision. Revision must increase monotonically for a membership identity.
 type Snapshot struct {
 	Issuer string
 	Subject string
@@ -67,11 +66,32 @@ type Snapshot struct {
 	ValidUntil time.Time
 }
 
-// Validate binds the snapshot to the verified principal and requested scope.
-// The caller must obtain a new snapshot after expiry or any uncertain
-// invalidation state. This method does not evaluate capabilities.
+type principalBinding struct {
+	issuer string
+	subject string
+	kind identity.PrincipalKind
+	profileID string
+	profileVersion uint64
+}
+
+// Validate binds a snapshot to an opaque, cryptographically verified principal
+// and a server-selected tenant scope. It never evaluates capabilities.
 func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now time.Time, maxAge time.Duration) error {
 	if !principal.Valid() {
+		return ErrInvalidPrincipal
+	}
+	return s.validateBinding(principalBinding{
+		issuer: principal.Issuer(),
+		subject: principal.SubjectID(),
+		kind: principal.Kind(),
+		profileID: principal.ProfileID(),
+		profileVersion: principal.ProfileVersion(),
+	}, scope, now, maxAge)
+}
+
+func (s Snapshot) validateBinding(principal principalBinding, scope Scope, now time.Time, maxAge time.Duration) error {
+	if principal.issuer == "" || principal.subject == "" || principal.kind == "" ||
+		principal.profileID == "" || principal.profileVersion == 0 {
 		return ErrInvalidPrincipal
 	}
 	if err := scope.Validate(); err != nil {
@@ -80,9 +100,9 @@ func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now ti
 	if maxAge <= 0 {
 		return ErrInvalidSnapshot
 	}
-	if s.Issuer != principal.Issuer() || s.Subject != principal.SubjectID() ||
-		s.PrincipalKind != principal.Kind() || s.ProfileID != principal.ProfileID() ||
-		s.ProfileVersion != principal.ProfileVersion() {
+	if s.Issuer != principal.issuer || s.Subject != principal.subject ||
+		s.PrincipalKind != principal.kind || s.ProfileID != principal.profileID ||
+		s.ProfileVersion != principal.profileVersion {
 		return ErrInvalidPrincipal
 	}
 	if s.OrganizationID != scope.OrganizationID || s.WorkspaceID != scope.WorkspaceID {
@@ -105,21 +125,8 @@ func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now ti
 	return nil
 }
 
-// Resolver returns authority-sourced membership facts for an already verified
-// canonical principal and a server-selected tenant scope. Implementations must
-// fail closed when the authority cannot establish current membership.
+// Resolver returns membership facts for an already verified principal and a
+// server-selected scope. Implementations must fail closed on uncertain authority.
 type Resolver interface {
 	Resolve(context.Context, api.CanonicalPrincipal, Scope) (Snapshot, error)
-}
-
-func trim(value string) string {
-	start := 0
-	for start < len(value) && (value[start] == ' ' || value[start] == '\t' || value[start] == '\n' || value[start] == '\r') {
-		start++
-	}
-	end := len(value)
-	for end > start && (value[end-1] == ' ' || value[end-1] == '\t' || value[end-1] == '\n' || value[end-1] == '\r') {
-		end--
-	}
-	return value[start:end]
 }
