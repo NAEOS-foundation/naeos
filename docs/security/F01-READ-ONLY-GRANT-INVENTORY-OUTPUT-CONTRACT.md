@@ -43,17 +43,17 @@
 ## Validation evidence
 
 - The SQL's relation names and column references were statically checked against the initial Control Plane migration at the source baseline.
-- Runtime validation was performed in a newly created, isolated Neon PostgreSQL 17 project with synthetic-only tables and fixtures. The project was not cloned from an NAEOS database and was deleted after testing.
+- Runtime validation was performed in two newly created, isolated Neon PostgreSQL 17 projects with synthetic-only tables and fixtures. Neither project was cloned from an NAEOS database; both were deleted after testing.
 - All inventory query shapes/result groups were executed under a transaction using a dedicated `NOLOGIN` role with schema `USAGE` and table `SELECT` only. The relation-presence guard passed and the aggregate outputs matched the synthetic fixture conditions.
 - A write attempt under the inventory role was rejected with PostgreSQL SQLSTATE `42501`; post-test fixture counts remained unchanged (4 grants, 2 approvals, 2 ledger events).
 - Exercised fixture cases: active, expired-by-time, revoked, inactive, duplicate agent IDs, grant payload ID/status mismatch, expired pending and approved approvals, and matching/missing/conflicting approval-to-ledger links.
-- Not yet exercised by the synthetic fixture: a missing policy snapshot, malformed ledger hash, and non-object grant payload. The source migration constrains grant payloads to JSON objects, but the defensive check remains in the query.
+- The second synthetic fixture specifically exercised a missing policy snapshot and malformed ledger hash; the inventory reported one missing policy snapshot and one malformed hash. A non-object grant payload was not exercised because the source migration constrains grant payloads to JSON objects; the defensive check remains for schema drift.
 - No NAEOS staging or production database was queried. No real grant mapping or provisioning was performed.
 
 ## Acceptance gates before broader use
 
 - [x] SQL query shapes and all result groups executed against a fresh ephemeral PostgreSQL instance.
-- [ ] Add synthetic coverage for missing policy snapshots and malformed ledger hash values; document non-object payload coverage as schema-drift-only because the source migration constrains the payload type.
+- [x] Synthetic coverage for missing policy snapshots and malformed ledger hash values passed; non-object payload coverage remains schema-drift-only because the source migration constrains the payload type.
 - [x] A read-only transaction test proved attempted writes are rejected and fixture row counts remain unchanged.
 - [x] A dedicated SELECT-only inventory role was used; runtime and admin credentials were not used for inventory queries.
 - [x] Output was reviewed for absence of raw identifiers and sensitive payload values.
