@@ -92,7 +92,7 @@ func TestSnapshotValidateBinding(t *testing.T) {
 
 func TestSnapshotValidateRejectsZeroPrincipal(t *testing.T) {
 	now := time.Now().UTC()
-	err := (Snapshot{}).Validate(api.CanonicalPrincipal{}, Scope{OrganizationID: "org-1"}, now, DefaultMaxSnapshotAge)
+	err := (Snapshot{}).Validate(api.CanonicalPrincipal{}, Scope{OrganizationID: "org-1"}, now)
 	if !errors.Is(err, ErrInvalidPrincipal) {
 		t.Fatalf("Validate() error = %v, want %v", err, ErrInvalidPrincipal)
 	}
