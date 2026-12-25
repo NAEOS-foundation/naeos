@@ -75,8 +75,8 @@ type principalBinding struct {
 }
 
 // Validate binds a snapshot to an opaque, cryptographically verified principal
-// and a server-selected tenant scope. It never evaluates capabilities.
-func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now time.Time, maxAge time.Duration) error {
+// and a server-selected tenant scope. The ratified 60-second limit is fixed.
+func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now time.Time) error {
 	if !principal.Valid() {
 		return ErrInvalidPrincipal
 	}
@@ -86,7 +86,7 @@ func (s Snapshot) Validate(principal api.CanonicalPrincipal, scope Scope, now ti
 		kind:           principal.Kind(),
 		profileID:      principal.ProfileID(),
 		profileVersion: principal.ProfileVersion(),
-	}, scope, now, maxAge)
+	}, scope, now, DefaultMaxSnapshotAge)
 }
 
 func (s Snapshot) validateBinding(principal principalBinding, scope Scope, now time.Time, maxAge time.Duration) error {
