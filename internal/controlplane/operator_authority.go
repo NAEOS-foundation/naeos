@@ -26,13 +26,13 @@ var (
 // identity adapter. Values must come from verified token/profile resolution,
 // never from request fields. Empty ClientID is preserved as a meaningful value.
 type CanonicalPrincipalKey struct {
-	Issuer         string
-	Audience       string
-	TokenProfileID string
+	Issuer              string
+	Audience            string
+	TokenProfileID      string
 	TokenProfileVersion uint64
-	PrincipalKind  string
-	SubjectID      string
-	ClientID       string
+	PrincipalKind       string
+	SubjectID           string
+	ClientID            string
 }
 
 // Validate requires the fields needed to distinguish a verified principal.
