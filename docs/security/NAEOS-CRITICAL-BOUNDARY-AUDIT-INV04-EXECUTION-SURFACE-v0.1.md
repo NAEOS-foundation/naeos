@@ -19,10 +19,10 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 
 | Surface | Observed composition | Boundary assessment |
 |---|---|---|
-| `naeos runtime exec` | Governance control plane → runtime gateway → sandbox; required decision revalidation | No replay protection configured by this CLI composition. Not a distributed idempotency guarantee. |
-| `naeos agent request` | Adapter normalization → governance control plane → runtime gateway; required revalidation and replay protection | Replay store is in-memory by default; `--replay-db` is required for durable/shared replay protection. |
-| `naeos runtime bridge` | Adapter → runtime gateway; filesystem observer; replay protection | In-memory replay by default unless `--replay-db`; basic JSONL evidence and authenticated durable-ledger/receipt mode are distinct. |
-| `naeos evidence log` | Governance control plane → runtime gateway → follow-on evidence-store append | No replay protection configured; evidence append occurs after gateway execution. |
+| `naeos runtime exec` | Governance control plane → runtime gateway → sandbox; required decision revalidation | Required invocation ID; durable local SQLite replay by default, or explicitly configured shared database. Local mode is not a distributed idempotency guarantee. |
+| `naeos agent request` | Adapter normalization → governance control plane → runtime gateway; required revalidation and replay protection | Required invocation ID through the gateway; durable local SQLite replay by default, or explicitly configured shared database. |
+| `naeos runtime bridge` | Adapter → runtime gateway; filesystem observer; replay protection | Required invocation ID through the gateway; durable local SQLite replay by default, or explicitly configured shared database. Basic JSONL evidence and authenticated durable-ledger/receipt mode are distinct. |
+| `naeos evidence log` | Governance control plane → runtime gateway → follow-on evidence-store append | Required invocation ID; durable local SQLite replay by default, or explicitly configured shared database. Evidence append occurs after gateway execution and is correlated by invocation ID. |
 | `internal/pluginhost.Manager.Execute` | Plugin manager → plugin-specific capability boundary → plugin sandbox wrapper → plugin code | Separate plugin authorization model; not integrated with governance/control or runtime/gateway replay/evidence. |
 | `POST /api/v1/plugins/execute` | API handler → `pluginhost.Manager.Execute` | Previously depended on optional global API auth; now explicitly requires authenticated RBAC even when global optional auth is disabled. |
 | `/api/v1/cloud/*` | API handler → cloud plan/status/deploy/destroy | Cloud control surface; now requires authenticated RBAC independently of optional global auth. Deploy/destroy cause external infrastructure side effects. |
@@ -90,7 +90,7 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 1. `pluginhost` remains a distinct authorization/runtime subsystem. Its capability grants are local host configuration, not NAEOS membership authority or governance policy decisions.
 2. Plugin initialization and shutdown are host lifecycle operations, not runtime/gateway invocations. Native plugins remain arbitrary in-process code when explicitly enabled; no OS isolation claim is made.
 3. WASM runtime isolation and host-import permissions require a separate threat-model and negative-test review before accepting arbitrary third-party WASM as safe.
-4. `runtime exec` and `evidence log` now require a stable invocation ID and use a durable replay store: a permission-restricted local SQLite file by default, or an explicitly named database connection for shared/multi-replica protection. `agent request` and `runtime bridge` still use process-local replay unless a durable database option is configured.
+4. All four direct CLI execution paths (`runtime exec`, `agent request`, `runtime bridge`, and `evidence log`) now use the durable local SQLite replay store by default, with an explicitly named database connection for shared/multi-replica protection. Invocation IDs are required by the gateway and replay claims survive process restarts on the same machine.
 5. Runtime bridge evidence durability and replay durability remain independent dimensions.
 6. Experiment mains are not production entrypoints and must remain labeled accordingly.
 7. Administrative CLI commands and API routes beyond the explicitly gated set need a complete route/caller classification. No claim is made that every API side effect or command execution is covered by this bounded patch.
