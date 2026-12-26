@@ -27,7 +27,8 @@ func newPluginCommand() *cobra.Command {
 
 Example:
   naeos plugin list
-  naeos plugin install ./my-plugin.so
+  naeos plugin install ./my-plugin.wasm
+  naeos plugin install ./trusted-plugin.so --allow-native
   naeos plugin install ./my-plugin.wasm
   naeos plugin uninstall my-plugin
   naeos plugin enable my-plugin
