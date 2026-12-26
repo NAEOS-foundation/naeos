@@ -38,7 +38,6 @@ func TestCanonicalPrincipalBindingIDPreservesRatifiedSixPartTuple(t *testing.T) 
 		{name: "issuer", mutate: func(p *CanonicalPrincipal) { p.issuer = "https://other-issuer.example" }},
 		{name: "audience", mutate: func(p *CanonicalPrincipal) { p.audience = "other-service" }},
 		{name: "profile id", mutate: func(p *CanonicalPrincipal) { p.profileID = "other-profile" }},
-		{name: "profile version", mutate: func(p *CanonicalPrincipal) { p.profileVersion = 2 }},
 		{name: "principal kind", mutate: func(p *CanonicalPrincipal) { p.kind = identity.PrincipalWorkload }},
 		{name: "subject", mutate: func(p *CanonicalPrincipal) { p.subjectID = "other-subject" }},
 		{name: "client id", mutate: func(p *CanonicalPrincipal) { p.clientID = "other-client" }},
@@ -55,6 +54,18 @@ func TestCanonicalPrincipalBindingIDPreservesRatifiedSixPartTuple(t *testing.T) 
 	}
 	if got, want := base.BindingID(), canonicalBindingTestPrincipal().BindingID(); got != want {
 		t.Fatalf("identical canonical tuples produced different IDs: %q != %q", got, want)
+	}
+}
+
+func TestCanonicalPrincipalProfileVersionIsContextNotPrincipalKey(t *testing.T) {
+	base := canonicalBindingTestPrincipal()
+	rotated := base
+	rotated.profileVersion = 2
+	if got, want := rotated.BindingID(), base.BindingID(); got != want {
+		t.Fatalf("profile version changed canonical principal key: %q != %q", got, want)
+	}
+	if rotated.ProfileVersion() == base.ProfileVersion() {
+		t.Fatal("test setup must retain distinct profile versions in authentication context")
 	}
 }
 
