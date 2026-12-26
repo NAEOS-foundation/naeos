@@ -16,8 +16,10 @@ on:
 permissions:
   contents: read
 
+# Keep validation runs independent per PR. A newer PR must not cancel
+# another PR's required external validation record.
 concurrency:
-  group: external-validation-main
+  group: external-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

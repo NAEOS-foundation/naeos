@@ -21,6 +21,7 @@ import (
 // consequential AI engineering actions.
 type EvidenceRecord struct {
 	RequestID           string           `json:"request_id"`
+	InvocationID        string           `json:"invocation_id,omitempty"`
 	ID                  string           `json:"id"`
 	Timestamp           time.Time        `json:"timestamp"`
 	Actor               string           `json:"actor"`

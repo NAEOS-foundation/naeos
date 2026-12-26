@@ -1910,3 +1910,36 @@ var (
 	_ = database.Database(nil)
 	_ = auth.NewManager
 )
+
+func TestHighImpactExecutionRoutesRequireAuthenticationWhenGlobalAuthIsDisabled(t *testing.T) {
+	s := NewServer(":0", &AuthConfig{Enabled: false})
+	routes := []string{
+		"/api/v1/plugins/execute",
+		"/api/v1/cloud/deploy",
+		"/api/v1/cloud/destroy",
+		"/api/v1/cloud/plan",
+		"/api/v1/pipeline/run",
+		"/api/v1/pipeline/status",
+		"/api/v1/mcp/message",
+		"/api/v1/profiles/publish",
+		"/api/v1/profiles/subscribe",
+		"/api/v1/ai/enrich/stream",
+		"/api/v1/artifacts",
+		"/api/v1/schemas",
+		"/api/v1/tenants",
+	}
+	for _, path := range routes {
+		t.Run(path, func(t *testing.T) {
+			body := bytes.NewReader([]byte(`{}`))
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, body)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+
+			s.Handler().ServeHTTP(w, req)
+
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("status=%d body=%s; protected side-effect route must require authentication even when global optional auth is disabled", w.Code, w.Body.String())
+			}
+		})
+	}
+}

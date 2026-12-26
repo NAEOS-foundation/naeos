@@ -606,7 +606,12 @@ func (s *Server) handlerWithMiddleware(handler http.HandlerFunc) http.HandlerFun
 		var serviceToken bool
 		userAuthEnabled := s.Auth != nil && s.Auth.Enabled
 		serviceRepositoryRoute := strings.HasPrefix(r.URL.Path, "/api/v1/repositories/")
-		if (userAuthEnabled || serviceRepositoryRoute) && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" && r.URL.Path != "/api/v1/health" {
+		protectedSideEffectRoute := requiresExplicitAuthentication(r.URL.Path)
+		if protectedSideEffectRoute && s.authManager == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "authorization is not configured for this protected API route")
+			return
+		}
+		if (userAuthEnabled || serviceRepositoryRoute || protectedSideEffectRoute) && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" && r.URL.Path != "/api/v1/health" {
 			token := r.Header.Get("Authorization")
 			if token == "" {
 				if serviceRepositoryRoute {
@@ -751,6 +756,34 @@ func (s *Server) handlerWithMiddleware(handler http.HandlerFunc) http.HandlerFun
 				},
 			})
 		}
+	}
+}
+
+// requiresExplicitAuthentication classifies API surfaces that can execute tools,
+// invoke external providers, mutate host-managed state, or alter infrastructure.
+// These routes stay authenticated even when optional global API auth is disabled.
+func requiresExplicitAuthentication(path string) bool {
+	switch {
+	case strings.HasPrefix(path, "/api/v1/plugins"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/cloud/"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/pipeline/"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/mcp/"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/profiles/"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/ai/"):
+		return true
+	case path == "/api/v1/artifacts":
+		return true
+	case path == "/api/v1/schemas", strings.HasPrefix(path, "/api/v1/schemas/"):
+		return true
+	case path == "/api/v1/tenants", strings.HasPrefix(path, "/api/v1/tenants/"):
+		return true
+	default:
+		return false
 	}
 }
 
