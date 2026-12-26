@@ -9,28 +9,61 @@ import (
 	"github.com/NAEOS-foundation/naeos/internal/identity"
 )
 
-func TestCanonicalPrincipalBindingIDPreservesTupleBoundaries(t *testing.T) {
-	base := CanonicalPrincipal{
-		issuer: "https://issuer.example/a:b", audience: "naeos",
-		profileID: "profile", profileVersion: 1,
-		kind: identity.PrincipalService, subjectID: "subject:with:delimiters",
+func canonicalBindingTestPrincipal() CanonicalPrincipal {
+	return CanonicalPrincipal{
+		issuer: "https://issuer.example/a:b",
+		audience: "naeos-control-plane",
+		profileID: "profile",
+		profileVersion: 1,
+		kind: identity.PrincipalService,
+		subjectID: "subject:with:delimiters",
+		clientID: "client:one",
 		subjectSemantics: identity.SubjectServicePrincipal,
 	}
-	otherIssuer := base
-	otherIssuer.issuer = "https://issuer.example/a"
-	otherIssuer.subjectID = "b:c:subject:with:delimiters"
-	if base.BindingID() == otherIssuer.BindingID() {
-		t.Fatal("distinct issuer/subject tuples must not collide")
-	}
-	otherKind := base
-	otherKind.kind = identity.PrincipalWorkload
-	if base.BindingID() == otherKind.BindingID() {
-		t.Fatal("distinct principal kinds must not collide")
-	}
-	if base.BindingID() == "" {
+}
+
+func TestCanonicalPrincipalBindingIDPreservesRatifiedSixPartTuple(t *testing.T) {
+	base := canonicalBindingTestPrincipal()
+	if got := base.BindingID(); got == "" {
 		t.Fatal("valid canonical principal must have a binding ID")
 	}
-	if (CanonicalPrincipal{}).BindingID() != "" {
-		t.Fatal("invalid canonical principal must not have a binding ID")
+	if got := (CanonicalPrincipal{}).BindingID(); got != "" {
+		t.Fatalf("invalid principal binding ID = %q; want empty", got)
+	}
+
+	cases := []struct {
+		name   string
+		mutate func(*CanonicalPrincipal)
+	}{
+		{name: "issuer", mutate: func(p *CanonicalPrincipal) { p.issuer = "https://other-issuer.example" }},
+		{name: "audience", mutate: func(p *CanonicalPrincipal) { p.audience = "other-service" }},
+		{name: "profile id", mutate: func(p *CanonicalPrincipal) { p.profileID = "other-profile" }},
+		{name: "profile version", mutate: func(p *CanonicalPrincipal) { p.profileVersion = 2 }},
+		{name: "principal kind", mutate: func(p *CanonicalPrincipal) { p.kind = identity.PrincipalWorkload }},
+		{name: "subject", mutate: func(p *CanonicalPrincipal) { p.subjectID = "other-subject" }},
+		{name: "client id", mutate: func(p *CanonicalPrincipal) { p.clientID = "other-client" }},
+		{name: "absent optional client id", mutate: func(p *CanonicalPrincipal) { p.clientID = "" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			other := base
+			tc.mutate(&other)
+			if got, want := other.BindingID(), base.BindingID(); got == want {
+				t.Fatalf("distinct canonical tuple component produced same binding ID %q", got)
+			}
+		})
+	}
+	if got, want := base.BindingID(), canonicalBindingTestPrincipal().BindingID(); got != want {
+		t.Fatalf("identical canonical tuples produced different IDs: %q != %q", got, want)
+	}
+}
+
+func TestCanonicalPrincipalBindingIDPreservesTupleBoundaries(t *testing.T) {
+	base := canonicalBindingTestPrincipal()
+	other := base
+	other.issuer = "https://issuer.example/a"
+	other.subjectID = "b:c:subject:with:delimiters"
+	if base.BindingID() == other.BindingID() {
+		t.Fatal("distinct issuer/subject tuples must not collide")
 	}
 }
