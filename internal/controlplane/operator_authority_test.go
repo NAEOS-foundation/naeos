@@ -14,8 +14,9 @@ func f09Principal() CanonicalPrincipalKey {
 	return CanonicalPrincipalKey{
 		Issuer:         "https://identity.example.test",
 		Audience:       "naeos-control-plane",
-		TokenProfileID: "reviewed-human-oidc-v1",
-		PrincipalKind:  OperatorPrincipalHuman,
+		TokenProfileID:      "reviewed-human-oidc-v1",
+		TokenProfileVersion: 1,
+		PrincipalKind:       OperatorPrincipalHuman,
 		SubjectID:      "subject-123",
 		ClientID:       "operator-console",
 	}
@@ -46,8 +47,9 @@ func TestCanonicalPrincipalRequiresCompleteHumanIdentity(t *testing.T) {
 	for name, mutate := range map[string]func(*CanonicalPrincipalKey){
 		"missing issuer":   func(p *CanonicalPrincipalKey) { p.Issuer = "" },
 		"missing audience": func(p *CanonicalPrincipalKey) { p.Audience = "" },
-		"missing profile":  func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
-		"missing subject":  func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
+		"missing profile":         func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
+		"missing profile version": func(p *CanonicalPrincipalKey) { p.TokenProfileVersion = 0 },
+		"missing subject":         func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
 		"missing kind":     func(p *CanonicalPrincipalKey) { p.PrincipalKind = "" },
 		"service principal": func(p *CanonicalPrincipalKey) {
 			p.PrincipalKind = "service"
