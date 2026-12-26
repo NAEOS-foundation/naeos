@@ -69,12 +69,12 @@ Replay protection uses a local durable SQLite store by default. Supply --replay-
 
 			req := gateway.ToolRequest{
 				InvocationID: invocationID,
-				Tool:        tool,
-				Action:      action,
-				Resource:    resource,
-				Environment: environment,
-				Actor:       actor,
-				Context:     ctx,
+				Tool:         tool,
+				Action:       action,
+				Resource:     resource,
+				Environment:  environment,
+				Actor:        actor,
+				Context:      ctx,
 			}
 
 			var result gateway.ExecutionResult
