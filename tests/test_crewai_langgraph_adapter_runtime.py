@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.crewai_compat_v2_harness import SideEffectLedger, candidate_digest, classify_deny
 from scripts.naeos_tool_boundary import BoundaryDecision, PolicyEnforcedTool, normalize_langgraph_async_tool
+from scripts.naeos_crewai_factory import GuardedToolBinding, NAEOSCompositionFactory
 
 LEDGER = SideEffectLedger()
 TOOL_BODY_ENTRIES = 0
@@ -44,13 +45,14 @@ class SideEffectTool(BaseTool):
 
 
 async def invoke_adapter() -> tuple[Any, bool]:
-    guarded = PolicyEnforcedTool(
+    factory = NAEOSCompositionFactory()
+    guarded = factory.guard_bindings([GuardedToolBinding(
         delegate=SideEffectTool(),
         authorize=lambda _name, _args: False,
         observe=BOUNDARY_OBSERVATIONS.append,
         policy_id="naeos.test.deny-langgraph/1",
-    )
-    adapter = LangGraphToolAdapter(tools=[guarded])
+    )])[0]
+    adapter = factory.build_adapter(LangGraphToolAdapter, tools=[guarded])
     adapter.configure_tools([])
     raw_converted = adapter.tools()[0]
     converted = normalize_langgraph_async_tool(raw_converted)

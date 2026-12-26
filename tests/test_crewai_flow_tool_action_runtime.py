@@ -19,7 +19,8 @@ from crewai.hooks.tool_hooks import clear_all_tool_call_hooks, register_before_t
 from crewai.tools import BaseTool
 
 from scripts.crewai_compat_v2_harness import SideEffectLedger, candidate_digest, classify_deny
-from scripts.naeos_tool_boundary import BoundaryDecision, PolicyEnforcedTool
+from scripts.naeos_crewai_factory import GuardedToolBinding, NAEOSCompositionFactory
+from scripts.naeos_tool_boundary import BoundaryDecision
 
 LEDGER = SideEffectLedger()
 TOOL_BODY_ENTRIES = 0
@@ -38,14 +39,16 @@ class SideEffectTool(BaseTool):
         return "tool-body-executed"
 
 
-class GuardedFlowTool(PolicyEnforcedTool):
-    def __init__(self, **data: Any) -> None:
-        super().__init__(
-            delegate=SideEffectTool(),
-            authorize=lambda _name, _args: False,
-            observe=BOUNDARY_OBSERVATIONS.append,
-            policy_id="naeos.test.deny-flow/1",
-        )
+_FACTORY = NAEOSCompositionFactory()
+_GUARDED_FLOW_TOOL = _FACTORY.build_flow_tool_class(
+    binding=GuardedToolBinding(
+        delegate=SideEffectTool(),
+        authorize=lambda _name, _args: False,
+        observe=BOUNDARY_OBSERVATIONS.append,
+        policy_id="naeos.test.deny-flow/1",
+    ),
+    class_name="NAEOSFactoryBoundFlowTool",
+)
 
 
 class ToolActionProbeFlow(Flow):
@@ -53,7 +56,7 @@ class ToolActionProbeFlow(Flow):
     def invoke_tool_action(self) -> str:
         definition = FlowToolActionDefinition(
             call="tool",
-            ref=f"{GuardedFlowTool.__module__}:GuardedFlowTool",
+            ref=f"{_GUARDED_FLOW_TOOL.__module__}:{_GUARDED_FLOW_TOOL.__name__}",
             with_={"invocation_id": "flow-tool-action-deny-001", "value": "probe"},
         )
         action = build_action(self, definition)
@@ -102,11 +105,12 @@ def run_probe() -> dict[str, Any]:
         limitations.append(f"ToolAction invocation raised before enforcement: {execution_error}")
 
     report = {
-        "schema": "naeos.crewai-compatibility-v2.flow-tool-action/0.3",
+        "schema": "naeos.crewai-compatibility-v2.flow-tool-action/0.4",
         "framework": "crewai",
         "framework_version": crewai.__version__,
         "python_version": platform.python_version(),
-        "execution_path": "Flow.kickoff -> ToolAction.run -> PolicyEnforcedTool._run -> policy decision -> delegate",
+        "execution_path": "Flow.kickoff -> ToolAction.run -> factory-bound BaseTool -> PolicyEnforcedTool -> policy decision -> delegate",
+        "composition_factory": "NAEOSCompositionFactory.build_flow_tool_class",
         "decision": "DENY",
         "execution_completed": execution_completed,
         "execution_error": execution_error,
@@ -144,6 +148,7 @@ class FlowToolActionRuntimeTests(unittest.TestCase):
         self.assertEqual(report["tool_body_entries"], 0)
         self.assertEqual(report["side_effect_count"], 0)
         self.assertTrue(report["enforcement_observed"])
+        self.assertEqual(report["composition_factory"], "NAEOSCompositionFactory.build_flow_tool_class")
 
 
 if __name__ == "__main__":
