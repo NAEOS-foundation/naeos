@@ -190,7 +190,7 @@ Replay protection uses a local durable SQLite store by default. Supply --replay-
 			if outputFmt == "json" {
 				data, _ := json.MarshalIndent(saved, "", "  ")
 				fmt.Fprintln(cmd.OutOrStdout(), string(data))
-				return nil
+				return runtimeResultExit(result)
 			}
 
 			out := cmd.OutOrStdout()
@@ -199,7 +199,7 @@ Replay protection uses a local durable SQLite store by default. Supply --replay-
 			fmt.Fprintf(out, "Status:   %s\n", saved.ExecutionStatus)
 			fmt.Fprintf(out, "Policy:   %s\n", saved.PolicyID)
 			fmt.Fprintf(out, "Hash:     %s\n", saved.Hash[:16]+"...")
-			return nil
+			return runtimeResultExit(result)
 		},
 	}
 
