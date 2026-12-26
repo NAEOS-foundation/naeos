@@ -203,3 +203,22 @@ Requires a separate change approval, backup/restore evidence, dedicated producti
 2. Implement CPD-2 and CPD-3 in `NAEOS-foundation/naeos-crm`.
 3. Validate end-to-end in local Docker, then isolated staging.
 4. Conduct a security and operational readiness review before considering production access.
+
+
+## 11. Operational handover and current disposition
+
+The dashboard blueprint must be operated under the [Control Plane Operations Runbook](../runbooks/NAEOS-CONTROL-PLANE-OPERATIONS-v1.md) and the [Production Readiness Register](../operations/PRODUCTION-READINESS-REGISTER.md).
+
+The current profiled-identity implementation includes the authenticated read-only overview and decision APIs, environment-scoped persistence checks, startup ledger verification, and liveness/readiness probes. This is a backend foundation, not a deployed operations dashboard and not proof of production readiness.
+
+The dashboard integration phases remain:
+
+- CPD-1: core read API contracts — implementation present in the profiled-identity PR branch; verify exact-head CI and merge gates before relying on it.
+- CPD-2: CRM backend-for-frontend and independent service identity — not evidenced as complete.
+- CPD-3: authenticated CRM UI — not evidenced as complete.
+- CPD-4: isolated local/staging end-to-end validation — not evidenced as complete.
+- CPD-5: production readiness and cutover — not authorized.
+
+Never display demo data as live operational telemetry. Never infer backup, deployment, SLO, or incident status without an authoritative source and observation timestamp.
+
+**Current production disposition: NO-GO.** The trusted identity profile registry remains intentionally empty; F-09 and INV-04 remain open; production deployment and database changes require separate approval.
