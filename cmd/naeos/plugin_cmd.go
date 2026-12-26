@@ -286,10 +286,10 @@ Example:
 			execCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if _, err := mgr.Execute(execCtx, info.Name, "health", nil); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "WARN  governed health check denied or failed: %v\n", err)
-			} else {
-				fmt.Fprintf(cmd.OutOrStdout(), "PASS  governed health check OK\n")
+				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  governed health check denied or failed: %v\n", err)
+				return nil
 			}
+			fmt.Fprintf(cmd.OutOrStdout(), "PASS  governed health check OK\n")
 
 			fmt.Fprintln(cmd.OutOrStdout(), "───────────────────────────────────────────")
 			fmt.Fprintf(cmd.OutOrStdout(), "Result: %s passed all checks\n", info.Name)
