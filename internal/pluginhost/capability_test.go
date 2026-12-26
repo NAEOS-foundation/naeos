@@ -39,6 +39,7 @@ func TestManagerDeniesPrivilegedPluginActionWithoutGrant(t *testing.T) {
 	}
 	m.config.Plugins = []PluginInfo{{
 		Name: "privileged",
+		Enabled: true,
 		ActionCapabilities: map[string][]string{
 			"read-secret": {"secret.read"},
 		},
@@ -96,6 +97,7 @@ func TestManagerAllowsExplicitlyDeclaredCapabilityFreeAction(t *testing.T) {
 	}
 	m.config.Plugins = []PluginInfo{{
 		Name: "capability-free",
+		Enabled: true,
 		ActionCapabilities: map[string][]string{
 			"ping": {},
 		},
