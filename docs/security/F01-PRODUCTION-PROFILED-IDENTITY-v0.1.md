@@ -23,9 +23,15 @@ Each profile defines exact issuer and audience values, an HTTPS JWKS URL, an exp
 
 ## Canonical principal binding
 
-Production authorization, read, and reconciliation handlers consume `api.CanonicalPrincipal`, not raw JWT claims. The opaque internal AgentID is a versioned, unambiguous encoding of the canonical `issuer + principal_kind + subject` tuple. This avoids collisions caused by treating a bare `sub` value as globally unique. Verified token scopes are retained on the canonical principal and checked at the route boundary.
+Production authorization, read, and reconciliation handlers consume `api.CanonicalPrincipal`, not raw JWT claims.
 
-Existing grants and policies that use bare subject strings will not match the new canonical AgentID. They must be reconciled to the canonical binding format through a separately reviewed provisioning/backfill workflow before an environment is activated. This PR performs no database migration or data rewrite.
+The persisted AgentID boundary uses the exact ratified canonical key:
+
+`(issuer, audience, token_profile_id, principal_kind, subject_id, client_id)`
+
+The profile version is also encoded as part of the canonical identity key, making profile rotation explicit rather than silently reinterpreting an existing binding. Every component is encoded independently using base64url and joined with a fixed delimiter. The versioned `naeos-principal:v2:` prefix distinguishes this complete tuple from the earlier incomplete three-part draft key. An absent optional client ID is represented as an encoded empty component, never as a wildcard.
+
+This PR does not migrate existing grants or policies. Any existing bare-subject or earlier draft-key records must be inventoried and mapped through a separately reviewed provisioning/backfill plan. No principal kind or client ID may be inferred during backfill. The migration must include collision analysis, rollback, and disposable PostgreSQL integration tests before any environment is activated.
 
 ## Safety boundary
 
@@ -37,6 +43,6 @@ This integration does not activate a production environment, alter shared databa
 - Registry construction rejects duplicate/ambiguous active profiles and invalid profile semantics.
 - Profile selection requires exact ID/version and active validity.
 - JWT validation remains cryptographic and profile-pinned.
-- Route handlers reject invalid canonical principals and use canonical binding IDs.
-- Authorization, read, and reconciliation scopes come only from the verified token.
-- CI, security scans, DCO, and review gates must pass before merge.
+- Route tests prove authorization, read, and reconciliation use canonical principal identity and verified scopes.
+- Canonical binding tests prove every ratified tuple component changes the binding and delimiter boundaries cannot collide.
+- CI, security scans, DCO, and documentation gates must pass before merge.
