@@ -71,3 +71,36 @@ func TestManagerAllowsPrivilegedPluginActionWithExplicitGrant(t *testing.T) {
 		t.Fatalf("expected explicitly granted action to execute: %v", err)
 	}
 }
+
+func TestManagerDeniesUndeclaredActionBeforeLazyLoad(t *testing.T) {
+	m := NewManager(t.TempDir())
+	m.config.Plugins = []PluginInfo{{
+		Name:    "untrusted",
+		Enabled: true,
+		Path:    "missing-plugin.so",
+	}}
+	_, err := m.Execute(context.Background(), "untrusted", "run", nil)
+	if err == nil || !strings.Contains(err.Error(), "not declared by host policy") {
+		t.Fatalf("expected undeclared action to be denied before loading, got %v", err)
+	}
+	if _, loaded := m.Get("untrusted"); loaded {
+		t.Fatal("undeclared action must not load or initialize plugin code")
+	}
+}
+
+func TestManagerAllowsExplicitlyDeclaredCapabilityFreeAction(t *testing.T) {
+	m := NewManager(t.TempDir())
+	p := newStubPlugin("capability-free")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "capability-free",
+		ActionCapabilities: map[string][]string{
+			"ping": {},
+		},
+	}}
+	if _, err := m.Execute(context.Background(), "capability-free", "ping", nil); err != nil {
+		t.Fatalf("explicitly declared capability-free action should execute: %v", err)
+	}
+}
