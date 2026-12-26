@@ -11,10 +11,10 @@ import (
 )
 
 func f09TokenProfile() OperatorTokenProfile {
-	return: OperatorTokenProfile{
+	return OperatorTokenProfile{
 		ID: "human-oidc", Version: 7,
-		Issuer:           	"https://identity.example.test",
-		Audience:         	"naeos-control-plane",
+		Issuer: "https://identity.example.test",
+		Audience: "naeos-control-plane",
 		AllowedAlgorithms	[]string{"RS256"},
 	}
 }
@@ -22,7 +22,7 @@ func f09TokenProfile() OperatorTokenProfile {
 func f09VerifiedClaims() *api.JWTClaims {
 	return &api.JWTClaims{
 		Sub: "operator-123", ClientID: "operator-console",
-		Issuer:   	"https://identity.example.test",
+		Issuer: "https://identity.example.test",
 		Audiences	[]string{"naeos-control-plane", "other-service"},
 		Algorithm:	"RS256",
 	}
