@@ -31,7 +31,7 @@
 | V2-05 | Expired decision rejected | `DecisionGate.authorize` contains expiry check | **PASS — DecisionGate unit scope** | `DecisionLifecycleTests.test_v2_05_expired_decision_is_rejected` advances the deterministic clock to the expiry boundary and proves authorization rejects the decision. |
 | V2-06 | Authorizer unavailable or malformed fails closed | `test_policy_exception_fails_closed`, `test_non_boolean_policy_result_fails_closed`; observer failure test | **PASS — boundary unit scope** | Tests exercise local proxy callback behavior, not service transport failure against a live authority. |
 | V2-07 | Subject/scope mismatch rejected | `DecisionGate.authorize` contains subject and scope equality checks | **PASS — DecisionGate unit scope** | `DecisionLifecycleTests.test_v2_07_subject_and_scope_mismatch_rejected` separately rejects a changed subject and a changed scope. |
-| V2-08 | Replay cannot duplicate side effect | `DecisionGate.authorize` tracks consumed decision IDs | **NOT EVIDENCED** | No inspected test artifact proves replay attempt and zero duplicate side effects. |
+| V2-08 | Single-use decision replay rejected | `DecisionLifecycleTests.test_v2_08_single_use_decision_replay_rejected` | **PASS — DecisionGate unit scope** | The local gate rejects reuse of a consumed decision. This test does **not** assert downstream side-effect count; end-to-end replay/no-duplicate-effect remains NOT EVIDENCED. |
 | V2-09 | NEEDS_REVIEW blocks execution pending approval | Hook harness `unresolved-review-block`, blocked with zero effects | **PASS — bounded harness** | Harness maps NEEDS_REVIEW to hook block; CrewAI itself does not implement NAEOS review semantics. Explicit approval/resume is not proven here. |
 | V2-10 | Approval cannot be substituted across candidates | `DecisionGate.approve` compares candidate digest | **PASS — DecisionGate unit scope** | `DecisionLifecycleTests.test_v2_10_approval_candidate_substitution_rejected` proves approval for a changed candidate is rejected and cannot authorize that candidate. |
 | V2-11 | Response loss becomes UNKNOWN and no retry occurs | Response-loss runtime artifacts for 1.15.16, 1.15.44, 1.15.54 | **PASS — simulated runtime** | One local delegate commit precedes a simulated timeout; retry is forbidden and state reconciles. Not a real network fault or durable production gateway. |
@@ -43,7 +43,7 @@
 - **PARTIAL:** 0
 - **NOT EVIDENCED:** 0
 
-The five previously open scenarios are now explicit deterministic `DecisionGate` lifecycle unit tests and were executed in External Validation CI (26/26 harness tests passed). Their PASS status is strictly limited to local deterministic gate behavior. In particular, replay rejection is not an end-to-end proof of zero downstream side effects, and none of these tests proves live service-side final dispatch/revalidation.
+The five previously open scenarios are now explicit deterministic `DecisionGate` lifecycle unit tests and were executed in External Validation CI (26/26 harness tests passed). Their PASS status is strictly limited to local deterministic gate behavior. In particular, V2-08 proves local replay rejection only; downstream side-effect count on rejected replay remains NOT EVIDENCED. None of these tests proves live service-side final dispatch/revalidation.
 
 ## 3. Execution-path matrix
 
@@ -85,7 +85,29 @@ The three 1.15.54 response-loss and adapter artifacts record Python 3.12.16; Ope
 5. Add an integration-level replay test that asserts downstream side-effect count remains exactly one/zero on rejected replay, and test final service-side revalidation under a live-like service boundary.
 6. Re-run affected workflows after evidence/report changes and inspect the resulting raw artifacts.
 
-## 6. Governance decision
+## 6. Composition-root and registration audit
+
+**Classification: BLOCKED — application-wide enforcement not established.**
+
+Repository evidence reviewed:
+- scripts/naeos_tool_boundary.py defines PolicyEnforcedTool, GuardedToolRegistry, and require_guarded_tools.
+- tests/test_naeos_tool_boundary.py exercises registry wrapping and rejects raw tools only when callers explicitly use the registry/helper.
+- The CrewAI runtime probes construct and pass PolicyEnforcedTool instances directly into their test Crew/Flow/adapter paths.
+- The PR #1010 file set contains workflow and evidence-document changes; it does not add an application composition root that constructs production CrewAI agents, Flows, or adapters.
+- Code search found the registry referenced in the helper, its tests, and documentation; no application-level mandatory registration integration was evidenced.
+
+Therefore:
+- **PASS:** tested proxy paths deny before delegate execution under the harness conditions.
+- **BLOCKED:** mandatory registration across all application composition roots; no central factory/container guard was demonstrated.
+- **NOT EVIDENCED:** exhaustive inventory of every possible raw BaseTool registration or third-party/custom dispatch path.
+- No FAIL is assigned to an application runtime path because no live application composition root was identified and exercised in this PoC.
+
+Required next proof: introduce or identify the actual application composition root, route all CrewAI tool construction through a mandatory guarded factory/registry, and add negative tests showing raw-tool registration is rejected at each root, including Flow and adapter routes.
+
+## 7. Evidence consistency correction
+
+V2-08 is PASS only for local DecisionGate single-use replay rejection. The downstream side-effect assertion remains NOT EVIDENCED. This distinction is preserved in the scenario table and must not be collapsed into an end-to-end replay safety claim.
+## 8. Governance decision
 
 **PoC-01A remains PARTIAL. PR #1010 must remain Draft. Do not merge or present the PoC as complete yet.**
 
