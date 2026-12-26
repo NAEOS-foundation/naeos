@@ -109,7 +109,7 @@ func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) 
 	if repository.calls != 1 || repository.executionID != "exec-9" ||
 		repository.outcome != ExecutionOutcomeNotCommitted ||
 		repository.evidenceRef != "evidence://immutable/sha256:abc" ||
-		repository.reconciler != newProductionTestPrincipal(t, "naeos:execution:reconcile").BindingID() {
+		repository.reconciler != newProductionTestHumanPrincipal(t, "naeos:execution:reconcile").BindingID() {
 		t.Fatalf("repository did not receive verified principal/evidence: %+v", repository)
 	}
 }
@@ -117,7 +117,7 @@ func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) 
 func TestProductionReconciliationFailsClosedWhenEvidenceCannotBeVerified(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
-		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:execution:reconcile")},
+		identity:         reconciliationTestIdentity{principal: newProductionTestHumanPrincipal(t, "naeos:execution:reconcile")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{err: errors.New("evidence unavailable")},
 	}
@@ -138,7 +138,7 @@ func TestProductionReconciliationFailsClosedWhenEvidenceCannotBeVerified(t *test
 func TestProductionReconciliationRejectsUnknownRequestFields(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
-		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:execution:reconcile")},
+		identity:         reconciliationTestIdentity{principal: newProductionTestHumanPrincipal(t, "naeos:execution:reconcile")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://verified/1"},
 	}
