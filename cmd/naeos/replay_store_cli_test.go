@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NAEOS-foundation/naeos/internal/governance/control"
 	"github.com/NAEOS-foundation/naeos/internal/runtime/gateway"
 )
 
@@ -91,7 +90,3 @@ func TestRuntimeResultExitRejectsReplayDeniedStatus(t *testing.T) {
 		t.Fatal("replay-denied execution must produce a non-zero command result")
 	}
 }
-
-// Keep the control-plane package referenced in this CLI test package to ensure
-// the runtime CLI test compiles with the production authorization types.
-var _ = control.DecisionAllow
