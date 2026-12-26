@@ -2,7 +2,7 @@
 
 ## Overview
 
-NAEOS plugins extend the platform by providing custom actions that can be executed during the generation pipeline or via the CLI. Plugins are Go packages that implement the `pluginhost.Plugin` interface and are compiled to WebAssembly (`GOOS=wasip1 GOARCH=wasm`) for sandboxed execution. In-process execution of native `.so` plugins is also supported via `pluginhost`.
+NAEOS plugins extend the platform by providing custom actions that can be executed during the generation pipeline or via the CLI. Plugins are Go packages that implement the `pluginhost.Plugin` interface and are compiled to WebAssembly (`GOOS=wasip1 GOARCH=wasm`) for sandboxed execution. Native `.so` plugins are a trusted-host exception: they are disabled by default and require the explicit `--allow-native` opt-in or `allow_native_plugins: true` in host configuration. Native plugins execute inside the NAEOS process and are **not** isolated by the plugin sandbox; use WASM for untrusted plugins.
 
 The quickest way to start is the scaffold generator:
 
@@ -12,7 +12,7 @@ naeos plugin init my-plugin
 
 This produces a complete WASM plugin project (`plugin.go`, `main.go` WASM entry, `naeos.yaml` manifest, tests, Makefile). See the official examples in `examples/plugins/` (`hello`, `spec-lint`, `artifact-stats`).
 
-## Creating a Plugin
+## Important security boundary\n\n- Every action must be explicitly declared by host configuration under `action_capabilities`; undeclared actions are denied before plugin code is loaded. An empty capability list means capability-free only when the action itself is explicitly declared.\n- Native `.so` plugins are disabled by default. `--allow-native` is an explicit trust decision to run code inside the NAEOS process; it is not OS isolation. Use WASM for untrusted plugins.\n\n## Creating a Plugin
 
 1. **Implement the Plugin interface**
 
