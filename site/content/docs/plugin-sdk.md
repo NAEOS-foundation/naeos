@@ -90,6 +90,11 @@ func (p *MyPlugin) Execute(action string, params map[string]any) (any, error) {
 }
 ```
 
+## Security boundary
+
+- Every plugin action must be explicitly declared by host configuration under `action_capabilities`; undeclared actions are denied before plugin code is loaded. An empty capability list means capability-free only when the action itself is explicitly declared.
+- Native `.so` plugins are disabled by default. `--allow-native` is an explicit trust decision to run code inside the NAEOS process; it is not OS isolation. Use WASM for untrusted plugins.
+
 ## Plugin Types
 
 | Type | Action | Description | Output |
