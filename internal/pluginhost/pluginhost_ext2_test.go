@@ -243,9 +243,10 @@ func TestManagerLazyLoadLoadGoPluginFail(t *testing.T) {
 func TestManagerExecuteLazyLoadPath(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager(dir)
-	m.config.Plugins = []PluginInfo{
-		{Name: "test", Enabled: true, Path: filepath.Join(dir, "fake.so")},
-	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "test", Enabled: true, Path: filepath.Join(dir, "fake.so"),
+		ActionCapabilities: map[string][]string{"action": {}},
+	}}
 	_, err := m.Execute(context.Background(), "test", "action", nil)
 	if err == nil {
 		t.Fatal("expected error from lazy load")
@@ -294,7 +295,10 @@ func TestManagerExecutePluginError(t *testing.T) {
 	p.execErr = os.ErrNotExist
 	m.plugins["stub"] = p
 	m.info["stub"] = &PluginInfo{Name: "stub"}
-	m.config.Plugins = []PluginInfo{{Name: "stub"}}
+	m.config.Plugins = []PluginInfo{{
+		Name: "stub",
+		ActionCapabilities: map[string][]string{"act": {}},
+	}}
 
 	_, err := m.Execute(context.Background(), "stub", "act", nil)
 	if err == nil {
