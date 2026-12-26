@@ -13,18 +13,18 @@ import (
 func f09TokenProfile() OperatorTokenProfile {
 	return OperatorTokenProfile{
 		ID: "human-oidc", Version: 7,
-		Issuer: "https://identity.example.test",
-		Audience: "naeos-control-plane",
-		AllowedAlgorithms: []string{"RS256"},
+		Issuer           	"https://identity.example.test",
+		Audience         	"naeos-control-plane",
+		AllowedAlgorithms	[]string{"RS256"},
 	}
 }
 
 func f09VerifiedClaims() *api.JWTClaims {
 	return &api.JWTClaims{
 		Sub: "operator-123", ClientID: "operator-console",
-		Issuer: "https://identity.example.test",
-		Audiences: []string{"naeos-control-plane", "other-service"},
-		Algorithm: "RS256",
+		Issuer   	"https://identity.example.test",
+		Audiences	[]string{"naeos-control-plane", "other-service"},
+		Algorithm	"RS256",
 	}
 }
 
@@ -51,11 +51,11 @@ func TestStaticOperatorTokenProfileRegistryIsVersionedAndDefensive(t *testing.T)
 
 func TestStaticOperatorTokenProfileRegistryRejectsAmbiguousOrUnsafeProfiles(t *testing.T) {
 	tests := map[string]func(*OperatorTokenProfile){
-		"missing version": func(p *OperatorTokenProfile) { p.Version = 0 },
-		"non HTTPS issuer": func(p *OperatorTokenProfile) { p.Issuer = "http://identity.example.test" },
-		"missing audience": func(p *OperatorTokenProfile) { p.Audience = "" },
-		"unsupported algorithm": func(p *OperatorTokenProfile) { p.AllowedAlgorithms = []string{"HS256"} },
-		"duplicate algorithm": func(p *OperatorTokenProfile) { p.AllowedAlgorithms = []string{"RS256", "RS256"} },
+		"missing version"      	func(p *OperatorTokenProfile) { p.Version = 0 },
+		"non HTTPS issuer"     	func(p *OperatorTokenProfile) { p.Issuer = "http://identity.example.test" },
+		"missing audience"     	func(p *OperatorTokenProfile) { p.Audience = "" },
+		"unsupported algorithm"	func(p *OperatorTokenProfile) { p.AllowedAlgorithms = []string{"HS256"} },
+		"duplicate algorithm"  	func(p *OperatorTokenProfile) { p.AllowedAlgorithms = []string{"RS256", "RS256"} },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -97,15 +97,15 @@ func TestResolveVerifiedHumanOperatorPrincipalFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := map[string]func(*api.JWTClaims, *string, *uint64){
-		"missing subject": func(c *api.JWTClaims, _ *string, _ *uint64) { c.Sub = "" },
-		"padded subject": func(c *api.JWTClaims, _ *string, _ *uint64) { c.Sub = " operator-123" },
-		"wrong issuer": func(c *api.JWTClaims, _ *string, _ *uint64) { c.Issuer = "https://attacker.example.test" },
-		"wrong audience": func(c *api.JWTClaims, _ *string, _ *uint64) { c.Audiences = []string{"other-service"} },
-		"wrong algorithm": func(c *api.JWTClaims, _ *string, _ *uint64) { c.Algorithm = "ES256" },
-		"missing algorithm": func(c *api.JWTClaims, _ *string, _ *uint64) { c.Algorithm = "" },
-		"padded client id": func(c *api.JWTClaims, _ *string, _ *uint64) { c.ClientID = " operator-console" },
-		"wrong profile id": func(_ *api.JWTClaims, id *string, _ *uint64) { *id = "other-profile" },
-		"wrong profile version": func(_ *api.JWTClaims, _ *string, version *uint64) { *version = 8 },
+		"missing subject"      	func(c *api.JWTClaims, _ *string, _ *uint64) { c.Sub = "" },
+		"padded subject"       	func(c *api.JWTClaims, _ *string, _ *uint64) { c.Sub = " operator-123" },
+		"wrong issuer"         	func(c *api.JWTClaims, _ *string, _ *uint64) { c.Issuer = "https://attacker.example.test" },
+		"wrong audience"       	func(c *api.JWTClaims, _ *string, _ *uint64) { c.Audiences = []string{"other-service"} },
+		"wrong algorithm"      	func(c *api.JWTClaims, _ *string, _ *uint64) { c.Algorithm = "ES256" },
+		"missing algorithm"    	func(c *api.JWTClaims, _ *string, _ *uint64) { c.Algorithm = "" },
+		"padded client id"     	func(c *api.JWTClaims, _ *string, _ *uint64) { c.ClientID = " operator-console" },
+		"wrong profile id"     	func(_ *api.JWTClaims, id *string, _ *uint64) { *id = "other-profile" },
+		"wrong profile version"	func(_ *api.JWTClaims, _ *string, version *uint64) { *version = 8 },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
