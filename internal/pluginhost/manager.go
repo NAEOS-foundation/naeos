@@ -384,13 +384,8 @@ func (m *Manager) loadPlugin(path string) (Plugin, error) {
 	if wasm.IsWASMPath(path) {
 		return m.loadWASMPlugin(path)
 	}
-	m.mu.RLock()
-	allowNative := m.config.AllowNativePlugins
-	m.mu.RUnlock()
-	if isNativePluginPath(path) && !allowNative {
-		return nil, naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
-	}
-
+	// All callers must enforce AllowNativePlugins before reaching this helper.
+	// Do not acquire m.mu here: lazyLoad calls loadPlugin while holding the lock.
 	goPlugin, err := goplugin.Open(path)
 	if err != nil {
 		return nil, err
