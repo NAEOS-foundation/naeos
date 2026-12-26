@@ -102,7 +102,7 @@ func saveEvidenceStore(store *evidence.EvidenceStore) error {
 }
 
 func newEvidenceLogCommand() *cobra.Command {
-	var tool, action, resource, environment, actor, requestID, policyFile, outputFmt string
+	var tool, action, resource, environment, actor, requestID, invocationID, replayDB, policyFile, outputFmt string
 
 	cmd := &cobra.Command{
 		Use:   "log",
@@ -112,7 +112,9 @@ the evidence of the decision and execution outcome.
 
 Example:
   naeos evidence log --tool shell --action run --actor ci-bot \
-    --environment production --policy-file policy.json`,
+    --environment production --policy-file policy.json --invocation-id evidence-run-001
+
+Replay protection uses a local durable SQLite store by default. Supply --replay-db with a configured shared database connection for multi-replica protection.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var reg *policy.Registry
@@ -134,11 +136,17 @@ Example:
 			}
 
 			cp := control.New(reg)
+			replayStore, closeReplayStore, err := loadCLIReplayStore(replayDB)
+			if err != nil {
+				return err
+			}
+			defer closeReplayStore()
 			sb := gateway.NewDefaultSandbox(gateway.SandboxConfig{})
-			gw := gateway.New(cp, sb, gateway.WithRequiredRevalidation(true))
+			gw := gateway.New(cp, sb, gateway.WithReplayProtection(true), gateway.WithInvocationStore(replayStore), gateway.WithRequiredRevalidation(true))
 
 			result, err := gw.Authorize(gateway.ToolRequest{
 				RequestID:   requestID,
+				InvocationID: invocationID,
 				Tool:        tool,
 				Action:      action,
 				Resource:    resource,
@@ -200,10 +208,13 @@ Example:
 	cmd.Flags().StringVar(&environment, "environment", "", "deployment environment")
 	cmd.Flags().StringVar(&actor, "actor", "", "actor identity")
 	cmd.Flags().StringVar(&requestID, "request-id", "", "logical request identity (recommended for end-to-end correlation)")
+	cmd.Flags().StringVar(&invocationID, "invocation-id", "", "unique invocation identity; replayed IDs are denied")
+	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for shared durable replay; defaults to local SQLite")
 	cmd.Flags().StringVar(&policyFile, "policy-file", "", "path to policy JSON file")
 	cmd.Flags().StringVar(&outputFmt, "output", "table", "output format: table or json")
 	_ = cmd.MarkFlagRequired("tool")
 	_ = cmd.MarkFlagRequired("action")
+	_ = cmd.MarkFlagRequired("invocation-id")
 	return cmd
 }
 
