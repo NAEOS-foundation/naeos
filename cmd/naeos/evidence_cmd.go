@@ -209,7 +209,7 @@ Replay protection uses a local durable SQLite store by default. Supply --replay-
 	cmd.Flags().StringVar(&actor, "actor", "", "actor identity")
 	cmd.Flags().StringVar(&requestID, "request-id", "", "logical request identity (recommended for end-to-end correlation)")
 	cmd.Flags().StringVar(&invocationID, "invocation-id", "", "unique invocation identity; replayed IDs are denied")
-	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for shared durable replay; defaults to local SQLite")
+	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for shared durable replay; first use creates the replay table; defaults to local SQLite")
 	cmd.Flags().StringVar(&policyFile, "policy-file", "", "path to policy JSON file")
 	cmd.Flags().StringVar(&outputFmt, "output", "table", "output format: table or json")
 	_ = cmd.MarkFlagRequired("tool")
