@@ -65,6 +65,19 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 
 **Change:** The health check now uses `Manager.Execute`; a denied/failed governed health action is reported as failure rather than a successful plugin test.
 
+### INV04-E — runtime CLI execution paths had no replay boundary
+
+**Observed:** `naeos runtime exec` and `naeos evidence log` constructed the execution gateway without replay protection. A repeated command could therefore reach the sandbox again even if the caller reused the same logical invocation.
+
+**Change:**
+- Both commands now require an explicit stable `--invocation-id`.
+- Replay protection is enabled and the invocation ID is consumed before the sandbox side effect.
+- A permission-restricted local SQLite replay store is used by default, surviving CLI process restarts on the same machine.
+- An explicitly named database connection may be supplied for shared/multi-replica replay protection. Its first use creates the `naeos_invocation_replay` table; this option must be configured and authorized by the operator.
+- Replay-denied results now produce a non-zero CLI exit instead of silently returning success.
+
+**Regression tests:** local replay claims survive store close/reopen; symlinked local DB paths are rejected; both commands require an invocation ID; replay-denied results fail the command.
+
 ### INV04-D — native plugin loading was described as sandboxed
 
 **Observed:** Native Go `.so` plugins are loaded through `plugin.Open` and execute inside the host process. The plugin sandbox's timeout wrapper runs plugin code in a goroutine; it is not OS process isolation and cannot forcibly terminate arbitrary native code after timeout.
@@ -76,7 +89,7 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 1. `pluginhost` remains a distinct authorization/runtime subsystem. Its capability grants are local host configuration, not NAEOS membership authority or governance policy decisions.
 2. Plugin initialization and shutdown are host lifecycle operations, not runtime/gateway invocations. Native plugins remain arbitrary in-process code when explicitly enabled; no OS isolation claim is made.
 3. WASM runtime isolation and host-import permissions require a separate threat-model and negative-test review before accepting arbitrary third-party WASM as safe.
-4. `runtime exec` and `evidence log` still lack replay protection in their CLI composition. `agent request` and `runtime bridge` use process-local replay unless a durable database option is configured.
+4. `runtime exec` and `evidence log` now require a stable invocation ID and use a durable replay store: a permission-restricted local SQLite file by default, or an explicitly named database connection for shared/multi-replica protection. `agent request` and `runtime bridge` still use process-local replay unless a durable database option is configured.
 5. Runtime bridge evidence durability and replay durability remain independent dimensions.
 6. Experiment mains are not production entrypoints and must remain labeled accordingly.
 7. Administrative CLI commands and API routes beyond the explicitly gated set need a complete route/caller classification. No claim is made that every API side effect or command execution is covered by this bounded patch.
