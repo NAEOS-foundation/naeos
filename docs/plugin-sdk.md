@@ -12,7 +12,28 @@ naeos plugin init my-plugin
 
 This produces a complete WASM plugin project (`plugin.go`, `main.go` WASM entry, `naeos.yaml` manifest, tests, Makefile). See the official examples in `examples/plugins/` (`hello`, `spec-lint`, `artifact-stats`).
 
-## Important security boundary\n\n- Every action must be explicitly declared by host configuration under `action_capabilities`; undeclared actions are denied before plugin code is loaded. An empty capability list means capability-free only when the action itself is explicitly declared.\n- Native `.so` plugins are disabled by default. `--allow-native` is an explicit trust decision to run code inside the NAEOS process; it is not OS isolation. Use WASM for untrusted plugins.\n\n## Creating a Plugin
+## Important security boundary\n\n- Every action must be explicitly declared by host configuration under `action_capabilities`; undeclared actions are denied before plugin code is loaded. An empty capability list means capability-free only when the action itself is explicitly declared.\n- Native `.so` plugins are disabled by default. `--allow-native` is an explicit trust decision to run code inside the NAEOS process; it is not OS isolation. Use WASM for untrusted plugins.\n\nHost configuration example (stored in the host-managed `plugins.json`):
+
+```json
+{
+  "plugins": [
+    {
+      "name": "reporter",
+      "action_capabilities": {
+        "health": [],
+        "read-secret": ["secret.read"]
+      }
+    }
+  ],
+  "capability_grants": {
+    "reporter": ["secret.read"]
+  }
+}
+```
+
+An absent action entry is denied. An explicit empty list is a deliberate host declaration that the action requires no additional plugin capability.
+
+## Creating a Plugin
 
 1. **Implement the Plugin interface**
 
