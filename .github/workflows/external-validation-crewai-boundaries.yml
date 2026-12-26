@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -166,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -207,7 +207,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -248,7 +248,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -289,7 +289,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
