@@ -25,11 +25,13 @@ Each profile defines exact issuer and audience values, an HTTPS JWKS URL, an exp
 
 Production authorization, read, and reconciliation handlers consume `api.CanonicalPrincipal`, not raw JWT claims.
 
-The persisted AgentID boundary uses the exact ratified canonical key:
+The persisted AgentID boundary uses the exact ratified six-part canonical principal key:
 
 `(issuer, audience, token_profile_id, principal_kind, subject_id, client_id)`
 
-The profile version is also encoded as part of the canonical identity key, making profile rotation explicit rather than silently reinterpreting an existing binding. Every component is encoded independently using base64url and joined with a fixed delimiter. The versioned `naeos-principal:v2:` prefix distinguishes this complete tuple from the earlier incomplete three-part draft key. An absent optional client ID is represented as an encoded empty component, never as a wildcard.
+Each component is encoded independently using base64url and joined with a fixed delimiter. The versioned `naeos-principal:v2:` prefix distinguishes this complete tuple from the earlier incomplete three-part draft key. An absent optional client ID is represented as an encoded empty component, never as a wildcard.
+
+The selected token profile version remains part of the verified authentication context and must be retained in security-relevant authorization evidence. It is deliberately not a seventh principal-key component: profile rotation must not silently create a different human/service/workload principal when the six identity components remain the same. A disabled or untrusted profile version must still fail authentication before principal construction.
 
 This PR does not migrate existing grants or policies. Any existing bare-subject or earlier draft-key records must be inventoried and mapped through a separately reviewed provisioning/backfill plan. No principal kind or client ID may be inferred during backfill. The migration must include collision analysis, rollback, and disposable PostgreSQL integration tests before any environment is activated.
 
@@ -44,5 +46,6 @@ This integration does not activate a production environment, alter shared databa
 - Profile selection requires exact ID/version and active validity.
 - JWT validation remains cryptographic and profile-pinned.
 - Route tests prove authorization, read, and reconciliation use canonical principal identity and verified scopes.
-- Canonical binding tests prove every ratified tuple component changes the binding and delimiter boundaries cannot collide.
+- Canonical binding tests prove each of the six ratified tuple components changes the binding and delimiter boundaries cannot collide.
+- Profile version remains available as authenticated context while not changing the six-part principal key.
 - CI, security scans, DCO, and documentation gates must pass before merge.
