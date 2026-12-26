@@ -24,6 +24,14 @@ import (
 )
 
 func newProductionTestPrincipal(t *testing.T, scopes ...string) api.CanonicalPrincipal {
+	return newProductionTestPrincipalWithKind(t, identity.PrincipalService, identity.SubjectServicePrincipal, scopes...)
+}
+
+func newProductionTestHumanPrincipal(t *testing.T, scopes ...string) api.CanonicalPrincipal {
+	return newProductionTestPrincipalWithKind(t, identity.PrincipalHuman, identity.SubjectUser, scopes...)
+}
+
+func newProductionTestPrincipalWithKind(t *testing.T, principalKind identity.PrincipalKind, subjectSemantics identity.SubjectSemantics, scopes ...string) api.CanonicalPrincipal {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -55,8 +63,8 @@ func newProductionTestPrincipal(t *testing.T, scopes ...string) api.CanonicalPri
 		ID: "control-plane-test", Version: 1,
 		Issuer: "https://issuer.example.test", Audience: "naeos-control-plane",
 		JWKSURL: server.URL, AllowedAlgorithms: []string{"RS256"},
-		PrincipalKind:    identity.PrincipalService,
-		SubjectSemantics: identity.SubjectServicePrincipal,
+		PrincipalKind:    principalKind,
+		SubjectSemantics: subjectSemantics,
 		ClientIDRule:     identity.ClientIDOptional, Active: true,
 	}
 	registry, err := identity.NewTokenProfileRegistry([]identity.TokenProfile{profile})
