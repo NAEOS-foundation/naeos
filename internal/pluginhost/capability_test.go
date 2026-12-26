@@ -104,3 +104,27 @@ func TestManagerAllowsExplicitlyDeclaredCapabilityFreeAction(t *testing.T) {
 		t.Fatalf("explicitly declared capability-free action should execute: %v", err)
 	}
 }
+
+func TestManagerDisablesNativePluginInstallByDefault(t *testing.T) {
+	m := NewManager(t.TempDir())
+	_, err := m.Install("untrusted.so")
+	if err == nil || !strings.Contains(err.Error(), "execute in-process") {
+		t.Fatalf("expected native plugin install to be denied by default, got %v", err)
+	}
+}
+
+func TestManagerDisablesNativePluginLoadingByDefault(t *testing.T) {
+	m := NewManager(t.TempDir())
+	m.config.Plugins = []PluginInfo{{
+		Name:    "native",
+		Enabled: true,
+		Path:    "untrusted.so",
+	}}
+	err := m.LoadAll(&PluginContext{})
+	if err == nil || !strings.Contains(err.Error(), "native plugin loading is disabled") {
+		t.Fatalf("expected native plugin loading to be denied by default, got %v", err)
+	}
+	if _, loaded := m.Get("native"); loaded {
+		t.Fatal("native plugin must not load when host opt-in is absent")
+	}
+}
