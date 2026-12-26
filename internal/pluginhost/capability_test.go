@@ -128,3 +128,20 @@ func TestManagerDisablesNativePluginLoadingByDefault(t *testing.T) {
 		t.Fatal("native plugin must not load when host opt-in is absent")
 	}
 }
+
+func TestManagerLazyLoadNativePluginWithExplicitOptInDoesNotDeadlock(t *testing.T) {
+	m := NewManager(t.TempDir())
+	m.config.AllowNativePlugins = true
+	m.config.Plugins = []PluginInfo{{
+		Name:    "trusted-native",
+		Enabled: true,
+		Path:    "missing-native-plugin.so",
+	}}
+	err := m.lazyLoad("trusted-native", &PluginContext{})
+	if err == nil {
+		t.Fatal("expected missing native plugin load to fail")
+	}
+	if strings.Contains(err.Error(), "native plugin loading is disabled") {
+		t.Fatalf("explicit native opt-in should pass the host gate before file loading: %v", err)
+	}
+}
