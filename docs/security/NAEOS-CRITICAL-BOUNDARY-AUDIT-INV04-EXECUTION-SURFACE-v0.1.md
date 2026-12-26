@@ -25,9 +25,14 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 | `naeos evidence log` | Governance control plane → runtime gateway → follow-on evidence-store append | No replay protection configured; evidence append occurs after gateway execution. |
 | `internal/pluginhost.Manager.Execute` | Plugin manager → plugin-specific capability boundary → plugin sandbox wrapper → plugin code | Separate plugin authorization model; not integrated with governance/control or runtime/gateway replay/evidence. |
 | `POST /api/v1/plugins/execute` | API handler → `pluginhost.Manager.Execute` | Previously depended on optional global API auth; now explicitly requires authenticated RBAC even when global optional auth is disabled. |
-| `POST /api/v1/cloud/deploy`, `POST /api/v1/cloud/destroy` | API handler → cloud provider/deployment operations | Direct high-impact administrative side effects; now require authenticated RBAC independently of optional global auth. Not runtime/gateway actions. |
-| `POST /api/v1/pipeline/run` | API handler → pipeline execution | Direct job/pipeline trigger; now requires authenticated RBAC independently of optional global auth. |
-| `POST /api/v1/mcp/message` | API handler → MCP server/tool handling | Tool-capable API surface; now requires authentication and the existing admin fallback permission where no narrower route permission is configured. |
+| `/api/v1/cloud/*` | API handler → cloud plan/status/deploy/destroy | Cloud control surface; now requires authenticated RBAC independently of optional global auth. Deploy/destroy cause external infrastructure side effects. |
+| `/api/v1/pipeline/*` | API handler → pipeline run/status | Pipeline job creation and state visibility; now require authenticated RBAC independently of optional global auth. |
+| `/api/v1/mcp/*` | API handler → MCP server/tool handling | Tool-capable API surface; now requires authenticated RBAC independently of optional global auth. |
+| `/api/v1/profiles/*` | API handler → profile registry mutation and remote registry subscription | Publish/sync mutate host registry; subscribe starts background remote fetches; now requires authenticated RBAC. Remote URL egress/SSRF controls remain separate work. |
+| `/api/v1/ai/*` | API handler → configured LLM provider | Streaming AI endpoints can invoke external/billable providers; now require authenticated RBAC independently of optional global auth. |
+| `POST /api/v1/artifacts` | API handler → artifact store and filesystem persistence | Writes host-managed artifact data to disk; route family now requires authenticated RBAC. |
+| `POST /api/v1/schemas`, `DELETE /api/v1/schemas/*` | API handler → schema registry | Mutates host-managed schema state; route family now requires authenticated RBAC. |
+| `POST /api/v1/tenants` | API handler → tenant workspace | Creates tenant state; tenant route family now requires authenticated RBAC. |
 | `naeos plugin test` | CLI manager loads plugin and invokes its health action | Previously called `Plugin.Execute` directly; now calls `Manager.Execute` so host action declarations/capability grants are applied. |
 | `pluginhost.Install` / native `.so` | Go `plugin.Open` loads native code in the NAEOS process | Native code is not OS-isolated by the plugin sandbox. Installation/loading is disabled by default; explicit `allow_native_plugins` host configuration or `--allow-native` is required. |
 | Experiments | Several experiment mains construct `gateway.New` without production replay/revalidation profiles; direct-bypass scenarios intentionally write outside gateway | Experiments are not production composition roots. Do not use their output as production enforcement evidence. |
@@ -35,13 +40,13 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 
 ## 3. Findings and code changes
 
-### INV04-A — high-impact API routes could run with optional global auth disabled
+### INV04-A — protected API side-effect routes could run with optional global auth disabled
 
-**Observed:** `handlerWithMiddleware` previously entered JWT/RBAC enforcement only when `Auth.Enabled` was true, except for the repository service route. The plugin, cloud deploy/destroy, pipeline run, and MCP message handlers can cause code/plugin/tool/infrastructure side effects.
+**Observed:** `handlerWithMiddleware` previously entered JWT/RBAC enforcement only when `Auth.Enabled` was true, except for the repository service route. This left multiple side-effect surfaces available without authentication in optional-auth mode: plugin actions, cloud operations, pipeline runs, MCP tools, profile publication/synchronization and remote subscriptions, external AI-provider calls, artifact filesystem writes, schema-registry mutations, and tenant creation.
 
-**Change:** The middleware now classifies these routes as high-impact execution surfaces and requires authentication plus the existing RBAC checks regardless of the optional global-auth switch. If the authorization manager is absent, the request fails closed with service unavailable.
+**Change:** The middleware now classifies these protected route families and requires authentication plus the existing RBAC checks regardless of the optional global-auth switch. If the authorization manager is absent, the request fails closed with service unavailable. Read-only/compute-only spec parsing and validation routes are not included in this protected side-effect set.
 
-**Regression test:** `TestHighImpactExecutionRoutesRequireAuthenticationWhenGlobalAuthIsDisabled` asserts unauthenticated requests to each listed route return 401 before the handler can execute.
+**Regression test:** `TestHighImpactExecutionRoutesRequireAuthenticationWhenGlobalAuthIsDisabled` asserts unauthenticated requests to representative routes from each protected family return 401 before the handler can execute.
 
 ### INV04-B — plugin actions without host declarations or enabled state could execute
 
@@ -76,6 +81,7 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 6. Experiment mains are not production entrypoints and must remain labeled accordingly.
 7. Administrative CLI commands and API routes beyond the explicitly gated set need a complete route/caller classification. No claim is made that every API side effect or command execution is covered by this bounded patch.
 8. Production deployment configuration, route exposure, ingress authentication, RBAC role assignments, plugin directory permissions, WASM host imports, and operational audit retention are not verified by repository source changes.
+9. Profile registry subscription accepts a caller-supplied remote registry URL. Authentication now gates the route, but outbound URL allowlisting, DNS/IP rebinding defenses, private-address blocking, and egress policy require separate SSRF review.
 
 ## 5. Required follow-up and acceptance
 
