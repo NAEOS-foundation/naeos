@@ -15,6 +15,7 @@ func f09Principal() CanonicalPrincipalKey {
 		Issuer:         "https://identity.example.test",
 		Audience:       "naeos-control-plane",
 		TokenProfileID: "reviewed-human-oidc-v1",
+		TokenProfileVersion: 1,
 		PrincipalKind:  OperatorPrincipalHuman,
 		SubjectID:      "subject-123",
 		ClientID:       "operator-console",
