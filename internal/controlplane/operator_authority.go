@@ -29,6 +29,7 @@ type CanonicalPrincipalKey struct {
 	Issuer         string
 	Audience       string
 	TokenProfileID string
+	TokenProfileVersion uint64
 	PrincipalKind  string
 	SubjectID      string
 	ClientID       string
@@ -39,7 +40,7 @@ type CanonicalPrincipalKey struct {
 func (p CanonicalPrincipalKey) Validate() error {
 	if strings.TrimSpace(p.Issuer) == "" ||
 		strings.TrimSpace(p.Audience) == "" ||
-		strings.TrimSpace(p.TokenProfileID) == "" ||
+		strings.TrimSpace(p.TokenProfileID) == "" || p.TokenProfileVersion == 0 ||
 		strings.TrimSpace(p.PrincipalKind) == "" ||
 		strings.TrimSpace(p.SubjectID) == "" {
 		return fmt.Errorf("%w: canonical principal key is incomplete", ErrOperatorAuthorityInvalid)
