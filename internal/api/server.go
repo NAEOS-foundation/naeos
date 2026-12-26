@@ -606,12 +606,12 @@ func (s *Server) handlerWithMiddleware(handler http.HandlerFunc) http.HandlerFun
 		var serviceToken bool
 		userAuthEnabled := s.Auth != nil && s.Auth.Enabled
 		serviceRepositoryRoute := strings.HasPrefix(r.URL.Path, "/api/v1/repositories/")
-		pluginRoute := strings.HasPrefix(r.URL.Path, "/api/v1/plugins")
-		if pluginRoute && s.authManager == nil {
-			s.writeError(w, http.StatusServiceUnavailable, "plugin authorization is not configured")
+		highImpactExecutionRoute := isHighImpactExecutionRoute(r.URL.Path)
+		if highImpactExecutionRoute && s.authManager == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "execution authorization is not configured")
 			return
 		}
-		if (userAuthEnabled || serviceRepositoryRoute || pluginRoute) && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" && r.URL.Path != "/api/v1/health" {
+		if (userAuthEnabled || serviceRepositoryRoute || highImpactExecutionRoute) && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" && r.URL.Path != "/api/v1/health" {
 			token := r.Header.Get("Authorization")
 			if token == "" {
 				if serviceRepositoryRoute {
@@ -756,6 +756,19 @@ func (s *Server) handlerWithMiddleware(handler http.HandlerFunc) http.HandlerFun
 				},
 			})
 		}
+	}
+}
+
+func isHighImpactExecutionRoute(path string) bool {
+	switch {
+	case strings.HasPrefix(path, "/api/v1/plugins"):
+		return true
+	case path == "/api/v1/cloud/deploy", path == "/api/v1/cloud/destroy":
+		return true
+	case path == "/api/v1/pipeline/run", path == "/api/v1/mcp/message":
+		return true
+	default:
+		return false
 	}
 }
 
