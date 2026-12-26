@@ -51,7 +51,7 @@ func (r *reconciliationTestRepository) ReconcileExecution(_ context.Context, exe
 func TestProductionReconciliationRequiresDedicatedScope(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
-		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:read")},
+		identity:         reconciliationTestIdentity{principal: newProductionTestHumanPrincipal(t, "naeos:read")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://verified/1"},
 	}
@@ -69,10 +69,30 @@ func TestProductionReconciliationRequiresDedicatedScope(t *testing.T) {
 	}
 }
 
-func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) {
+func TestProductionReconciliationRejectsServicePrincipal(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
 		identity:         reconciliationTestIdentity{principal: newProductionTestPrincipal(t, "naeos:execution:reconcile")},
+		reconciler:       repository,
+		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://verified/1"},
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/control-plane/executions/exec-1/reconcile", strings.NewReader(`{"outcome":"COMMITTED","evidence_ref":"evidence://submitted/1"}`))
+	request.Header.Set("Authorization", "Bearer valid")
+	request.SetPathValue("executionID", "exec-1")
+	response := httptest.NewRecorder()
+	runtime.reconciliationHandler().ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status=%d; want %d for service principal", response.Code, http.StatusForbidden)
+	}
+	if repository.calls != 0 {
+		t.Fatal("service principal must not reach reconciliation repository")
+	}
+}
+
+func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) {
+	repository := &reconciliationTestRepository{}
+	runtime := &ProductionRuntime{
+		identity:         reconciliationTestIdentity{principal: newProductionTestHumanPrincipal(t, "naeos:execution:reconcile")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://immutable/sha256:abc"},
 	}
