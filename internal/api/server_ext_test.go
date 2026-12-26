@@ -1917,8 +1917,16 @@ func TestHighImpactExecutionRoutesRequireAuthenticationWhenGlobalAuthIsDisabled(
 		"/api/v1/plugins/execute",
 		"/api/v1/cloud/deploy",
 		"/api/v1/cloud/destroy",
+		"/api/v1/cloud/plan",
 		"/api/v1/pipeline/run",
+		"/api/v1/pipeline/status",
 		"/api/v1/mcp/message",
+		"/api/v1/profiles/publish",
+		"/api/v1/profiles/subscribe",
+		"/api/v1/ai/enrich/stream",
+		"/api/v1/artifacts",
+		"/api/v1/schemas",
+		"/api/v1/tenants",
 	}
 	for _, path := range routes {
 		t.Run(path, func(t *testing.T) {
@@ -1930,7 +1938,7 @@ func TestHighImpactExecutionRoutesRequireAuthenticationWhenGlobalAuthIsDisabled(
 			s.Handler().ServeHTTP(w, req)
 
 			if w.Code != http.StatusUnauthorized {
-				t.Fatalf("status=%d body=%s; high-impact route must require authentication even when global optional auth is disabled", w.Code, w.Body.String())
+				t.Fatalf("status=%d body=%s; protected side-effect route must require authentication even when global optional auth is disabled", w.Code, w.Body.String())
 			}
 		})
 	}
