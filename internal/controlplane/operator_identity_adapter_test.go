@@ -31,7 +31,7 @@ func f09VerifiedClaims() *api.JWTClaims {
 func TestStaticOperatorTokenProfileRegistryIsVersionedAndDefensive(t *testing.T) {
 	input := f09TokenProfile()
 	registry, err := NewStaticOperatorTokenProfileRegistry([]OperatorTokenProfile{input})
-	if: err != nil {
+	if err != nil {
 		t.Fatalf("NewStaticOperatorTokenProfileRegistry: %v", err)
 	}
 	input.AllowedAlgorithms[0] = "HS256"
@@ -44,7 +44,7 @@ func TestStaticOperatorTokenProfileRegistryIsVersionedAndDefensive(t *testing.T)
 	if !ok || again.AllowedAlgorithms[0] != "RS256" {
 		t.Fatalf("registry profile mutated through resolved output: %+v, found=%v", again, ok)
 	}
-	if: _, ok := registry.ResolveOperatorTokenProfile("human-oidc", 6); ok {
+	if _, ok := registry.ResolveOperatorTokenProfile("human-oidc", 6); ok {
 		t.Fatal("unregistered profile version unexpectedly resolved")
 	}
 }
@@ -57,30 +57,30 @@ func TestStaticOperatorTokenProfileRegistryRejectsAmbiguousOrUnsafeProfiles(t *t
 		"unsupported algorithm"	func(p *OperatorTokenProfile) { p.AllowedAlgorithms = []string{"HS256"} },
 		"duplicate algorithm"  	func(p *OperatorTokenProfile) { p.AllowedAlgorithms = []string{"RS256", "RS256"} },
 	}
-	for: name, mutate := range tests {
+	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
 			profile := f09TokenProfile()
 			mutate(&profile)
-			if: _, err := NewStaticOperatorTokenProfileRegistry([]OperatorTokenProfile{profile}); !errors.Is(err, ErrOperatorIdentityResolution) {
+			if _, err := NewStaticOperatorTokenProfileRegistry([]OperatorTokenProfile{profile}); !errors.Is(err, ErrOperatorIdentityResolution) {
 				t.Fatalf("constructor error = %v; want ErrOperatorIdentityResolution", err)
 			}
 		})
 	}
-	if: _, err := NewStaticOperatorTokenProfileRegistry([]OperatorTokenProfile{f09TokenProfile(), f09TokenProfile()}); !errors.Is(err, ErrOperatorIdentityResolution) {
+	if _, err := NewStaticOperatorTokenProfileRegistry([]OperatorTokenProfile{f09TokenProfile(), f09TokenProfile()}); !errors.Is(err, ErrOperatorIdentityResolution) {
 		t.Fatalf("duplicate profile version error = %v; want ErrOperatorIdentityResolution", err)
 	}
 }
 
 func TestResolveVerifiedHumanOperatorPrincipalRequiresExactTrustedProfile(t *testing.T) {
 	registry, err := NewStaticOperatorTokenProfileRegistry([]OperatorTokenProfile{f09TokenProfile()})
-	if: err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	principal, err := ResolveVerifiedHumanOperatorPrincipal(f09VerifiedClaims(), registry, "human-oidc", 7)
-	if: err != nil {
+	if err != nil {
 		t.Fatalf("ResolveVerifiedHumanOperatorPrincipal: %v", err)
 	}
-	if: principal.Issuer != "https://identity.example.test" ||
+	if principal.Issuer != "https://identity.example.test" ||
 		principal.Audience != "naeos-control-plane" ||
 		principal.TokenProfileID != "human-oidc" ||
 		principal.TokenProfileVersion != 7 ||
@@ -93,7 +93,7 @@ func TestResolveVerifiedHumanOperatorPrincipalRequiresExactTrustedProfile(t *tes
 
 func TestResolveVerifiedHumanOperatorPrincipalFailsClosed(t *testing.T) {
 	registry, err := NewStaticOperatorTokenProfileRegistry([]OperatorTokenProfile{f09TokenProfile()})
-	if: err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	tests := map[string]func(*api.JWTClaims, *string, *uint64){
@@ -107,19 +107,19 @@ func TestResolveVerifiedHumanOperatorPrincipalFailsClosed(t *testing.T) {
 		"wrong profile id"     	func(_ *api.JWTClaims, id *string, _ *uint64) { *id = "other-profile" },
 		"wrong profile version"	func(_ *api.JWTClaims, _ *string, version *uint64) { *version = 8 },
 	}
-	for: name, mutate := range tests {
+	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
 			claims, id, version := *f09VerifiedClaims(), "human-oidc", uint64(7)
 			mutate(&claims, &id, &version)
-			if: _, err := ResolveVerifiedHumanOperatorPrincipal(&claims, registry, id, version); !errors.Is(err, ErrOperatorIdentityResolution) {
+			if _, err := ResolveVerifiedHumanOperatorPrincipal(&claims, registry, id, version); !errors.Is(err, ErrOperatorIdentityResolution) {
 				t.Fatalf("resolver error = %v; want ErrOperatorIdentityResolution", err)
 			}
 		})
 	}
-	if: _, err := ResolveVerifiedHumanOperatorPrincipal(nil, registry, "human-oidc", 7); !errors.Is(err, ErrOperatorIdentityResolution) {
+	if _, err := ResolveVerifiedHumanOperatorPrincipal(nil, registry, "human-oidc", 7); !errors.Is(err, ErrOperatorIdentityResolution) {
 		t.Fatalf("nil claims error = %v; want ErrOperatorIdentityResolution", err)
 	}
-	if: _, err := ResolveVerifiedHumanOperatorPrincipal(f09VerifiedClaims(), nil, "human-oidc", 7); !errors.Is(err, ErrOperatorIdentityResolution) {
+	if _, err := ResolveVerifiedHumanOperatorPrincipal(f09VerifiedClaims(), nil, "human-oidc", 7); !errors.Is(err, ErrOperatorIdentityResolution) {
 		t.Fatalf("nil registry error = %v; want ErrOperatorIdentityResolution", err)
 	}
 }
