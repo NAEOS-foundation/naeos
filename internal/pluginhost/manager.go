@@ -305,6 +305,7 @@ func (m *Manager) Register(p Plugin) error {
 	m.info[name] = &PluginInfo{
 		Name:    name,
 		Version: p.Version(),
+		Enabled: true,
 		State:   StateCreated,
 	}
 	return nil
@@ -503,6 +504,9 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 	info, ok := m.GetInfo(name)
 	if !ok {
 		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin action has no host-defined authorization metadata")
+	}
+	if !info.Enabled {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q is disabled by host configuration", name))
 	}
 	required, declared := info.ActionCapabilities[action]
 	if !declared {
