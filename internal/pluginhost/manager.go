@@ -124,8 +124,13 @@ func (m *Manager) GetInfo(name string) (*PluginInfo, bool) {
 	defer m.mu.RUnlock()
 	for i := range m.config.Plugins {
 		if m.config.Plugins[i].Name == name {
-			return &m.config.Plugins[i], true
+			info := m.config.Plugins[i]
+			return &info, true
 		}
+	}
+	if info, ok := m.info[name]; ok && info != nil {
+		copy := *info
+		return &copy, true
 	}
 	return nil, false
 }
@@ -466,6 +471,21 @@ func (m *Manager) AuthorizeCapability(name, action string, required []string) er
 // If lazy loading is enabled and the plugin hasn't been loaded yet,
 // it loads and initializes the plugin first.
 func (m *Manager) Execute(ctx context.Context, name, action string, params map[string]any) (any, error) {
+	// Resolve and authorize the host-defined action before lazy loading. Loading
+	// can execute plugin initialization code, so an undeclared or ungranted
+	// action must not trigger plugin code as a side effect.
+	info, ok := m.GetInfo(name)
+	if !ok {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin action has no host-defined authorization metadata")
+	}
+	required, declared := info.ActionCapabilities[action]
+	if !declared {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q action %q is not declared by host policy", name, action))
+	}
+	if err := m.AuthorizeCapability(name, action, required); err != nil {
+		return nil, err
+	}
+
 	p, ok := m.Get(name)
 	if !ok {
 		if m.config.Lazy {
@@ -483,11 +503,6 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 	}
 	if err := m.sandbox.CheckRateLimit(name); err != nil {
 		return nil, err
-	}
-	if info, ok := m.GetInfo(name); ok {
-		if err := m.AuthorizeCapability(name, action, info.ActionCapabilities[action]); err != nil {
-			return nil, err
-		}
 	}
 
 	m.mu.Lock()
