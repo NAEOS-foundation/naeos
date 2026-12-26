@@ -145,13 +145,13 @@ Replay protection uses a local durable SQLite store by default. Supply --replay-
 			gw := gateway.New(cp, sb, gateway.WithReplayProtection(true), gateway.WithInvocationStore(replayStore), gateway.WithRequiredRevalidation(true))
 
 			result, err := gw.Authorize(gateway.ToolRequest{
-				RequestID:   requestID,
+				RequestID:    requestID,
 				InvocationID: invocationID,
-				Tool:        tool,
-				Action:      action,
-				Resource:    resource,
-				Environment: environment,
-				Actor:       actor,
+				Tool:         tool,
+				Action:       action,
+				Resource:     resource,
+				Environment:  environment,
+				Actor:        actor,
 			})
 			if err != nil {
 				return err
