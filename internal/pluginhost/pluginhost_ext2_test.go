@@ -267,7 +267,10 @@ func TestManagerExecuteSuccess(t *testing.T) {
 	p := newStubPlugin("stub")
 	m.plugins["stub"] = p
 	m.info["stub"] = &PluginInfo{Name: "stub"}
-	m.config.Plugins = []PluginInfo{{Name: "stub"}}
+	m.config.Plugins = []PluginInfo{{
+		Name: "stub",
+		ActionCapabilities: map[string][]string{"test-action": {}},
+	}}
 
 	result, err := m.Execute(context.Background(), "stub", "test-action", map[string]any{"key": "val"})
 	if err != nil {
