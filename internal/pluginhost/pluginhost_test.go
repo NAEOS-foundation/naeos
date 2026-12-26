@@ -325,6 +325,29 @@ func TestExecuteNotLoaded(t *testing.T) {
 	}
 }
 
+func TestExecuteDeniesLoadedPluginAfterDisable(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := newStubPlugin("disabled-plugin")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "disabled-plugin",
+		Enabled: true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+	if err := m.Disable("disabled-plugin"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.Execute(context.Background(), "disabled-plugin", "run", nil); err == nil {
+		t.Fatal("expected disabled loaded plugin execution to be denied")
+	}
+	if p.executed {
+		t.Fatal("disabled plugin code must not execute")
+	}
+}
+
 func TestExecuteSuccess(t *testing.T) {
 	m := NewManager(tmpDir(t))
 	p := newStubPlugin("my-plugin")
