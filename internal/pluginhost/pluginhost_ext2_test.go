@@ -269,7 +269,7 @@ func TestManagerExecuteSuccess(t *testing.T) {
 	m.plugins["stub"] = p
 	m.info["stub"] = &PluginInfo{Name: "stub"}
 	m.config.Plugins = []PluginInfo{{
-		Name: "stub",
+		Name:               "stub",
 		ActionCapabilities: map[string][]string{"test-action": {}},
 	}}
 
@@ -296,7 +296,7 @@ func TestManagerExecutePluginError(t *testing.T) {
 	m.plugins["stub"] = p
 	m.info["stub"] = &PluginInfo{Name: "stub"}
 	m.config.Plugins = []PluginInfo{{
-		Name: "stub",
+		Name:               "stub",
 		ActionCapabilities: map[string][]string{"act": {}},
 	}}
 
