@@ -56,7 +56,7 @@ func TestManagerAllowsPrivilegedPluginActionWithExplicitGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.config.Plugins = []PluginInfo{{
-		Name: "privileged",
+		Name:    "privileged",
 		Enabled: true,
 		ActionCapabilities: map[string][]string{
 			"read-secret": {"secret.read"},
