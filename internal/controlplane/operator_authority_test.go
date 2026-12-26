@@ -48,6 +48,7 @@ func TestCanonicalPrincipalRequiresCompleteHumanIdentity(t *testing.T) {
 		"missing issuer":   func(p *CanonicalPrincipalKey) { p.Issuer = "" },
 		"missing audience": func(p *CanonicalPrincipalKey) { p.Audience = "" },
 		"missing profile":  func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
+		"missing profile version": func(p *CanonicalPrincipalKey) { p.TokenProfileVersion = 0 },
 		"missing subject":  func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
 		"missing kind":     func(p *CanonicalPrincipalKey) { p.PrincipalKind = "" },
 		"service principal": func(p *CanonicalPrincipalKey) {
