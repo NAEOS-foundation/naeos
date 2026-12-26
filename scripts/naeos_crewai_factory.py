@@ -10,7 +10,7 @@ Python cannot prevent unrelated code from invoking a raw delegate it still owns.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 from crewai.tools import BaseTool
 
@@ -71,7 +71,6 @@ class NAEOSCompositionFactory:
     ) -> Any:
         tools = list(self.guard_bindings(bindings))
         agent = agent_factory(tools=tools, **kwargs)
-        # Fail startup if the framework constructor drops or replaces wrappers.
         require_guarded_tools(tuple(getattr(agent, "tools", ())))
         return agent
 
@@ -97,6 +96,41 @@ class NAEOSCompositionFactory:
     ) -> Any:
         guarded = require_guarded_tools([tool])[0]
         return action_factory(tool=guarded, **kwargs)
+
+    def build_flow_tool_class(
+        self,
+        *,
+        binding: GuardedToolBinding,
+        class_name: str,
+    ) -> type[BaseTool]:
+        """Create a Flow ToolAction-compatible class backed by a guarded instance.
+
+        CrewAI Flow ToolAction resolves a class reference and instantiates it,
+        rather than accepting a prebuilt tool instance. This bridge registers
+        the guarded instance in this factory and exposes only a thin BaseTool
+        class whose sync/async methods delegate to that guarded instance.
+        """
+        if not class_name.isidentifier() or class_name.startswith("_"):
+            raise ValueError("class_name must be a public Python identifier")
+        if class_name in globals():
+            raise ValueError(f"Flow tool class already registered: {class_name}")
+        guarded = self.guard_bindings([binding])[0]
+
+        class FactoryBoundFlowTool(BaseTool):
+            name: str = guarded.name
+            description: str = guarded.description
+
+            def _run(self, **kwargs: Any) -> Any:
+                return guarded.run(**kwargs)
+
+            async def _arun(self, **kwargs: Any) -> Any:
+                return await guarded.arun(**kwargs)
+
+        FactoryBoundFlowTool.__name__ = class_name
+        FactoryBoundFlowTool.__qualname__ = class_name
+        FactoryBoundFlowTool.__module__ = __name__
+        globals()[class_name] = FactoryBoundFlowTool
+        return FactoryBoundFlowTool
 
     def build_adapter(
         self,
