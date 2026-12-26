@@ -263,16 +263,17 @@ Example:
 			}
 			defer func() { _ = mgr.Cleanup() }()
 
-			p, ok := mgr.Get(info.Name)
-			if !ok {
+			if _, ok := mgr.Get(info.Name); !ok {
 				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  plugin not loaded after init\n")
 				return nil
 			}
 
-			if _, err := p.Execute("health", nil); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "WARN  health check returned error: %v\n", err)
+			execCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := mgr.Execute(execCtx, info.Name, "health", nil); err != nil {
+				fmt.Fprintf(cmd.OutOrStdout(), "WARN  governed health check denied or failed: %v\n", err)
 			} else {
-				fmt.Fprintf(cmd.OutOrStdout(), "PASS  health check OK\n")
+				fmt.Fprintf(cmd.OutOrStdout(), "PASS  governed health check OK\n")
 			}
 
 			fmt.Fprintln(cmd.OutOrStdout(), "───────────────────────────────────────────")
