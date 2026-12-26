@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "evidence_set": "NAEOS-CrewAI-PoC-01A",
   "validated_code_commit": "fbca5f56bc24f41acedf5d9e07a7b67b30ba9681",
-  "evidence_report_commit": "3f204dc0199853bfeff0c83274abcec48b57fbbc",
+  "evidence_report_commit": "0d784afb74828e2ef7ae724290e1906c5ecccce5",
   "authority_mode": "simulated",
   "environment": {
     "ci": "GitHub Actions",
@@ -110,7 +110,7 @@
       "requirement": "Single-use decision replay rejected",
       "test": "DecisionLifecycleTests.test_v2_08_single_use_decision_replay_rejected",
       "status": "PASS",
-      "scope": "DecisionGate unit scope; no downstream side-effect assertion in this test",
+      "scope": "DecisionGate unit scope; local replay rejection only; no downstream side-effect assertion",
       "evidence_run": 51908184245
     },
     {
@@ -228,7 +228,8 @@
     "No production credentials, database, migration, deployment, or external write operation.",
     "No proof that arbitrary raw tools, wrappers, custom dispatchers, or all composition roots are protected.",
     "Replay lifecycle test rejects reuse at DecisionGate but does not itself prove downstream side-effect count remains zero.",
-    "Response-loss and reconciliation use simulated local ledgers, not durable production persistence or a real network fault."
+    "Response-loss and reconciliation use simulated local ledgers, not durable production persistence or a real network fault.",
+    "V2-08 does not prove downstream side-effect count remains zero on rejected replay."
   ],
   "governance": {
     "poc_status": "PARTIAL",
@@ -243,5 +244,27 @@
       "INV-04"
     ],
     "external_partnership_or_certification_claim_authorized": false
+  },
+  "composition_root_audit": {
+    "status": "BLOCKED",
+    "application_wide_enforcement_established": false,
+    "evidence_reviewed": [
+      "scripts/naeos_tool_boundary.py",
+      "tests/test_naeos_tool_boundary.py",
+      "CrewAI runtime probes in tests/",
+      "PR #1010 changed-file inventory"
+    ],
+    "findings": [
+      "GuardedToolRegistry and require_guarded_tools are opt-in helpers.",
+      "Runtime probes explicitly instantiate PolicyEnforcedTool.",
+      "PR #1010 does not add an application-level CrewAI composition root or mandatory registration factory.",
+      "No exhaustive proof covers arbitrary raw BaseTool registrations or custom dispatch paths."
+    ],
+    "classification": {
+      "tested_guarded_proxy_paths": "PASS within bounded harness scope",
+      "mandatory_registration_all_roots": "BLOCKED",
+      "exhaustive_raw_registration_inventory": "NOT_EVIDENCED"
+    },
+    "next_required_proof": "Identify or add the actual application composition root; enforce guarded registration centrally; add negative raw-tool registration tests for Crew, Flow, and adapter routes."
   }
 }
