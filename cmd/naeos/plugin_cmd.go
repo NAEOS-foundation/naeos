@@ -37,6 +37,8 @@ Example:
 	}
 
 	var pluginDir string
+	var allowNativeInstall bool
+	var allowNativeTest bool
 
 	pluginCmd := &cobra.Command{
 		Use:   "list",
@@ -97,6 +99,11 @@ Example:
 			if err := mgr.LoadConfig(); err != nil {
 				return err
 			}
+			if allowNativeInstall {
+				if err := mgr.SetAllowNativePlugins(true); err != nil {
+					return fmt.Errorf("enable trusted native plugin loading: %w", err)
+				}
+			}
 			info, err := mgr.Install(args[0])
 			if err != nil {
 				return err
@@ -105,6 +112,8 @@ Example:
 			return nil
 		},
 	}
+
+	pluginInstall.Flags().BoolVar(&allowNativeInstall, "allow-native", false, "allow trusted native .so plugins to execute in-process (not OS-sandboxed)")
 
 	pluginUninstall := &cobra.Command{
 		Use:   "uninstall [name]",
@@ -246,6 +255,12 @@ Example:
 				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  load config: %v\n", err)
 				return nil
 			}
+			if allowNativeTest {
+				if err := mgr.SetAllowNativePlugins(true); err != nil {
+					fmt.Fprintf(cmd.OutOrStdout(), "FAIL  enable trusted native plugin loading: %v\n", err)
+					return nil
+				}
+			}
 
 			info, err := mgr.Install(soPath)
 			if err != nil {
@@ -281,6 +296,8 @@ Example:
 			return nil
 		},
 	}
+
+	pluginTest.Flags().BoolVar(&allowNativeTest, "allow-native", false, "allow trusted native .so plugins to execute in-process (not OS-sandboxed)")
 
 	cmd.AddCommand(pluginCmd)
 	cmd.AddCommand(pluginInstall)
