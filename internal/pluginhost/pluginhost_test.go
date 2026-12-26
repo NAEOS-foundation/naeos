@@ -331,6 +331,7 @@ func TestExecuteSuccess(t *testing.T) {
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["my-plugin"].ActionCapabilities = map[string][]string{"run": {}}
 
 	result, err := m.Execute(context.Background(), "my-plugin", "run", map[string]any{"key": "val"})
 	if err != nil {
@@ -357,6 +358,7 @@ func TestExecuteRateLimit(t *testing.T) {
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["rl"].ActionCapabilities = map[string][]string{"a": {}}
 
 	if _, err := m.Execute(context.Background(), "rl", "a", nil); err != nil {
 		t.Fatal(err)
@@ -705,6 +707,7 @@ func TestStateTrackingOnExecute(t *testing.T) {
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["st"].ActionCapabilities = map[string][]string{"act": {}}
 
 	m.mu.RLock()
 	info, ok := m.info["st"]
@@ -733,6 +736,7 @@ func TestStateTrackingOnError(t *testing.T) {
 	if err := m.Register(fp); err != nil {
 		t.Fatal(err)
 	}
+	m.info["fail"].ActionCapabilities = map[string][]string{"act": {}}
 
 	_, _ = m.Execute(context.Background(), "fail", "act", nil)
 
