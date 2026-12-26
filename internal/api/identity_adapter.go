@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -63,12 +62,13 @@ func (p CanonicalPrincipal) HasScope(expected string) bool {
 }
 
 // BindingID encodes the ratified six-part canonical principal key:
-// issuer, audience, token profile ID/version, principal kind, subject, and
-// client ID. Each component is independently base64url encoded, so delimiter
-// characters and an absent optional client ID cannot create tuple ambiguity.
-// The v2 prefix deliberately distinguishes this key format from the earlier,
-// incomplete three-part draft; it must be reconciled before any persisted
-// grants are activated.
+// issuer, audience, token profile ID, principal kind, subject ID, and client
+// ID. Each component is independently base64url encoded, so delimiters and
+// an absent optional client ID cannot create tuple ambiguity. Profile version
+// remains part of the verified authentication context and is recorded in
+// authorization evidence, but is deliberately not a seventh principal-key
+// component. The v2 prefix distinguishes this complete key from the earlier
+// incomplete three-part draft; reconcile it before activating persisted grants.
 func (p CanonicalPrincipal) BindingID() string {
 	if !p.Valid() {
 		return ""
@@ -78,7 +78,6 @@ func (p CanonicalPrincipal) BindingID() string {
 		p.issuer,
 		p.audience,
 		p.profileID,
-		strconv.FormatUint(p.profileVersion, 10),
 		string(p.kind),
 		p.subjectID,
 		p.clientID,
