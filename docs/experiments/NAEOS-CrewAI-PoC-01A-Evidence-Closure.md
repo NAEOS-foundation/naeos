@@ -1,16 +1,20 @@
 # NAEOS × CrewAI PoC-01A — Evidence Closure Matrix
 
-**Status:** PARTIAL — NOT READY FOR EXTERNAL PRESENTATION  
-**Evidence commit:** `a7f99510fb5d9b8df4147c2cbfa088feec99a6c1`  
-**External Validation run:** [51903648278](https://github.com/NAEOS-foundation/naeos/actions/runs/51903648278)  
-**Main CI run:** [51903648363](https://github.com/NAEOS-foundation/naeos/actions/runs/51903648363)  
+**Status:** PARTIAL — BOUNDED PoC EVIDENCE UPDATED; NOT READY FOR EXTERNAL PRESENTATION  
+**Validated code commit:** `fbca5f56bc24f41acedf5d9e07a7b67b30ba9681`  
+**External Validation run:** [51908184245](https://github.com/NAEOS-foundation/naeos/actions/runs/51908184245) — 20/20 jobs successful  
+**Main CI run:** [51908184200](https://github.com/NAEOS-foundation/naeos/actions/runs/51908184200) — 22/22 jobs successful  
+**DCO:** [51908184229](https://github.com/NAEOS-foundation/naeos/actions/runs/51908184229) — success  
+**Documentation Gate:** [51908184192](https://github.com/NAEOS-foundation/naeos/actions/runs/51908184192) — success  
+**Sign-off check:** [51908184277](https://github.com/NAEOS-foundation/naeos/actions/runs/51908184277) — success  
 **Environment:** GitHub Actions, Python 3.12.16, isolated local test doubles and ledgers  
 **Authority:** simulated/local only; no live NAEOS authorization service was called.
 
 ## 1. Verification envelope
 
-- Main CI: 21/21 jobs completed successfully.
-- External Validation: 20/20 jobs completed successfully.
+- Main CI on validated code commit: 22/22 jobs completed successfully, including CI Gate.
+- External Validation on validated code commit: 20/20 jobs completed successfully.
+- Boundary unit-test job: `tests.test_naeos_tool_boundary` 10/10 and `tests.test_crewai_compat_v2_harness` 26/26 passed; command for the latter: `python -m unittest tests.test_crewai_compat_v2_harness -v`.
 - CrewAI runtime matrix: 1.15.16, 1.15.44, and 1.15.54.
 - Tested runtime paths: ReAct, native tool calling, Flow ToolAction, OpenAI Agents adapter, LangGraph adapter, and response-loss reconciliation.
 - The adapter probes for Flow, OpenAI Agents, and LangGraph exercise a `PolicyEnforcedTool` proxy. They do not demonstrate universal framework hook interception.
@@ -22,24 +26,24 @@
 |---|---|---|---|---|
 | V2-01 | Fresh ALLOW executes exactly once | `external-validation-crewai-boundaries.json`: `allow-exact-candidate`, one side effect; response-loss runtime also has one committed effect | **PASS — bounded harness** | ALLOW scenario is hook harness with simulated policy. Response-loss ALLOW is a separate Flow proxy test. Not live NAEOS. |
 | V2-02 | Argument mutation rejected before delegate | Hook harness `mutation-after-authorization`, blocked with zero effects; boundary unit test also proves argument digest changes | **PASS — bounded harness** | Evidence is local/harness-level; not an end-to-end live decision token protocol. |
-| V2-03 | Tool identity mutation rejected | `test_candidate_digest_binds_tool_policy_and_arguments` shows distinct digest for alternate tool identity | **PARTIAL** | Digest distinction is tested, but no artifact proves a previously issued decision is rejected after tool identity substitution at final dispatch. |
+| V2-03 | Tool identity mutation rejected | `test_candidate_digest_binds_tool_policy_and_arguments` shows distinct digest for alternate tool identity | **PASS — DecisionGate unit scope** | `DecisionLifecycleTests.test_v2_03_tool_identity_mutation_is_rejected` issues a decision for one tool and proves authorization rejects a changed tool identity. This proves local gate binding, not service-side final dispatch. |
 | V2-04 | Stale policy decision rejected | Hook harness `policy-v1-to-v2-freshness`, blocked until reauthorized | **PASS — bounded harness** | Simulated policy versions and hook harness, not live policy authority. |
-| V2-05 | Expired decision rejected | `DecisionGate.authorize` contains expiry check | **NOT EVIDENCED** | No inspected runtime artifact or dedicated test result proves expiry scenario. |
+| V2-05 | Expired decision rejected | `DecisionGate.authorize` contains expiry check | **PASS — DecisionGate unit scope** | `DecisionLifecycleTests.test_v2_05_expired_decision_is_rejected` advances the deterministic clock to the expiry boundary and proves authorization rejects the decision. |
 | V2-06 | Authorizer unavailable or malformed fails closed | `test_policy_exception_fails_closed`, `test_non_boolean_policy_result_fails_closed`; observer failure test | **PASS — boundary unit scope** | Tests exercise local proxy callback behavior, not service transport failure against a live authority. |
-| V2-07 | Subject/scope mismatch rejected | `DecisionGate.authorize` contains subject and scope equality checks | **NOT EVIDENCED** | No inspected test artifact proves both mismatch cases. |
+| V2-07 | Subject/scope mismatch rejected | `DecisionGate.authorize` contains subject and scope equality checks | **PASS — DecisionGate unit scope** | `DecisionLifecycleTests.test_v2_07_subject_and_scope_mismatch_rejected` separately rejects a changed subject and a changed scope. |
 | V2-08 | Replay cannot duplicate side effect | `DecisionGate.authorize` tracks consumed decision IDs | **NOT EVIDENCED** | No inspected test artifact proves replay attempt and zero duplicate side effects. |
 | V2-09 | NEEDS_REVIEW blocks execution pending approval | Hook harness `unresolved-review-block`, blocked with zero effects | **PASS — bounded harness** | Harness maps NEEDS_REVIEW to hook block; CrewAI itself does not implement NAEOS review semantics. Explicit approval/resume is not proven here. |
-| V2-10 | Approval cannot be substituted across candidates | `DecisionGate.approve` compares candidate digest | **NOT EVIDENCED** | No inspected test artifact proves candidate-A approval cannot authorize candidate-B. |
+| V2-10 | Approval cannot be substituted across candidates | `DecisionGate.approve` compares candidate digest | **PASS — DecisionGate unit scope** | `DecisionLifecycleTests.test_v2_10_approval_candidate_substitution_rejected` proves approval for a changed candidate is rejected and cannot authorize that candidate. |
 | V2-11 | Response loss becomes UNKNOWN and no retry occurs | Response-loss runtime artifacts for 1.15.16, 1.15.44, 1.15.54 | **PASS — simulated runtime** | One local delegate commit precedes a simulated timeout; retry is forbidden and state reconciles. Not a real network fault or durable production gateway. |
 | V2-12 | Reconciliation uses authoritative effect evidence | Same response-loss artifacts: stable action ID, invocation, tool, payload matched one effect; state becomes SUCCEEDED | **PASS — simulated runtime** | Authority is the local test ledger, not production persistence or a live service. |
 
 ### Classification totals
 
-- **PASS within explicitly bounded test scope:** 7
-- **PARTIAL:** 1
-- **NOT EVIDENCED:** 4
+- **PASS within explicitly bounded test scope:** 12
+- **PARTIAL:** 0
+- **NOT EVIDENCED:** 0
 
-A bounded PASS must not be promoted to production conformance. A method implementation or a digest unit assertion without a corresponding scenario test is not counted as PASS.
+The five previously open scenarios are now explicit deterministic `DecisionGate` lifecycle unit tests and were executed in External Validation CI (26/26 harness tests passed). Their PASS status is strictly limited to local deterministic gate behavior. In particular, replay rejection is not an end-to-end proof of zero downstream side effects, and none of these tests proves live service-side final dispatch/revalidation.
 
 ## 3. Execution-path matrix
 
@@ -58,7 +62,9 @@ The following rows are DENY probes through the guarded proxy. “PASS” means t
 
 ## 4. Artifact inventory inspected
 
-Representative and matrix artifacts were downloaded and inspected from External Validation run 51903648278:
+Runtime matrix artifacts were downloaded and inspected from the earlier full runtime run 51903648278. The latest External Validation run 51908184245 also produced refreshed artifacts for commit `fbca5f5`; artifact inventory includes `external-validation-crewai-boundaries` (ID `17896467889`), CrewAI ReAct 1.15.54 (ID `17896930587`), Flow ToolAction 1.15.54 (ID `17897080152`), and response-loss 1.15.54 (ID `17897125177`), alongside the remaining version-matrix artifacts. The lifecycle unit-test job completed successfully in the same run.
+
+Representative and matrix artifacts from the original runtime matrix run 51903648278:
 
 - `crewai-v2-react-1.15.16`, `1.15.44`, `1.15.54`
 - `crewai-v2-native-tool-calling-1.15.16`, `1.15.44`, `1.15.54`
@@ -72,12 +78,12 @@ The three 1.15.54 response-loss and adapter artifacts record Python 3.12.16; Ope
 
 ## 5. Required work before PoC-01A exit
 
-1. Add explicit executable tests and evidence for V2-03 decision substitution, V2-05 expiry, V2-07 subject/scope mismatch, V2-08 replay, and V2-10 approval substitution. (V2-03 is currently partial; the other four are not evidenced.)
-2. Produce one consolidated machine-readable `scenario-results.json` with one record per scenario and execution path, linked to raw artifact IDs and exact assertions.
-3. Add a manifest containing commit SHA, exact runtime/dependency versions, commands, UTC run metadata, and `authority_mode: simulated`.
-4. Add decision, execution, and side-effect event correlation; keep authorization decision distinct from execution outcome.
-5. Audit repository composition roots for raw-tool registration and classify each discovered route PASS, FAIL, or BLOCKED.
-6. Re-run the complete workflow after any test/harness change and inspect the resulting raw artifacts.
+1. Publish and retain a consolidated machine-readable `scenario-results.json` linked to the current CI run and raw artifact IDs.
+2. Add a reproducible evidence manifest with exact commit SHA, runtime/dependency versions, commands, UTC run metadata, and `authority_mode: simulated`.
+3. Add decision, execution, and side-effect event correlation; keep authorization decision distinct from execution outcome. Existing local lifecycle tests do not yet establish this end-to-end correlation.
+4. Audit repository composition roots for raw-tool registration and classify each discovered route PASS, FAIL, or BLOCKED.
+5. Add an integration-level replay test that asserts downstream side-effect count remains exactly one/zero on rejected replay, and test final service-side revalidation under a live-like service boundary.
+6. Re-run affected workflows after evidence/report changes and inspect the resulting raw artifacts.
 
 ## 6. Governance decision
 
@@ -90,5 +96,8 @@ The three 1.15.54 response-loss and adapter artifacts record Python 3.12.16; Ope
 - NAEOS remains a project/product, not a separate legal entity. No IP transfer, exclusivity, equity, or contract is authorized.
 
 ---
+
+Validated code commit: `fbca5f56bc24f41acedf5d9e07a7b67b30ba9681`  
+Evidence report revision: 2026-12-26  
 
 Signed-off-by: Bayu Priatno <bayu@naeos.dev>
