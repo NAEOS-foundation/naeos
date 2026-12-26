@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,15 +62,32 @@ func (p CanonicalPrincipal) HasScope(expected string) bool {
 	return false
 }
 
-// BindingID encodes the canonical issuer+subject+kind tuple without lossy
-// normalization or delimiter ambiguity. It is an opaque internal principal key.
+// BindingID encodes the ratified six-part canonical principal key:
+// issuer, audience, token profile ID/version, principal kind, subject, and
+// client ID. Each component is independently base64url encoded, so delimiter
+// characters and an absent optional client ID cannot create tuple ambiguity.
+// The v2 prefix deliberately distinguishes this key format from the earlier,
+// incomplete three-part draft; it must be reconciled before any persisted
+// grants are activated.
 func (p CanonicalPrincipal) BindingID() string {
 	if !p.Valid() {
 		return ""
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	return "naeos-principal:v1:" + encode([]byte(p.issuer)) + ":" +
-		encode([]byte(p.kind)) + ":" + encode([]byte(p.subjectID))
+	parts := []string{
+		p.issuer,
+		p.audience,
+		p.profileID,
+		strconv.FormatUint(p.profileVersion, 10),
+		string(p.kind),
+		p.subjectID,
+		p.clientID,
+	}
+	encoded := make([]string, len(parts))
+	for i, part := range parts {
+		encoded[i] = encode([]byte(part))
+	}
+	return "naeos-principal:v2:" + strings.Join(encoded, ":")
 }
 
 var ErrCanonicalPrincipalInvalid = errors.New("verified token does not satisfy canonical identity profile")
