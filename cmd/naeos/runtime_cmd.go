@@ -202,7 +202,7 @@ func runtimeResultExit(result gateway.ExecutionResult) error {
 	case result.Decision == control.DecisionDeny:
 		return newExitCodeError(ExitCodePolicyDeny, "policy decision: DENY")
 	case result.Status == "denied":
-		return newExitCodeError(ExitCodePolicyDeny, "execution denied: "+result.Output)
+		return newExitCodeError(ExitCodePolicyDeny, "execution denied: %s", result.Output)
 	case result.Status == "failed" || result.Status == "unknown":
 		return newExitCodeError(ExitCodeExecutionFailure, "governed execution failed")
 	default:
