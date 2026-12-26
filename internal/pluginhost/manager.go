@@ -99,14 +99,6 @@ func (m *Manager) SaveConfig() error {
 	return os.WriteFile(m.configPath(), data, 0o600)
 }
 
-func (m *Manager) authorizeDeclaredAction(name, action string, info PluginInfo) error {
-	required, declared := info.ActionCapabilities[action]
-	if !declared {
-		return naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q action %q is not declared by host policy", name, action))
-	}
-	return m.AuthorizeCapability(name, action, required)
-}
-
 func isNativePluginPath(path string) bool {
 	return strings.EqualFold(filepath.Ext(path), ".so")
 }
@@ -346,10 +338,6 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 		if !pInfo.Enabled || pInfo.Path == "" {
 			continue
 		}
-		if err := m.authorizeDeclaredAction(pInfo.Name, "initialize", pInfo); err != nil {
-			errs = append(errs, fmt.Sprintf("plugin %q: initialization denied: %v", pInfo.Name, err))
-			continue
-		}
 		m.mu.RLock()
 		allowNative := m.config.AllowNativePlugins
 		m.mu.RUnlock()
@@ -469,17 +457,6 @@ func (m *Manager) InitializeAll(ctx *PluginContext) error {
 	defer m.mu.Unlock()
 
 	for name, p := range m.plugins {
-		info := m.info[name]
-		if info == nil {
-			return naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q initialization has no host policy metadata", name))
-		}
-		required, declared := info.ActionCapabilities["initialize"]
-		if !declared {
-			return naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q initialization is not declared by host policy", name))
-		}
-		if err := m.capabilityBoundary.Authorize(name, "initialize", required); err != nil {
-			return err
-		}
 		if err := p.Initialize(ctx); err != nil {
 			m.updateStateLocked(name, StateError, err)
 			return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("failed to initialize plugin %q", name), err)
@@ -592,13 +569,6 @@ func (m *Manager) lazyLoad(name string, ctx *PluginContext) error {
 			pInfo := &m.config.Plugins[i]
 			if !pInfo.Enabled || pInfo.Path == "" {
 				return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q is disabled or has no path", name), nil)
-			}
-			required, declared := pInfo.ActionCapabilities["initialize"]
-			if !declared {
-				return naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q initialization is not declared by host policy", name))
-			}
-			if err := m.capabilityBoundary.Authorize(name, "initialize", required); err != nil {
-				return err
 			}
 			if isNativePluginPath(pInfo.Path) && !m.config.AllowNativePlugins {
 				return naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
