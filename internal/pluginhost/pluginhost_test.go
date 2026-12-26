@@ -332,8 +332,8 @@ func TestExecuteDeniesLoadedPluginAfterDisable(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.config.Plugins = []PluginInfo{{
-		Name: "disabled-plugin",
-		Enabled: true,
+		Name:               "disabled-plugin",
+		Enabled:            true,
 		ActionCapabilities: map[string][]string{"run": {}},
 	}}
 	if err := m.Disable("disabled-plugin"); err != nil {
