@@ -1,0 +1,4 @@
+# Production trust profiles are intentionally empty until issuer, audience,
+# JWKS endpoint, algorithms, and principal semantics are verified and ratified.
+schema_version: 1
+profiles: []

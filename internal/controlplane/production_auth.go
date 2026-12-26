@@ -13,16 +13,16 @@ import (
 	"time"
 
 	"github.com/NAEOS-foundation/naeos/internal/api"
+	"github.com/NAEOS-foundation/naeos/internal/identity"
 )
 
 const maxAuthorizationRequestBytes = 1 << 20
 
-// ProductionIdentityConfig binds the production runtime to the configured identity
-// provider. Issuer, audience, and JWKS endpoint are explicit trust anchors.
+// ProductionIdentityConfig selects one exact profile from the embedded,
+// version-controlled trust registry. It cannot override trust anchors.
 type ProductionIdentityConfig struct {
-	Issuer   string
-	Audience string
-	JWKSURL  string
+	ProfileID      string
+	ProfileVersion uint64
 }
 
 // ConfigureIdentity installs JWKS authentication and repository-backed
@@ -31,7 +31,11 @@ func (r *ProductionRuntime) ConfigureIdentity(cfg ProductionIdentityConfig) erro
 	if r == nil || r.Policies == nil || r.Grants == nil || r.Approvals == nil || r.Ledger == nil {
 		return errors.New("control plane persistence dependencies are unavailable")
 	}
-	validator, err := api.NewJWKSValidator(cfg.Issuer, cfg.Audience, cfg.JWKSURL)
+	registry, profile, err := identity.LoadEmbeddedTokenProfileRegistry(cfg.ProfileID, cfg.ProfileVersion)
+	if err != nil {
+		return errors.New("control plane token profile configuration is invalid")
+	}
+	validator, err := api.NewProfiledJWKSValidator(profile.Issuer, profile.Audience, profile.JWKSURL, registry)
 	if err != nil {
 		return errors.New("control plane identity trust configuration is invalid")
 	}
@@ -51,8 +55,9 @@ func (r *ProductionRuntime) ConfigureIdentity(cfg ProductionIdentityConfig) erro
 }
 
 // ProductionHandler exposes health probes, scoped read-only operations views,
-// the authenticated authorization route, and a separately scoped reconciliation
-// route. No demo, reset, or scenario routes are mounted.
+// and the authenticated authorization route. Reconciliation is intentionally
+// not mounted until its separate operator-authorization requirements are
+// implemented and reviewed. No demo, reset, or scenario routes are mounted.
 func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
@@ -62,7 +67,6 @@ func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux.Handle("GET /api/control-plane/overview", r.readAuthorizationHandler(http.HandlerFunc(r.overviewHandler)))
 	mux.Handle("GET /api/control-plane/decisions", r.readAuthorizationHandler(http.HandlerFunc(r.decisionsHandler)))
 	mux.Handle("POST /api/control-plane/decision", r.authorizationHandler())
-	mux.Handle("POST /api/control-plane/executions/{executionID}/reconcile", r.reconciliationHandler())
 	return mux
 }
 
@@ -105,8 +109,8 @@ func (r *ProductionRuntime) authorizationHandler() http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "bearer token required"})
 			return
 		}
-		claims, err := r.identity.Validate(req.Context(), token)
-		if err != nil || claims == nil || strings.TrimSpace(claims.Sub) == "" {
+		principal, err := r.identity.ValidateAndResolvePrincipal(req.Context(), token)
+		if err != nil || !principal.Valid() || principal.BindingID() == "" {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid bearer token"})
 			return
 		}
@@ -123,19 +127,19 @@ func (r *ProductionRuntime) authorizationHandler() http.Handler {
 			return
 		}
 
-		principal := strings.TrimSpace(claims.Sub)
-		if authorization.AgentID != "" && authorization.AgentID != principal {
+		principalID := principal.BindingID()
+		if authorization.AgentID != "" && authorization.AgentID != principalID {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "token identity does not match requested agent"})
 			return
 		}
-		if authorization.Action.AgentID != "" && authorization.Action.AgentID != principal {
+		if authorization.Action.AgentID != "" && authorization.Action.AgentID != principalID {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "token identity does not match action agent"})
 			return
 		}
 		// Identity comes only from the verified token. Client-supplied policy,
 		// grant, and authorization-context objects are not sources of authority.
-		authorization.AgentID = principal
-		authorization.Action.AgentID = principal
+		authorization.AgentID = principalID
+		authorization.Action.AgentID = principalID
 		authorization.Grant = nil
 		authorization.Policy = nil
 		authorization.Context = AuthorizationContext{}
@@ -177,12 +181,12 @@ func (r *ProductionRuntime) reconciliationHandler() http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "bearer token required"})
 			return
 		}
-		claims, err := r.identity.Validate(req.Context(), token)
-		if err != nil || claims == nil || strings.TrimSpace(claims.Sub) == "" {
+		principal, err := r.identity.ValidateAndResolvePrincipal(req.Context(), token)
+		if err != nil || !principal.Valid() || principal.BindingID() == "" {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid bearer token"})
 			return
 		}
-		if !hasReconciliationScope(claims) {
+		if !hasReconciliationScope(principal) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "execution reconciliation scope required"})
 			return
 		}
@@ -212,7 +216,7 @@ func (r *ProductionRuntime) reconciliationHandler() http.Handler {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "authoritative execution evidence could not be verified"})
 			return
 		}
-		event, sequence, err := r.reconciler.ReconcileExecution(req.Context(), executionID, body.Outcome, verifiedRef, strings.TrimSpace(claims.Sub), time.Now().UTC())
+		event, sequence, err := r.reconciler.ReconcileExecution(req.Context(), executionID, body.Outcome, verifiedRef, principal.BindingID(), time.Now().UTC())
 		if err != nil {
 			switch {
 			case errors.Is(err, ErrRepositoryConflict):
@@ -228,21 +232,11 @@ func (r *ProductionRuntime) reconciliationHandler() http.Handler {
 	})
 }
 
-func hasReconciliationScope(claims *api.JWTClaims) bool {
-	if claims == nil {
-		return false
-	}
-	for _, scope := range strings.Fields(claims.Scope) {
-		if scope == "naeos:execution:reconcile" {
-			return true
-		}
-	}
-	for _, scope := range claims.Scopes {
-		if strings.TrimSpace(scope) == "naeos:execution:reconcile" {
-			return true
-		}
-	}
-	return false
+func hasReconciliationScope(principal api.CanonicalPrincipal) bool {
+	return principal.Valid() &&
+		principal.Kind() == identity.PrincipalHuman &&
+		principal.SubjectSemantics() == identity.SubjectUser &&
+		principal.HasScope("naeos:execution:reconcile")
 }
 
 func bearerToken(header string) (string, bool) {

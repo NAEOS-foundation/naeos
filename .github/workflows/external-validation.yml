@@ -16,8 +16,10 @@ on:
 permissions:
   contents: read
 
+# Keep validation runs independent per PR. A single global group caused a
+# newer PR's validation to cancel another PR's required validation job.
 concurrency:
-  group: external-validation-main
+  group: external-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
