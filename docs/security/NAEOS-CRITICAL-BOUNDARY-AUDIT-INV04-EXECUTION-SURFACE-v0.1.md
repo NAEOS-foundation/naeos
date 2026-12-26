@@ -43,15 +43,16 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 
 **Regression test:** `TestHighImpactExecutionRoutesRequireAuthenticationWhenGlobalAuthIsDisabled` asserts unauthenticated requests to each listed route return 401 before the handler can execute.
 
-### INV04-B — plugin actions without host declarations could execute
+### INV04-B — plugin actions without host declarations or enabled state could execute
 
-**Observed:** `Manager.Execute` previously applied capability authorization only when `GetInfo` found a plugin in the persisted config list. In-memory registered plugin metadata lived in a separate map and was not found by `GetInfo`. Also, missing action declarations were treated like an empty capability list, which allowed the action to continue. Lazy loading happened before the capability check, so plugin initialization could run before authorization.
+**Observed:** `Manager.Execute` previously applied capability authorization only when `GetInfo` found a plugin in the persisted config list. In-memory registered plugin metadata lived in a separate map and was not found by `GetInfo`. Also, missing action declarations were treated like an empty capability list, which allowed the action to continue. Lazy loading happened before the capability check, so plugin initialization could run before authorization. A further review found that an already-loaded plugin could still execute after its persisted `Enabled` flag was set to false because the loaded-plugin path did not re-check enabled state.
 
 **Change:**
 - `GetInfo` now resolves both persisted and in-memory host metadata.
-- Every executed action must have an explicit host-defined `action_capabilities` entry. A declared empty list remains a capability-free action; an absent entry is denied.
-- Action declaration and capability authorization happen before lazy loading, so an undeclared action cannot trigger plugin loading/initialization.
-- Tests cover undeclared-action denial before lazy load and explicitly declared capability-free actions.
+- In-memory registrations are explicitly marked enabled at registration.
+- Every execution requires the plugin to be enabled and the action to have an explicit host-defined `action_capabilities` entry. A declared empty list remains a capability-free action; an absent entry or disabled plugin is denied.
+- Action declaration, enabled-state check, and capability authorization happen before lazy loading or plugin execution.
+- Tests cover undeclared-action denial before lazy load, explicitly declared capability-free actions, and denial of an already-loaded plugin after disable.
 
 ### INV04-C — plugin test command bypassed manager authorization
 
