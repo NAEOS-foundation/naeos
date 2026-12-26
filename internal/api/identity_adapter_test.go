@@ -170,3 +170,35 @@ func TestJWKSValidatorValidateAndResolvePrincipalEnforcesTrustedProfileRules(t *
 		}
 	})
 }
+
+func TestJWKSValidatorValidateAndResolveHumanOperatorProfile(t *testing.T) {
+	validator, key := newTestJWKSValidator(t)
+	claims := defaultTestServiceClaims()
+	claims.Subject = "operator-123"
+	claims.ClientID = "operator-console"
+	token := makeTestServiceToken(t, key, claims)
+
+	profiled := profiledTestValidator(t, validator, func(profile *identity.TokenProfile) {
+		profile.ID = "human-oidc-v1"
+		profile.PrincipalKind = identity.PrincipalHuman
+		profile.SubjectSemantics = identity.SubjectUser
+		profile.ClientIDRule = identity.ClientIDOptional
+	})
+	principal, err := profiled.ValidateAndResolvePrincipal(context.Background(), token)
+	if err != nil {
+		t.Fatalf("ValidateAndResolvePrincipal: %v", err)
+	}
+	if !principal.Valid() ||
+		principal.Kind() != identity.PrincipalHuman ||
+		principal.SubjectSemantics() != identity.SubjectUser {
+		t.Fatalf("principal = %+v; want verified human/user identity", principal)
+	}
+	if principal.Issuer() != claims.Issuer ||
+		principal.Audience() != claims.Audience[0] ||
+		principal.ProfileID() != "human-oidc-v1" ||
+		principal.ProfileVersion() != 1 ||
+		principal.SubjectID() != claims.Subject ||
+		principal.ClientID() != claims.ClientID {
+		t.Fatalf("human principal lost trusted profile or identity attributes: %+v", principal)
+	}
+}
