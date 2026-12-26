@@ -1911,16 +1911,27 @@ var (
 	_ = auth.NewManager
 )
 
-func TestPluginRoutesRequireAuthenticationWhenGlobalAuthIsDisabled(t *testing.T) {
+func TestHighImpactExecutionRoutesRequireAuthenticationWhenGlobalAuthIsDisabled(t *testing.T) {
 	s := NewServer(":0", &AuthConfig{Enabled: false})
-	body := bytes.NewReader([]byte(`{"name":"test-plugin","action":"execute"}`))
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/plugins/execute", body)
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
+	routes := []string{
+		"/api/v1/plugins/execute",
+		"/api/v1/cloud/deploy",
+		"/api/v1/cloud/destroy",
+		"/api/v1/pipeline/run",
+		"/api/v1/mcp/message",
+	}
+	for _, path := range routes {
+		t.Run(path, func(t *testing.T) {
+			body := bytes.NewReader([]byte(`{}`))
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, body)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
 
-	s.Handler().ServeHTTP(w, req)
+			s.Handler().ServeHTTP(w, req)
 
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("status=%d body=%s; plugin execution must require authentication even when global optional auth is disabled", w.Code, w.Body.String())
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("status=%d body=%s; high-impact route must require authentication even when global optional auth is disabled", w.Code, w.Body.String())
+			}
+		})
 	}
 }
