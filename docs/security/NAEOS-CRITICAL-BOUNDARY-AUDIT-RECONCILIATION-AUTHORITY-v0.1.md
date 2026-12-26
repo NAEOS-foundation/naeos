@@ -117,7 +117,9 @@ No runtime code, database schema, migration, credential, route configuration or 
 
 PR #1007 removes the reconciliation handler from `ProductionRuntime.ProductionHandler()`. A regression test verifies that the route returns 404 even when identity, evidence verifier, and repository dependencies are populated, and that the repository is not called. The lower-level handler remains available for direct contract tests only.
 
-This closes the immediate exposure path; it does not close F-04/F-09 or authorize operational reconciliation.
+The lower-level reconciliation handler also now rejects a verified service or workload principal: it requires both `PrincipalKind=human` and `SubjectSemantics=user_subject`, in addition to the dedicated reconciliation scope. A regression test proves that a service principal carrying the scope is denied before the repository is called. This is only a principal-type guard; it does not establish a persisted operator grant, current policy/revocation state, an independent approver, or atomic approval consumption.
+
+This closes the immediate exposure path and adds a fail-closed principal-kind guard; it does not close F-04/F-09 or authorize operational reconciliation.
 
 ### Additional source findings in the approval path
 
