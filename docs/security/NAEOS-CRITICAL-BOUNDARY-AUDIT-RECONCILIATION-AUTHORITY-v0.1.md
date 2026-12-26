@@ -109,3 +109,39 @@ No runtime code, database schema, migration, credential, route configuration or 
 ## 8. Acceptance decision
 
 **F-04 remains OPEN (P0).** Do not treat the reconciliation endpoint as operationally authorized merely because a valid JWT contains naeos:execution:reconcile. Close only after canonical identity, independent persisted operator authorization, action-bound approval, durable attribution, route-level negative tests and current-head CI evidence are in place.
+
+
+## 9. Updated implementation audit — 26 December 2026
+
+### Route containment
+
+PR #1007 removes the reconciliation handler from `ProductionRuntime.ProductionHandler()`. A regression test verifies that the route returns 404 even when identity, evidence verifier, and repository dependencies are populated, and that the repository is not called. The lower-level handler remains available for direct contract tests only.
+
+This closes the immediate exposure path; it does not close F-04/F-09 or authorize operational reconciliation.
+
+### Additional source findings in the approval path
+
+The current approval implementation has further gaps that must be resolved before route reactivation:
+
+1. `Approval.Approver` is populated when a pending approval is created. It is not proven to be a canonical authenticated principal.
+2. `PostgresApprovalRepository.Transition(..., "approved", ...)` changes status and timestamps but does not bind the approving actor to a verified principal or persist an authorization decision for that actor.
+3. `AuthorizationDecisionService.Authorize` checks approval decision/agent/capability/policy/artifact/status/expiry bindings, but does not verify that the approver is a current authorized human principal distinct from the reconciler.
+4. `reconcile_execution(p_execution_id, p_event)` validates the original execution-start binding, evidence reference, outcome, ledger head, and single terminal reconciliation. It does not check the reconciler's current grant/policy, verify a durable reconciliation authorization event, validate an authenticated approver, or consume an approval in the same transaction.
+5. The current `ExecutionReconciliationRepository` accepts `reconcilerID` as a string. The database cannot infer authenticated identity or operator authority from that value.
+
+### Required F-09 implementation contract
+
+Before reactivation, the implementation must:
+
+- Accept only an opaque canonical principal produced by the trusted profile validator; require a supported human/operator principal kind and preserve profile ID/version and subject semantics as audit provenance.
+- Resolve a current persisted operator grant and active policy for `execution.reconcile`, bound to the exact execution, requested outcome, and verified evidence digest.
+- Persist the authorization decision before the final mutation and revalidate policy/grant/revocation at the final database boundary.
+- Require a separate action-bound approval for the exact reconciliation digest. The approval actor must be a distinct, currently authorized human principal with an `approval.approve` grant; a caller-supplied approver string is not authority.
+- Record both the reconciliation authorization decision and approval authorization decision durably, with canonical principal/profile provenance.
+- Consume the approved record and append the reconciliation event atomically in one PostgreSQL transaction, with a single-winner concurrency guarantee.
+- Preserve provider observations and UNKNOWN history. Operator resolution must use a distinct event/metadata classification and must never be represented as provider evidence or manufacture a provider receipt.
+- Test missing/revoked/expired grant, wrong principal kind, same-person approval, mismatched execution/outcome/evidence digest, stale policy, reused approval, concurrent consume, authorization ledger failure, and DB rollback.
+
+### Current disposition
+
+**F-04/F-09 remains OPEN / NO-GO for operational reconciliation.** Route containment is implemented in PR #1007; the operator approval and atomic consumption contract is not yet implemented or verified. No migration was applied, no database was accessed, and no reconciliation endpoint was re-enabled.
