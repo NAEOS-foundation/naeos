@@ -165,6 +165,7 @@ Replay protection uses a local durable SQLite store by default. Supply --replay-
 			rec := evidence.EvidenceRecord{
 				Actor:               actor,
 				RequestID:           result.RequestID,
+				InvocationID:        result.InvocationID,
 				Resource:            result.Request.Resource,
 				Action:              result.Request.Action,
 				Environment:         environment,
