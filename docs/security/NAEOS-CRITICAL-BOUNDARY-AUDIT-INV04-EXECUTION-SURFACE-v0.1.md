@@ -73,6 +73,7 @@ This does not prove exhaustive whole-repository caller coverage, production depl
 - Both commands now require an explicit stable `--invocation-id`.
 - Replay protection is enabled and the invocation ID is consumed before the sandbox side effect.
 - A permission-restricted local SQLite replay store is used by default, surviving CLI process restarts on the same machine.
+- The invocation ID is also persisted in agent-session action metadata and the tamper-evident evidence record, so the audit trail can be correlated to the replay claim.
 - An explicitly named database connection may be supplied for shared/multi-replica replay protection. Its first use creates the `naeos_invocation_replay` table; this option must be configured and authorized by the operator.
 - Replay-denied results now produce a non-zero CLI exit instead of silently returning success.
 
