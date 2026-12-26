@@ -11,13 +11,13 @@ import (
 
 func canonicalBindingTestPrincipal() CanonicalPrincipal {
 	return CanonicalPrincipal{
-		issuer: "https://issuer.example/a:b",
-		audience: "naeos-control-plane",
-		profileID: "profile",
-		profileVersion: 1,
-		kind: identity.PrincipalService,
-		subjectID: "subject:with:delimiters",
-		clientID: "client:one",
+		issuer:           "https://issuer.example/a:b",
+		audience:         "naeos-control-plane",
+		profileID:        "profile",
+		profileVersion:   1,
+		kind:             identity.PrincipalService,
+		subjectID:        "subject:with:delimiters",
+		clientID:         "client:one",
 		subjectSemantics: identity.SubjectServicePrincipal,
 	}
 }
