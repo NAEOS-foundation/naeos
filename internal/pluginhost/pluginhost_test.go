@@ -383,6 +383,7 @@ func TestExecuteTimeout(t *testing.T) {
 	if err := m.Register(slow); err != nil {
 		t.Fatal(err)
 	}
+	m.info["slow"].ActionCapabilities = map[string][]string{"a": {}}
 
 	_, err := m.Execute(context.Background(), "slow", "a", nil)
 	if err == nil {
@@ -401,6 +402,7 @@ func TestExecuteContextCancel(t *testing.T) {
 	if err := m.Register(slow); err != nil {
 		t.Fatal(err)
 	}
+	m.info["slow"].ActionCapabilities = map[string][]string{"a": {}}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -419,6 +421,7 @@ func TestExecutePluginError(t *testing.T) {
 	if err := m.Register(fp); err != nil {
 		t.Fatal(err)
 	}
+	m.info["fail"].ActionCapabilities = map[string][]string{"a": {}}
 
 	_, err := m.Execute(context.Background(), "fail", "a", nil)
 	if err == nil {
