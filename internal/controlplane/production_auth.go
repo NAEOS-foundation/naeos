@@ -233,7 +233,10 @@ func (r *ProductionRuntime) reconciliationHandler() http.Handler {
 }
 
 func hasReconciliationScope(principal api.CanonicalPrincipal) bool {
-	return principal.Valid() && principal.HasScope("naeos:execution:reconcile")
+	return principal.Valid() &&
+		principal.Kind() == identity.PrincipalHuman &&
+		principal.SubjectSemantics() == identity.SubjectUser &&
+		principal.HasScope("naeos:execution:reconcile")
 }
 
 func bearerToken(header string) (string, bool) {
