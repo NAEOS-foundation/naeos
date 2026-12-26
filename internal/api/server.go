@@ -606,7 +606,12 @@ func (s *Server) handlerWithMiddleware(handler http.HandlerFunc) http.HandlerFun
 		var serviceToken bool
 		userAuthEnabled := s.Auth != nil && s.Auth.Enabled
 		serviceRepositoryRoute := strings.HasPrefix(r.URL.Path, "/api/v1/repositories/")
-		if (userAuthEnabled || serviceRepositoryRoute) && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" && r.URL.Path != "/api/v1/health" {
+		pluginRoute := strings.HasPrefix(r.URL.Path, "/api/v1/plugins")
+		if pluginRoute && s.authManager == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "plugin authorization is not configured")
+			return
+		}
+		if (userAuthEnabled || serviceRepositoryRoute || pluginRoute) && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" && r.URL.Path != "/api/v1/health" {
 			token := r.Header.Get("Authorization")
 			if token == "" {
 				if serviceRepositoryRoute {
