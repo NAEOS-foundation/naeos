@@ -17,6 +17,9 @@ func TestLoadCLIReplayStorePersistsInvocationClaims(t *testing.T) {
 
 	store, closeStore, err := loadCLIReplayStore("")
 	if err != nil {
+		if strings.Contains(err.Error(), "unavailable in this build") {
+			t.Skip(err)
+		}
 		t.Fatalf("load local replay store: %v", err)
 	}
 	claimed, err := store.Claim("runtime-invocation-001")
