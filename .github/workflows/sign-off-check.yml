@@ -21,8 +21,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base="${{ github.event.pull_request.base.sha }}"
+          base_ref="${{ github.event.pull_request.base.ref }}"
           head="${{ github.event.pull_request.head.sha }}"
+          # Use the current target branch's merge base. The event's base.sha can
+          # be stale when the target branch advanced after the PR was opened.
+          base="$(git merge-base "origin/${base_ref}" "$head")"
 
           missing=0
           while IFS= read -r commit; do
