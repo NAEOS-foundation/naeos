@@ -1,0 +1,247 @@
+{
+  "schema_version": "1.0",
+  "evidence_set": "NAEOS-CrewAI-PoC-01A",
+  "validated_code_commit": "fbca5f56bc24f41acedf5d9e07a7b67b30ba9681",
+  "evidence_report_commit": "3f204dc0199853bfeff0c83274abcec48b57fbbc",
+  "authority_mode": "simulated",
+  "environment": {
+    "ci": "GitHub Actions",
+    "python": "3.12",
+    "crewai_matrix": [
+      "1.15.16",
+      "1.15.44",
+      "1.15.54"
+    ]
+  },
+  "runs": {
+    "external_validation": {
+      "id": 51908184245,
+      "url": "https://github.com/NAEOS-foundation/naeos/actions/runs/51908184245",
+      "conclusion": "success"
+    },
+    "main_ci": {
+      "id": 51908184200,
+      "url": "https://github.com/NAEOS-foundation/naeos/actions/runs/51908184200",
+      "jobs": "22/22 success"
+    },
+    "dco": {
+      "id": 51908184229,
+      "conclusion": "success"
+    },
+    "documentation_gate": {
+      "id": 51908184192,
+      "conclusion": "success"
+    },
+    "signoff": {
+      "id": 51908184277,
+      "conclusion": "success"
+    },
+    "lifecycle_unit_job": {
+      "id": 160487081408,
+      "url": "https://github.com/NAEOS-foundation/naeos/actions/runs/51908184245"
+    }
+  },
+  "unit_test_execution": {
+    "command": "python -m unittest tests.test_crewai_compat_v2_harness -v",
+    "tests_passed": 26,
+    "tests_failed": 0,
+    "test_module": "tests.test_crewai_compat_v2_harness",
+    "assertions_scope": "deterministic local DecisionGate, execution ledger, and side-effect ledger primitives; not live NAEOS service authorization"
+  },
+  "scenarios": [
+    {
+      "id": "V2-01",
+      "requirement": "Fresh PROCEED authorizes exact candidate",
+      "test": "DecisionLifecycleTests.test_v2_01_fresh_proceed_authorizes_exact_candidate",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-02",
+      "requirement": "Candidate mutation rejected",
+      "test": "DecisionLifecycleTests.test_v2_02_candidate_mutation_is_rejected",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-03",
+      "requirement": "Tool identity mutation rejected",
+      "test": "DecisionLifecycleTests.test_v2_03_tool_identity_mutation_is_rejected",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-04",
+      "requirement": "Policy version change invalidates decision",
+      "test": "DecisionLifecycleTests.test_v2_04_policy_version_change_invalidates_decision",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-05",
+      "requirement": "Expired decision rejected",
+      "test": "DecisionLifecycleTests.test_v2_05_expired_decision_is_rejected",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-06",
+      "requirement": "Policy provider unavailable fails closed",
+      "test": "DecisionLifecycleTests.test_v2_06_policy_provider_unavailable_fails_closed",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-07",
+      "requirement": "Subject and scope mismatch rejected",
+      "test": "DecisionLifecycleTests.test_v2_07_subject_and_scope_mismatch_rejected",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-08",
+      "requirement": "Single-use decision replay rejected",
+      "test": "DecisionLifecycleTests.test_v2_08_single_use_decision_replay_rejected",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope; no downstream side-effect assertion in this test",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-09",
+      "requirement": "NEEDS_REVIEW requires exact explicit approval",
+      "test": "DecisionLifecycleTests.test_v2_09_needs_review_requires_exact_explicit_approval",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope; not CrewAI-native review semantics",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-10",
+      "requirement": "Approval candidate substitution rejected",
+      "test": "DecisionLifecycleTests.test_v2_10_approval_candidate_substitution_rejected",
+      "status": "PASS",
+      "scope": "DecisionGate unit scope",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-11",
+      "requirement": "Response loss becomes UNKNOWN and retry forbidden",
+      "test": "ResponseLossAndReconciliationTests.test_v2_11_response_loss_is_unknown_and_retry_is_forbidden",
+      "status": "PASS",
+      "scope": "simulated local execution and effect ledgers",
+      "evidence_run": 51908184245
+    },
+    {
+      "id": "V2-12",
+      "requirement": "Reconciliation matches a single committed effect",
+      "test": "ResponseLossAndReconciliationTests.test_v2_12_authoritative_reconciliation_finds_single_commit",
+      "status": "PASS",
+      "scope": "simulated local execution and effect ledgers",
+      "evidence_run": 51908184245
+    }
+  ],
+  "runtime_paths": [
+    {
+      "path": "CrewAI ReAct / Crew.kickoff",
+      "versions": [
+        "1.15.16",
+        "1.15.44",
+        "1.15.54"
+      ],
+      "result": "PASS bounded DENY proxy probe"
+    },
+    {
+      "path": "CrewAI native tool calling / Crew.kickoff",
+      "versions": [
+        "1.15.16",
+        "1.15.44",
+        "1.15.54"
+      ],
+      "result": "PASS bounded DENY proxy probe"
+    },
+    {
+      "path": "CrewAI Flow ToolAction / Flow.kickoff",
+      "versions": [
+        "1.15.16",
+        "1.15.44",
+        "1.15.54"
+      ],
+      "result": "PASS guarded proxy DENY probe"
+    },
+    {
+      "path": "OpenAI Agents adapter",
+      "versions": [
+        "1.15.16",
+        "1.15.44",
+        "1.15.54"
+      ],
+      "result": "PASS guarded proxy DENY probe"
+    },
+    {
+      "path": "LangGraph adapter",
+      "versions": [
+        "1.15.16",
+        "1.15.44",
+        "1.15.54"
+      ],
+      "result": "PASS guarded proxy DENY probe"
+    },
+    {
+      "path": "Flow response-loss reconciliation",
+      "versions": [
+        "1.15.16",
+        "1.15.44",
+        "1.15.54"
+      ],
+      "result": "PASS simulated local ledger"
+    }
+  ],
+  "artifact_ids": [
+    17897125177,
+    17897080152,
+    17896930587,
+    17896840550,
+    17896776347,
+    17896687094,
+    17896602505,
+    17896523133,
+    17896516513,
+    17896467889,
+    17896467861,
+    17896403088,
+    17896283970,
+    17896207551,
+    17896183661,
+    17896127694,
+    17896043040,
+    17895959590,
+    17895668909
+  ],
+  "limitations": [
+    "No live NAEOS authorization or membership authority called.",
+    "No production credentials, database, migration, deployment, or external write operation.",
+    "No proof that arbitrary raw tools, wrappers, custom dispatchers, or all composition roots are protected.",
+    "Replay lifecycle test rejects reuse at DecisionGate but does not itself prove downstream side-effect count remains zero.",
+    "Response-loss and reconciliation use simulated local ledgers, not durable production persistence or a real network fault."
+  ],
+  "governance": {
+    "poc_status": "PARTIAL",
+    "pr": 1010,
+    "pr_state": "open",
+    "pr_draft": true,
+    "merge_authorized": false,
+    "production": "NO-GO",
+    "production_blockers": [
+      "F-01",
+      "F-09",
+      "INV-04"
+    ],
+    "external_partnership_or_certification_claim_authorized": false
+  }
+}
