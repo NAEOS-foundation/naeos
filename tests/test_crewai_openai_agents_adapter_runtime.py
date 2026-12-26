@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.crewai_compat_v2_harness import SideEffectLedger, candidate_digest, classify_deny
 from scripts.naeos_tool_boundary import BoundaryDecision, PolicyEnforcedTool
+from scripts.naeos_crewai_factory import GuardedToolBinding, NAEOSCompositionFactory
 
 LEDGER = SideEffectLedger()
 TOOL_BODY_ENTRIES = 0
@@ -96,13 +97,14 @@ class DeterministicAgentsModel(Model):
 
 
 async def invoke_adapter() -> tuple[Any, int]:
-    guarded = PolicyEnforcedTool(
+    factory = NAEOSCompositionFactory()
+    guarded = factory.guard_bindings([GuardedToolBinding(
         delegate=SideEffectTool(),
         authorize=lambda _name, _args: False,
         observe=BOUNDARY_OBSERVATIONS.append,
         policy_id="naeos.test.deny-openai-agents/1",
-    )
-    adapter = OpenAIAgentToolAdapter(tools=[guarded])
+    )])[0]
+    adapter = factory.build_adapter(OpenAIAgentToolAdapter, tools=[guarded])
     adapter.configure_tools([])
     model = DeterministicAgentsModel()
     agent = Agent(
