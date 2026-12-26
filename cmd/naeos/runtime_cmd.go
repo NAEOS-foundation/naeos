@@ -154,8 +154,9 @@ func persistSessionAction(sessionID, storePath string, result gateway.ExecutionR
 	}
 
 	params := map[string]any{
-		"tool":        result.Request.Tool,
-		"resource":    result.Request.Resource,
+		"tool":          result.Request.Tool,
+		"invocation_id": result.Request.InvocationID,
+		"resource":      result.Request.Resource,
 		"environment": result.Request.Environment,
 		"actor":       result.Request.Actor,
 		"payload":     result.Request.Payload,
