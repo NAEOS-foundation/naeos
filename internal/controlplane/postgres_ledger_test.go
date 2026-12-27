@@ -83,7 +83,7 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 		go func(index int) {
 			defer wg.Done()
 			event, sequence, appendErr := store.Append(ctx, LedgerEvent{
-				ID:        controlPlaneID("PGTEST"),
+				ID:        fmt.Sprintf("PGTEST-%d", index),
 				AgentID:   "integration-test",
 				EventType: "POSTGRES_LEDGER_INTEGRATION_TEST",
 				Metadata:  map[string]string{"index": fmt.Sprintf("%d", index)},
@@ -170,6 +170,12 @@ func TestPostgresLedgerIntegrationConcurrentAppendAndReload(t *testing.T) {
 					"grant_id": grant.GrantID, "claim": fmt.Sprintf("%d", index),
 				},
 			}, Approval{}, time.Now().UTC())
+			_, _, claimErrors[index] = store.Append(ctx, LedgerEvent{
+				ID: fmt.Sprintf("PGEXECUTION-%d", index), DecisionID: decisionID,
+				ExecutionID: fmt.Sprintf("PGEXECUTIONID-%d", index), AgentID: "integration-test",
+				EventType: "EXECUTION_STARTED",
+				Metadata:  map[string]string{"claim": fmt.Sprintf("%d", index)},
+			})
 		}(i)
 	}
 	claimWG.Wait()

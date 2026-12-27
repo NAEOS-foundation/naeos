@@ -1,0 +1,26 @@
+name: Action Ledger v3 fuzz
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "internal/actionledger/contract/**"
+      - ".github/workflows/actionledger-v3-fuzz.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Action Ledger v3 fuzz targets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Fuzz outcome classification
+        run: go test -fuzz='^FuzzOutcomeAssertionV3RejectsUnsupportedOutcome$' -fuzztime=30s ./internal/actionledger/contract/
+      - name: Fuzz reconciliation evidence binding
+        run: go test -fuzz='^FuzzVerifiedReconciliationEvidenceBindingV3RejectsMismatches$' -fuzztime=30s ./internal/actionledger/contract/

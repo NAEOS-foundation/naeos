@@ -51,8 +51,10 @@ func (r *ProductionRuntime) ConfigureIdentity(cfg ProductionIdentityConfig) erro
 }
 
 // ProductionHandler exposes health probes, scoped read-only operations views,
-// the authenticated authorization route, and a separately scoped reconciliation
-// route. No demo, reset, or scenario routes are mounted.
+// and the authenticated authorization route. The F-09 reconciliation handler
+// remains deliberately unmounted until its canonical identity, persisted
+// entitlement, and durable pre-audit boundary are implemented and approved.
+// No demo, reset, or scenario routes are mounted.
 func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
@@ -62,7 +64,9 @@ func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux.Handle("GET /api/control-plane/overview", r.readAuthorizationHandler(http.HandlerFunc(r.overviewHandler)))
 	mux.Handle("GET /api/control-plane/decisions", r.readAuthorizationHandler(http.HandlerFunc(r.decisionsHandler)))
 	mux.Handle("POST /api/control-plane/decision", r.authorizationHandler())
-	mux.Handle("POST /api/control-plane/executions/{executionID}/reconcile", r.reconciliationHandler())
+	// The reconciliation route remains deliberately unmounted until F-09
+	// canonical identity, persisted entitlement, and durable pre-audit controls
+	// are fully implemented and separately approved.
 	return mux
 }
 

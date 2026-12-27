@@ -174,6 +174,27 @@ class DecisionLifecycleTests(unittest.TestCase):
         with self.assertRaises(DecisionGateError):
             self.gate.authorize(**args)
 
+    def test_v2_08_replay_rejection_prevents_second_side_effect(self):
+        record = self.issue()
+        args = dict(decision_id=record.decision_id, candidate=self.candidate,
+            subject="agent-1", scope="tenant-a/resource-r-1")
+        effects = SideEffectLedger()
+
+        def dispatch():
+            self.gate.authorize(**args)
+            effects.append(
+                action_id=record.decision_id,
+                invocation_id="replay-invocation",
+                tool_name=self.candidate["tool_name"],
+                payload=self.candidate["input"],
+            )
+
+        dispatch()
+        with self.assertRaises(DecisionGateError):
+            dispatch()
+        self.assertEqual(effects.count("replay-invocation"), 1)
+        self.assertEqual(len(effects.snapshot()), 1)
+
     def test_v2_09_needs_review_requires_exact_explicit_approval(self):
         record = self.issue(decision="NEEDS_REVIEW")
         with self.assertRaises(DecisionGateError):
