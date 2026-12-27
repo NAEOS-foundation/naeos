@@ -46,7 +46,7 @@ func sendProductionAuthorizationRequest(handler http.Handler, token string, requ
 }
 
 func TestProductionAuthorizationRequiresBearerAndValidIdentity(t *testing.T) {
-	claims := &api.JWTClaims{Sub: "agent-gateway"}
+	claims := &api.JWTClaims{Sub: "agent-gateway", Scopes: []string{controlPlaneDecisionWriteScope}}
 	runtime, req := productionAuthorizationHandlerFixture(t, claims, nil)
 	handler := runtime.ProductionHandler()
 
@@ -61,14 +61,14 @@ func TestProductionAuthorizationRequiresBearerAndValidIdentity(t *testing.T) {
 
 func TestProductionAuthorizationRequiresPrincipalBinding(t *testing.T) {
 	reqBody := AuthorizeRequest{AgentID: "agent-gateway", Action: Action{AgentID: "agent-gateway", Capability: "artifact.read"}}
-	runtime, _ := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "other-agent"}, nil)
+	runtime, _ := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "other-agent", Scopes: []string{controlPlaneDecisionWriteScope}}, nil)
 	if got := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", reqBody).Code; got != http.StatusForbidden {
 		t.Fatalf("agent mismatch status = %d; want 403", got)
 	}
 }
 
 func TestProductionAuthorizationUsesVerifiedPrincipalAndRepositoryGateway(t *testing.T) {
-	claims := &api.JWTClaims{Sub: "agent-gateway"}
+	claims := &api.JWTClaims{Sub: "agent-gateway", Scopes: []string{controlPlaneDecisionWriteScope}}
 	runtime, req := productionAuthorizationHandlerFixture(t, claims, nil)
 	// Caller-supplied grant/policy values are explicitly not authoritative.
 	req.Grant = &Grant{GrantID: "forged", AgentID: "attacker", Status: "active", Capabilities: []Capability{"admin"}}
@@ -114,7 +114,7 @@ func TestProductionHandlerDoesNotExposeDemoRoutes(t *testing.T) {
 }
 
 func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
-	runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "agent-gateway"}, nil)
+	runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "agent-gateway", Scopes: []string{controlPlaneDecisionWriteScope}}, nil)
 	req.Timestamp = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
@@ -135,7 +135,7 @@ func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
 }
 
 func TestProductionAuthorizationCapabilityDeniedByCanonicalGrant(t *testing.T) {
-	runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "agent-gateway"}, nil)
+	runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "agent-gateway", Scopes: []string{controlPlaneDecisionWriteScope}}, nil)
 	req.Action.Capability = "admin"
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
 	if response.Code != http.StatusForbidden {
