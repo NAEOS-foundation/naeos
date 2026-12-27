@@ -62,7 +62,9 @@ func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux.Handle("GET /api/control-plane/overview", r.readAuthorizationHandler(http.HandlerFunc(r.overviewHandler)))
 	mux.Handle("GET /api/control-plane/decisions", r.readAuthorizationHandler(http.HandlerFunc(r.decisionsHandler)))
 	mux.Handle("POST /api/control-plane/decision", r.authorizationHandler())
-	mux.Handle("POST /api/control-plane/executions/{executionID}/reconcile", r.reconciliationHandler())
+	// The reconciliation route remains deliberately unmounted until F-09
+	// canonical identity, persisted entitlement, and durable pre-audit controls
+	// are fully implemented and separately approved.
 	return mux
 }
 
