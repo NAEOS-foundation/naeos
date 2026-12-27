@@ -14,13 +14,16 @@ go install github.com/NAEOS-foundation/naeos/cmd/naeos@latest
 ## Docker
 
 ```bash
-docker pull ghcr.io/naeos-foundation/naeos:latest
+IMAGE_REF='ghcr.io/naeos-foundation/naeos@sha256:<digest-from-release-summary>'
+docker pull "$IMAGE_REF"
 ```
+
+Obtain the immutable OCI digest reference from the successful release workflow summary; do not use the mutable `latest` tag for production deployments.
 
 Verify the installation:
 
 ```bash
-docker run --rm ghcr.io/naeos-foundation/naeos:latest naeos version
+docker run --rm "$IMAGE_REF" naeos version
 ```
 
 ## Build from Source

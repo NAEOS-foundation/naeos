@@ -3,7 +3,7 @@
 
 # Phase 3 WP1 — Durable Action Ledger Event Contract (Proposal)
 
-**Status: DRAFT — NOT RATIFIED.** This document defines a reviewable contract proposal only. It does not authorize persistence, schema creation, database access, credentials, provisioning, deployment, endpoint activation, provider/tool dispatch, or production activity.
+**Status: HISTORICAL DESIGN INPUT — SUPERSEDED WHERE INCONSISTENT.** The normative WP1 contract baseline is the project-owner-ratified amendment v0.1 dated 2026-12-20: [NAEOS Phase 3 WP1 Required Contract Amendments](../security/NAEOS-PHASE3-WP1-CONTRACT-AMENDMENTS-v0.1.md). This original proposal remains useful context but must not override the ratified amendment. Ratification does not authorize WP2 persistence, schema/role changes, database access, credentials, provisioning, deployment, endpoint activation, provider/tool dispatch, or production activity.
 
 **Depends on:** Phase 3 implementation plan (PR #903), WP0 architecture ratification proposal, and the side-effect-free lifecycle prototype merged in PR #905.
 
@@ -401,3 +401,8 @@ Each test record must include exact commit SHA, test command, toolchain, environ
 This amendment refines the WP1 proposal but does not decide the open WP0 choices, including canonicalization, idempotency scope, identity/tenant trust, policy freshness, lifecycle semantics, dispatch ownership, adapter uncertainty boundary, reconciliation authority, DB roles, retention, staging topology, and evidence integrity. Each affected WP0 item still requires an explicit APPROVE / AMEND / REJECT decision with rationale, reviewer, and date.
 
 Until that decision record is complete and explicitly ratified, this remains documentation-only. No runtime implementation, persistence, database/schema/role change, credential use, provisioning, staging connection, deployment, endpoint activation, provider/tool dispatch, or production activity is authorized. Merge, CI success, or silence is not ratification.
+
+
+## 15. Ratification and precedence note
+
+On 2026-12-20, the project owner ratified the separate WP1 contract amendment v0.1. That amendment resolves the blocking WP1-F01 through WP1-F05 findings and is the normative contract for WP1-C. Where this historical proposal differs from the ratified amendment, the ratified amendment takes precedence. This proposal is not independently ratified and must not be used to infer authorization for persistence or external side effects.

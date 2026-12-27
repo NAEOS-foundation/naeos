@@ -49,7 +49,7 @@ func main() {
 		if err != nil {
 			fatal(fmt.Errorf("resolve demo output directory: %w", err))
 		}
-		if err := os.Mkdir(outputDir, 0o750); err != nil {
+		if err := os.Mkdir(outputDir, 0o750); err != nil { //nolint:gosec // G703: caller explicitly supplies the demo output directory
 			fatal(fmt.Errorf("create demo output directory (it must not already exist): %w", err))
 		}
 	}
@@ -72,7 +72,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(outputDir, "result.json"), data, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(outputDir, "result.json"), data, 0o600); err != nil { //nolint:gosec // G703: result.json is a fixed file beneath the caller-supplied output directory
 		fatal(err)
 	}
 
@@ -161,7 +161,7 @@ func runAllow(gateway *controlplane.DecisionGateway, verifier *controlplane.Sess
 	sideEffect := filepath.Join(outputDir, "allow-side-effect.json")
 	payload := []byte("{\n  \"side_effect\": \"created\",\n  \"run_id\": \"" + allowRunID + "\"\n}\n")
 	_, executeErr := gateway.ExecuteAtomicWithEvidence(req, decision, func() error {
-		return os.WriteFile(sideEffect, payload, 0o600)
+		return os.WriteFile(sideEffect, payload, 0o600) //nolint:gosec // G703: sideEffect is a fixed file beneath the caller-supplied output directory
 	}, func(event controlplane.LedgerEvent) controlplane.LedgerEvent {
 		// Independently read back the created artifact while the gateway evidence callback runs.
 		observedInExecutor, observerErr := fileExists(sideEffect)
@@ -213,7 +213,7 @@ func runDeny(gateway *controlplane.DecisionGateway, verifier *controlplane.Sessi
 
 	sideEffect := filepath.Join(outputDir, "deny-side-effect.json")
 	blockedResult, blockedEvidence := gateway.ExecuteAtomic(req, decision, func() error {
-		return os.WriteFile(sideEffect, []byte("forbidden\n"), 0o600)
+		return os.WriteFile(sideEffect, []byte("forbidden\n"), 0o600) //nolint:gosec // G703: sideEffect is a fixed file beneath the caller-supplied output directory
 	})
 	if blockedResult.Status != controlplane.DecisionDeny || blockedEvidence.EventType != "EXECUTION_BLOCKED" {
 		return failVerification(denyRunID, string(blockedResult.Status), false, "DENY did not block executor")
@@ -255,7 +255,7 @@ func hasEvent(events []controlplane.LedgerEvent, eventType string) bool {
 }
 
 func fileExists(path string) (bool, error) {
-	_, err := os.Stat(path)
+	_, err := os.Stat(path) //nolint:gosec // G703: callers pass fixed demo artifact paths beneath the output directory
 	if err == nil {
 		return true, nil
 	}
