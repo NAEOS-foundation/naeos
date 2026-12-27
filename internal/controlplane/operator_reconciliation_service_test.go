@@ -162,17 +162,17 @@ func TestOperatorReconciliationServiceLeavesPreAuditWhenFinalBoundaryRejects(t *
 
 func TestOperatorReconciliationServiceFailsClosedBeforePreAudit(t *testing.T) {
 	now := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
-	tests := map[string]func(*OperatorReconciliationRequest, *OperatorEntitlementReaderStub){
-		"wrong principal": func(request *OperatorReconciliationRequest, _ *OperatorEntitlementReaderStub) {
+	tests := map[string]func(*OperatorReconciliationRequest, *operatorEntitlementReaderStub){
+		"wrong principal": func(request *OperatorReconciliationRequest, _ *operatorEntitlementReaderStub) {
 			request.Principal.SubjectID = "different-human"
 		},
-		"wrong attempt": func(request *OperatorReconciliationRequest, _ *OperatorEntitlementReaderStub) {
+		"wrong attempt": func(request *OperatorReconciliationRequest, _ *operatorEntitlementReaderStub) {
 			request.Binding.AttemptID = "different-attempt"
 		},
-		"unsupported outcome": func(request *OperatorReconciliationRequest, _ *OperatorEntitlementReaderStub) {
+		"unsupported outcome": func(request *OperatorReconciliationRequest, _ *operatorEntitlementReaderStub) {
 			request.Outcome = ExecutionOutcome("UNKNOWN")
 		},
-		"expired entitlement": func(_ *OperatorReconciliationRequest, reader *OperatorEntitlementReaderStub) {
+		"expired entitlement": func(_ *OperatorReconciliationRequest, reader *operatorEntitlementReaderStub) {
 			reader.entitlement.ExpiresAt = now
 		},
 	}
@@ -216,7 +216,7 @@ func TestOperatorReconciliationServiceRejectsInvalidStoreResults(t *testing.T) {
 				Entitlements: &operatorEntitlementReaderStub{entitlement: f09Entitlement(now)},
 				Intents:      &reconciliationIntentWriterStub{sequence: test.auditSequence},
 				Reconciler:   &authorizedExecutionReconcilerStub{event: test.finalEvent, sequence: test.finalSequence},
-				Now: func() time.Time { return now },
+				Now:          func() time.Time { return now },
 			}
 			if _, _, err := service.Reconcile(context.Background(), validOperatorReconciliationRequest()); !errors.Is(err, ErrRepositoryIntegrity) {
 				t.Fatalf("Reconcile() error = %v; want ErrRepositoryIntegrity", err)
