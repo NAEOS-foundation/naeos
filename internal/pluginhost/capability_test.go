@@ -38,7 +38,8 @@ func TestManagerDeniesPrivilegedPluginActionWithoutGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.config.Plugins = []PluginInfo{{
-		Name: "privileged",
+		Name:    "privileged",
+		Enabled: true,
 		ActionCapabilities: map[string][]string{
 			"read-secret": {"secret.read"},
 		},
@@ -55,7 +56,8 @@ func TestManagerAllowsPrivilegedPluginActionWithExplicitGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.config.Plugins = []PluginInfo{{
-		Name: "privileged",
+		Name:    "privileged",
+		Enabled: true,
 		ActionCapabilities: map[string][]string{
 			"read-secret": {"secret.read"},
 		},
@@ -69,5 +71,80 @@ func TestManagerAllowsPrivilegedPluginActionWithExplicitGrant(t *testing.T) {
 	m.SetCapabilityBoundary(b)
 	if _, err := m.Execute(context.Background(), "privileged", "read-secret", nil); err != nil {
 		t.Fatalf("expected explicitly granted action to execute: %v", err)
+	}
+}
+
+func TestManagerDeniesUndeclaredActionBeforeLazyLoad(t *testing.T) {
+	m := NewManager(t.TempDir())
+	m.config.Plugins = []PluginInfo{{
+		Name:    "untrusted",
+		Enabled: true,
+		Path:    "missing-plugin.so",
+	}}
+	_, err := m.Execute(context.Background(), "untrusted", "run", nil)
+	if err == nil || !strings.Contains(err.Error(), "not declared by host policy") {
+		t.Fatalf("expected undeclared action to be denied before loading, got %v", err)
+	}
+	if _, loaded := m.Get("untrusted"); loaded {
+		t.Fatal("undeclared action must not load or initialize plugin code")
+	}
+}
+
+func TestManagerAllowsExplicitlyDeclaredCapabilityFreeAction(t *testing.T) {
+	m := NewManager(t.TempDir())
+	p := newStubPlugin("capability-free")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name:    "capability-free",
+		Enabled: true,
+		ActionCapabilities: map[string][]string{
+			"ping": {},
+		},
+	}}
+	if _, err := m.Execute(context.Background(), "capability-free", "ping", nil); err != nil {
+		t.Fatalf("explicitly declared capability-free action should execute: %v", err)
+	}
+}
+
+func TestManagerDisablesNativePluginInstallByDefault(t *testing.T) {
+	m := NewManager(t.TempDir())
+	_, err := m.Install("untrusted.so")
+	if err == nil || !strings.Contains(err.Error(), "execute in-process") {
+		t.Fatalf("expected native plugin install to be denied by default, got %v", err)
+	}
+}
+
+func TestManagerDisablesNativePluginLoadingByDefault(t *testing.T) {
+	m := NewManager(t.TempDir())
+	m.config.Plugins = []PluginInfo{{
+		Name:    "native",
+		Enabled: true,
+		Path:    "untrusted.so",
+	}}
+	err := m.LoadAll(&PluginContext{})
+	if err == nil || !strings.Contains(err.Error(), "native plugin loading is disabled") {
+		t.Fatalf("expected native plugin loading to be denied by default, got %v", err)
+	}
+	if _, loaded := m.Get("native"); loaded {
+		t.Fatal("native plugin must not load when host opt-in is absent")
+	}
+}
+
+func TestManagerLazyLoadNativePluginWithExplicitOptInDoesNotDeadlock(t *testing.T) {
+	m := NewManager(t.TempDir())
+	m.config.AllowNativePlugins = true
+	m.config.Plugins = []PluginInfo{{
+		Name:    "trusted-native",
+		Enabled: true,
+		Path:    "missing-native-plugin.so",
+	}}
+	err := m.lazyLoad("trusted-native", &PluginContext{})
+	if err == nil {
+		t.Fatal("expected missing native plugin load to fail")
+	}
+	if strings.Contains(err.Error(), "native plugin loading is disabled") {
+		t.Fatalf("explicit native opt-in should pass the host gate before file loading: %v", err)
 	}
 }

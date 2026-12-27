@@ -27,7 +27,8 @@ func newPluginCommand() *cobra.Command {
 
 Example:
   naeos plugin list
-  naeos plugin install ./my-plugin.so
+  naeos plugin install ./my-plugin.wasm
+  naeos plugin install ./trusted-plugin.so --allow-native
   naeos plugin install ./my-plugin.wasm
   naeos plugin uninstall my-plugin
   naeos plugin enable my-plugin
@@ -37,6 +38,8 @@ Example:
 	}
 
 	var pluginDir string
+	var allowNativeInstall bool
+	var allowNativeTest bool
 
 	pluginCmd := &cobra.Command{
 		Use:   "list",
@@ -97,6 +100,11 @@ Example:
 			if err := mgr.LoadConfig(); err != nil {
 				return err
 			}
+			if allowNativeInstall {
+				if err := mgr.SetAllowNativePlugins(true); err != nil {
+					return fmt.Errorf("enable trusted native plugin loading: %w", err)
+				}
+			}
 			info, err := mgr.Install(args[0])
 			if err != nil {
 				return err
@@ -105,6 +113,8 @@ Example:
 			return nil
 		},
 	}
+
+	pluginInstall.Flags().BoolVar(&allowNativeInstall, "allow-native", false, "allow trusted native .so plugins to execute in-process (not OS-sandboxed)")
 
 	pluginUninstall := &cobra.Command{
 		Use:   "uninstall [name]",
@@ -246,6 +256,12 @@ Example:
 				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  load config: %v\n", err)
 				return nil
 			}
+			if allowNativeTest {
+				if err := mgr.SetAllowNativePlugins(true); err != nil {
+					fmt.Fprintf(cmd.OutOrStdout(), "FAIL  enable trusted native plugin loading: %v\n", err)
+					return nil
+				}
+			}
 
 			info, err := mgr.Install(soPath)
 			if err != nil {
@@ -263,23 +279,26 @@ Example:
 			}
 			defer func() { _ = mgr.Cleanup() }()
 
-			p, ok := mgr.Get(info.Name)
-			if !ok {
+			if _, ok := mgr.Get(info.Name); !ok {
 				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  plugin not loaded after init\n")
 				return nil
 			}
 
-			if _, err := p.Execute("health", nil); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "WARN  health check returned error: %v\n", err)
-			} else {
-				fmt.Fprintf(cmd.OutOrStdout(), "PASS  health check OK\n")
+			execCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := mgr.Execute(execCtx, info.Name, "health", nil); err != nil {
+				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  governed health check denied or failed: %v\n", err)
+				return nil
 			}
+			fmt.Fprintf(cmd.OutOrStdout(), "PASS  governed health check OK\n")
 
 			fmt.Fprintln(cmd.OutOrStdout(), "───────────────────────────────────────────")
 			fmt.Fprintf(cmd.OutOrStdout(), "Result: %s passed all checks\n", info.Name)
 			return nil
 		},
 	}
+
+	pluginTest.Flags().BoolVar(&allowNativeTest, "allow-native", false, "allow trusted native .so plugins to execute in-process (not OS-sandboxed)")
 
 	cmd.AddCommand(pluginCmd)
 	cmd.AddCommand(pluginInstall)

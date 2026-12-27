@@ -97,7 +97,6 @@ Before any grant reduction or controlled-function implementation, fill every row
 
 **Current state:** WP1d documentation establishes the mapping framework and known baseline. Exhaustive source mapping and executable verification remain **BLOCKED** until the current repository checkout and disposable PostgreSQL test environment are inspected and run.
 
-
 ## 8. Source-grounded call-site mapping (main at base commit b36702e3)
 
 This section was added after reviewing the repository tree and the source files listed below. It is a static audit, not a test run. The relevant files are `internal/controlplane/postgres_repositories.go`, `internal/controlplane/postgres_ledger_repository.go`, `internal/controlplane/postgres_ledger.go`, and the control-plane Supabase migrations.
@@ -136,3 +135,4 @@ PR #921 merged into `main` at `d87f812de6d846c8c4c40d2e0d9f161314855035`. It add
 
 This closes the specific WP2 ownership issue in the source/CI baseline. It does **not** verify any live staging or production catalog, and remote Supabase steps were skipped due unavailable credentials. No shared database was touched. The broader WP1d call-site/authorization/negative-probe audit remains incomplete and BLOCKED as stated above.
 
+**DCO:** This update is committed with a Signed-off-by trailer; all subsequent commits must also carry the contributor sign-off.

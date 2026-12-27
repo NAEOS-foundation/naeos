@@ -101,7 +101,7 @@ func (s *OperatorReconciliationService) Reconcile(
 	if entitlement.ID != request.EntitlementID {
 		return LedgerEvent{}, 0, fmt.Errorf("%w: entitlement lookup returned a different identifier", ErrOperatorAuthorityInvalid)
 	}
-	if err := ValidateOperatorEntitlement(request.Principal, entitlement, request.Binding, now); err != nil {
+	if err := ValidateOperatorEntitlement(request.Principal, entitlement, request.Binding, now, entitlement.Version); err != nil {
 		return LedgerEvent{}, 0, err
 	}
 
@@ -119,7 +119,17 @@ func (s *OperatorReconciliationService) Reconcile(
 		CorrelationID:      request.CorrelationID,
 		CausationID:        request.CausationID,
 	}
-	if err := ValidateReconciliationIntent(intent); err != nil {
+	validationContext := ReconciliationIntentValidationContext{
+		ServerCreatedAt:    now,
+		Principal:          request.Principal,
+		EntitlementID:      entitlement.ID,
+		EntitlementVersion: entitlement.Version,
+		DecisionID:         request.DecisionID,
+		Binding:            request.Binding,
+		EvidenceRef:        request.EvidenceRef,
+		EvidenceSHA256:     request.EvidenceSHA256,
+	}
+	if err := ValidateReconciliationIntent(intent, validationContext); err != nil {
 		return LedgerEvent{}, 0, err
 	}
 

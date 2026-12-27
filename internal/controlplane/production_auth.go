@@ -13,16 +13,19 @@ import (
 	"time"
 
 	"github.com/NAEOS-foundation/naeos/internal/api"
+	"github.com/NAEOS-foundation/naeos/internal/identity"
 )
 
-const maxAuthorizationRequestBytes = 1 << 20
+const (
+	maxAuthorizationRequestBytes = 1 << 20
+	decisionWriteScope           = "naeos:control-plane:decision:write"
+)
 
-// ProductionIdentityConfig binds the production runtime to the configured identity
-// provider. Issuer, audience, and JWKS endpoint are explicit trust anchors.
+// ProductionIdentityConfig selects one exact profile from the embedded,
+// version-controlled trust registry. It cannot override trust anchors.
 type ProductionIdentityConfig struct {
-	Issuer   string
-	Audience string
-	JWKSURL  string
+	ProfileID      string
+	ProfileVersion uint64
 }
 
 // ConfigureIdentity installs JWKS authentication and repository-backed
@@ -31,7 +34,11 @@ func (r *ProductionRuntime) ConfigureIdentity(cfg ProductionIdentityConfig) erro
 	if r == nil || r.Policies == nil || r.Grants == nil || r.Approvals == nil || r.Ledger == nil {
 		return errors.New("control plane persistence dependencies are unavailable")
 	}
-	validator, err := api.NewJWKSValidator(cfg.Issuer, cfg.Audience, cfg.JWKSURL)
+	registry, profile, err := identity.LoadEmbeddedTokenProfileRegistry(cfg.ProfileID, cfg.ProfileVersion)
+	if err != nil {
+		return errors.New("control plane token profile configuration is invalid")
+	}
+	validator, err := api.NewProfiledJWKSValidator(profile.Issuer, profile.Audience, profile.JWKSURL, registry)
 	if err != nil {
 		return errors.New("control plane identity trust configuration is invalid")
 	}
@@ -51,10 +58,9 @@ func (r *ProductionRuntime) ConfigureIdentity(cfg ProductionIdentityConfig) erro
 }
 
 // ProductionHandler exposes health probes, scoped read-only operations views,
-// and the authenticated authorization route. The F-09 reconciliation handler
-// remains deliberately unmounted until its canonical identity, persisted
-// entitlement, and durable pre-audit boundary are implemented and approved.
-// No demo, reset, or scenario routes are mounted.
+// and the authenticated authorization route. Reconciliation is intentionally
+// not mounted until its separate operator-authorization requirements are
+// implemented and reviewed. No demo, reset, or scenario routes are mounted.
 func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
@@ -64,9 +70,6 @@ func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux.Handle("GET /api/control-plane/overview", r.readAuthorizationHandler(http.HandlerFunc(r.overviewHandler)))
 	mux.Handle("GET /api/control-plane/decisions", r.readAuthorizationHandler(http.HandlerFunc(r.decisionsHandler)))
 	mux.Handle("POST /api/control-plane/decision", r.authorizationHandler())
-	// The reconciliation route remains deliberately unmounted until F-09
-	// canonical identity, persisted entitlement, and durable pre-audit controls
-	// are fully implemented and separately approved.
 	return mux
 }
 
@@ -109,9 +112,13 @@ func (r *ProductionRuntime) authorizationHandler() http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "bearer token required"})
 			return
 		}
-		claims, err := r.identity.Validate(req.Context(), token)
-		if err != nil || claims == nil || strings.TrimSpace(claims.Sub) == "" {
+		principal, err := r.identity.ValidateAndResolvePrincipal(req.Context(), token)
+		if err != nil || !principal.Valid() || principal.BindingID() == "" {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid bearer token"})
+			return
+		}
+		if !principal.HasScope(decisionWriteScope) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "required scope is missing"})
 			return
 		}
 		req.Body = http.MaxBytesReader(w, req.Body, maxAuthorizationRequestBytes)
@@ -127,19 +134,19 @@ func (r *ProductionRuntime) authorizationHandler() http.Handler {
 			return
 		}
 
-		principal := strings.TrimSpace(claims.Sub)
-		if authorization.AgentID != "" && authorization.AgentID != principal {
+		principalID := principal.BindingID()
+		if authorization.AgentID != "" && authorization.AgentID != principalID {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "token identity does not match requested agent"})
 			return
 		}
-		if authorization.Action.AgentID != "" && authorization.Action.AgentID != principal {
+		if authorization.Action.AgentID != "" && authorization.Action.AgentID != principalID {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "token identity does not match action agent"})
 			return
 		}
 		// Identity comes only from the verified token. Client-supplied policy,
 		// grant, and authorization-context objects are not sources of authority.
-		authorization.AgentID = principal
-		authorization.Action.AgentID = principal
+		authorization.AgentID = principalID
+		authorization.Action.AgentID = principalID
 		authorization.Grant = nil
 		authorization.Policy = nil
 		authorization.Context = AuthorizationContext{}
@@ -163,90 +170,6 @@ func (r *ProductionRuntime) authorizationHandler() http.Handler {
 			writeJSON(w, http.StatusServiceUnavailable, result)
 		}
 	})
-}
-
-type executionReconciliationRequest struct {
-	Outcome     ExecutionOutcome `json:"outcome"`
-	EvidenceRef string           `json:"evidence_ref"`
-}
-
-func (r *ProductionRuntime) reconciliationHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if r == nil || r.identity == nil || r.reconciler == nil || r.evidenceVerifier == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "execution reconciliation is not configured"})
-			return
-		}
-		token, ok := bearerToken(req.Header.Get("Authorization"))
-		if !ok {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "bearer token required"})
-			return
-		}
-		claims, err := r.identity.Validate(req.Context(), token)
-		if err != nil || claims == nil || strings.TrimSpace(claims.Sub) == "" {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid bearer token"})
-			return
-		}
-		if !hasReconciliationScope(claims) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "execution reconciliation scope required"})
-			return
-		}
-		executionID := strings.TrimSpace(req.PathValue("executionID"))
-		if executionID == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "execution ID is required"})
-			return
-		}
-		req.Body = http.MaxBytesReader(w, req.Body, 16<<10)
-		decoder := json.NewDecoder(req.Body)
-		decoder.DisallowUnknownFields()
-		var body executionReconciliationRequest
-		if err := decoder.Decode(&body); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid reconciliation request"})
-			return
-		}
-		if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain exactly one JSON object"})
-			return
-		}
-		if body.Outcome != ExecutionOutcomeCommitted && body.Outcome != ExecutionOutcomeNotCommitted {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported reconciliation outcome"})
-			return
-		}
-		verifiedRef, err := r.evidenceVerifier.VerifyExecutionEvidence(req.Context(), executionID, body.Outcome, strings.TrimSpace(body.EvidenceRef))
-		if err != nil || strings.TrimSpace(verifiedRef) == "" {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "authoritative execution evidence could not be verified"})
-			return
-		}
-		event, sequence, err := r.reconciler.ReconcileExecution(req.Context(), executionID, body.Outcome, verifiedRef, strings.TrimSpace(claims.Sub), time.Now().UTC())
-		if err != nil {
-			switch {
-			case errors.Is(err, ErrRepositoryConflict):
-				writeJSON(w, http.StatusConflict, map[string]string{"error": "execution is already resolved or not eligible for reconciliation"})
-			case errors.Is(err, ErrRepositoryNotFound):
-				writeJSON(w, http.StatusNotFound, map[string]string{"error": "execution not found"})
-			default:
-				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "durable reconciliation could not be committed"})
-			}
-			return
-		}
-		writeJSON(w, http.StatusCreated, map[string]any{"event": event, "sequence": sequence})
-	})
-}
-
-func hasReconciliationScope(claims *api.JWTClaims) bool {
-	if claims == nil {
-		return false
-	}
-	for _, scope := range strings.Fields(claims.Scope) {
-		if scope == "naeos:execution:reconcile" {
-			return true
-		}
-	}
-	for _, scope := range claims.Scopes {
-		if strings.TrimSpace(scope) == "naeos:execution:reconcile" {
-			return true
-		}
-	}
-	return false
 }
 
 func bearerToken(header string) (string, bool) {

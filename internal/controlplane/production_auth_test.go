@@ -17,19 +17,33 @@ import (
 )
 
 type productionTokenValidatorStub struct {
-	claims *api.JWTClaims
-	err    error
+	principal api.CanonicalPrincipal
+	err       error
 }
 
-func (v productionTokenValidatorStub) Validate(context.Context, string) (*api.JWTClaims, error) {
-	return v.claims, v.err
+func (v productionTokenValidatorStub) ValidateAndResolvePrincipal(context.Context, string) (api.CanonicalPrincipal, error) {
+	return v.principal, v.err
 }
 
-func productionAuthorizationHandlerFixture(t *testing.T, claims *api.JWTClaims, validateErr error) (*ProductionRuntime, AuthorizeRequest) {
+func productionAuthorizationHandlerFixture(t *testing.T, principal api.CanonicalPrincipal, validateErr error) (*ProductionRuntime, AuthorizeRequest) {
 	t.Helper()
 	gateway, req := repositoryGatewayFixture(t)
+	if principal.Valid() {
+		canonicalID := principal.BindingID()
+		grant, err := gateway.Grants.GetByAgent(context.Background(), req.AgentID)
+		if err != nil {
+			t.Fatalf("load fixture grant: %v", err)
+		}
+		grant.GrantID = "repo-gateway-canonical-grant"
+		grant.AgentID = canonicalID
+		if err := gateway.Grants.Create(context.Background(), grant); err != nil {
+			t.Fatalf("create canonical fixture grant: %v", err)
+		}
+		req.AgentID = canonicalID
+		req.Action.AgentID = canonicalID
+	}
 	return &ProductionRuntime{
-		identity: productionTokenValidatorStub{claims: claims, err: validateErr},
+		identity: productionTokenValidatorStub{principal: principal, err: validateErr},
 		gateway:  gateway,
 	}, req
 }
@@ -46,8 +60,8 @@ func sendProductionAuthorizationRequest(handler http.Handler, token string, requ
 }
 
 func TestProductionAuthorizationRequiresBearerAndValidIdentity(t *testing.T) {
-	claims := &api.JWTClaims{Sub: "agent-gateway"}
-	runtime, req := productionAuthorizationHandlerFixture(t, claims, nil)
+	principal := newProductionTestPrincipal(t)
+	runtime, req := productionAuthorizationHandlerFixture(t, principal, nil)
 	handler := runtime.ProductionHandler()
 
 	if got := sendProductionAuthorizationRequest(handler, "", req).Code; got != http.StatusUnauthorized {
@@ -59,17 +73,50 @@ func TestProductionAuthorizationRequiresBearerAndValidIdentity(t *testing.T) {
 	}
 }
 
+func TestProductionAuthorizationRequiresDecisionWriteScope(t *testing.T) {
+	tests := []struct {
+		name   string
+		scopes []string
+		want   int
+	}{
+		{name: "missing scope", want: http.StatusForbidden},
+		{name: "wrong scope", scopes: []string{"naeos:control-plane:runs:read"}, want: http.StatusForbidden},
+		{name: "substring is not a scope", scopes: []string{"naeos:control-plane:decision:write-extra"}, want: http.StatusForbidden},
+		{name: "exact scope token", scopes: []string{"openid", "profile", "naeos:control-plane:decision:write"}, want: http.StatusOK},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			runtime, request := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, test.scopes...), nil)
+			response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", request)
+			if response.Code != test.want {
+				t.Fatalf("status = %d; want %d; body=%s", response.Code, test.want, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestProductionAuthorizationRejectsMissingScopeBeforeReadingBody(t *testing.T) {
+	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, "naeos:control-plane:runs:read"), nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/control-plane/decision", strings.NewReader("{not-json"))
+	request.Header.Set("Authorization", "Bearer valid")
+	response := httptest.NewRecorder()
+	runtime.ProductionHandler().ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d; want 403 before JSON parsing; body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestProductionAuthorizationRequiresPrincipalBinding(t *testing.T) {
 	reqBody := AuthorizeRequest{AgentID: "agent-gateway", Action: Action{AgentID: "agent-gateway", Capability: "artifact.read"}}
-	runtime, _ := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "other-agent"}, nil)
+	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	if got := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", reqBody).Code; got != http.StatusForbidden {
 		t.Fatalf("agent mismatch status = %d; want 403", got)
 	}
 }
 
 func TestProductionAuthorizationUsesVerifiedPrincipalAndRepositoryGateway(t *testing.T) {
-	claims := &api.JWTClaims{Sub: "agent-gateway"}
-	runtime, req := productionAuthorizationHandlerFixture(t, claims, nil)
+	principal := newProductionTestPrincipal(t, decisionWriteScope)
+	runtime, req := productionAuthorizationHandlerFixture(t, principal, nil)
 	// Caller-supplied grant/policy values are explicitly not authoritative.
 	req.Grant = &Grant{GrantID: "forged", AgentID: "attacker", Status: "active", Capabilities: []Capability{"admin"}}
 	req.Policy = &Policy{ID: "forged", Version: 999, Status: "active", AllowedCapabilities: []Capability{"admin"}}
@@ -81,7 +128,7 @@ func TestProductionAuthorizationUsesVerifiedPrincipalAndRepositoryGateway(t *tes
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if result.Status != DecisionAllow || result.AgentID != claims.Sub || result.DecisionID == "" {
+	if result.Status != DecisionAllow || result.AgentID != principal.BindingID() || result.DecisionID == "" {
 		t.Fatalf("result = %+v; want repository-backed ALLOW bound to token principal", result)
 	}
 }
@@ -102,7 +149,7 @@ func TestProductionHandlerReadinessRequiresIdentityConfiguration(t *testing.T) {
 }
 
 func TestProductionHandlerDoesNotExposeDemoRoutes(t *testing.T) {
-	runtime, _ := productionAuthorizationHandlerFixture(t, nil, nil)
+	runtime, _ := productionAuthorizationHandlerFixture(t, api.CanonicalPrincipal{}, nil)
 	handler := runtime.ProductionHandler()
 	for _, path := range []string{"/api/reset", "/api/scenarios", "/api/investor-demo"} {
 		response := httptest.NewRecorder()
@@ -114,7 +161,7 @@ func TestProductionHandlerDoesNotExposeDemoRoutes(t *testing.T) {
 }
 
 func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
-	runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "agent-gateway"}, nil)
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	req.Timestamp = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
@@ -135,7 +182,7 @@ func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
 }
 
 func TestProductionAuthorizationCapabilityDeniedByCanonicalGrant(t *testing.T) {
-	runtime, req := productionAuthorizationHandlerFixture(t, &api.JWTClaims{Sub: "agent-gateway"}, nil)
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	req.Action.Capability = "admin"
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
 	if response.Code != http.StatusForbidden {

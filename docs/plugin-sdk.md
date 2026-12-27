@@ -2,7 +2,7 @@
 
 ## Overview
 
-NAEOS plugins extend the platform by providing custom actions that can be executed during the generation pipeline or via the CLI. Plugins are Go packages that implement the `pluginhost.Plugin` interface and are compiled to WebAssembly (`GOOS=wasip1 GOARCH=wasm`) for sandboxed execution. In-process execution of native `.so` plugins is also supported via `pluginhost`.
+NAEOS plugins extend the platform by providing custom actions that can be executed during the generation pipeline or via the CLI. Plugins are Go packages that implement the `pluginhost.Plugin` interface and are compiled to WebAssembly (`GOOS=wasip1 GOARCH=wasm`) for sandboxed execution. Native `.so` plugins are a trusted-host exception: they are disabled by default and require the explicit `--allow-native` opt-in or `allow_native_plugins: true` in host configuration. Native plugins execute inside the NAEOS process and are **not** isolated by the plugin sandbox; use WASM for untrusted plugins.
 
 The quickest way to start is the scaffold generator:
 
@@ -11,6 +11,32 @@ naeos plugin init my-plugin
 ```
 
 This produces a complete WASM plugin project (`plugin.go`, `main.go` WASM entry, `naeos.yaml` manifest, tests, Makefile). See the official examples in `examples/plugins/` (`hello`, `spec-lint`, `artifact-stats`).
+
+## Important security boundary
+
+- Every action must be explicitly declared by host configuration under `action_capabilities`; undeclared actions are denied before plugin code is loaded. An empty capability list means capability-free only when the action itself is explicitly declared.
+- Native `.so` plugins are disabled by default. `--allow-native` is an explicit trust decision to run code inside the NAEOS process; it is not OS isolation. Use WASM for untrusted plugins.
+
+Host configuration example (stored in the host-managed `plugins.json`):
+
+```json
+{
+  "plugins": [
+    {
+      "name": "reporter",
+      "action_capabilities": {
+        "health": [],
+        "read-secret": ["secret.read"]
+      }
+    }
+  ],
+  "capability_grants": {
+    "reporter": ["secret.read"]
+  }
+}
+```
+
+An absent action entry is denied. An explicit empty list is a deliberate host declaration that the action requires no additional plugin capability.
 
 ## Creating a Plugin
 
@@ -74,15 +100,15 @@ This produces a complete WASM plugin project (`plugin.go`, `main.go` WASM entry,
 
 During `Initialize`, you receive a `*pluginhost.PluginContext` containing:
 
-- `ConfigDir`: directory for plugin‑specific configuration.
-- `OutputDir`: directory where generated code is written (useful for post‑processing plugins).
+- `ConfigDir`: directory for plugin-specific configuration.
+- `OutputDir`: directory where generated code is written (useful for post-processing plugins).
 - `Verbose`: flag indicating verbose logging.
 - `Config`: map of plugin configuration from `naeos.yaml` or CLI flags.
 - `Logger`: structured logger (`pluginhost.Logger`).
 - `Metrics`: metrics collector.
 - `EventBus`: event emitter for publishing custom events.
 
-## Example: golangci‑lint plugin
+## Example: golangci-lint plugin
 
 Below is a complete example plugin that adds golangci-lint configuration to generated Go projects:
 

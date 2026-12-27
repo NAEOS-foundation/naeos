@@ -18,6 +18,8 @@ import (
 
 // JWTClaims represents the claims in a JSON Web Token.
 type JWTClaims struct {
+	Issuer    string   `json:"iss,omitempty"`
+	Audience  []string `json:"aud,omitempty"`
 	Sub       string   `json:"sub"`
 	ClientID  string   `json:"client_id,omitempty"`
 	Name      string   `json:"name"`
@@ -29,9 +31,23 @@ type JWTClaims struct {
 
 	// Verified service-token metadata. These fields are populated by the
 	// asymmetric JWKS validator and are never serialized into JWT payloads.
-	Issuer    string   `json:"-"`
 	Audiences []string `json:"-"`
 	Algorithm string   `json:"-"`
+}
+
+// PrincipalID returns the JWT subject when present, falling back to client_id
+// only for legacy client-only tokens. The claims remain distinct.
+func (claims *JWTClaims) PrincipalID() string {
+	if claims == nil {
+		return ""
+	}
+	if strings.TrimSpace(claims.Sub) != "" {
+		return claims.Sub
+	}
+	if strings.TrimSpace(claims.ClientID) != "" {
+		return claims.ClientID
+	}
+	return ""
 }
 
 // JWTValidator validates and generates HS256-signed JWTs.

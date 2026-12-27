@@ -1,0 +1,33 @@
+name: Control Plane Binding Lifecycle Unit Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+      - docs/control-plane-admin-and-reconciliation-auth
+    paths:
+      - ".github/workflows/control-plane-binding-lifecycle.yml"
+      - "internal/controlplane/principal_agent_binding_lifecycle.go"
+      - "internal/controlplane/principal_agent_binding_lifecycle_test.go"
+      - "internal/controlplane/principal_agent_binding_lifecycle_security_test.go"
+      - "go.mod"
+      - "go.sum"
+
+permissions:
+  contents: read
+
+jobs:
+  binding-lifecycle-unit-tests:
+    name: Binding Lifecycle Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run lifecycle unit and security tests
+        run: go test -race -count=1 -timeout 120s -run '^TestApplyPrincipalAgentBindingLifecycle' ./internal/controlplane/
