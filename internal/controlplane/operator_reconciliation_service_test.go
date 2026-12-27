@@ -71,16 +71,16 @@ func (s *authorizedExecutionReconcilerStub) ReconcileExecutionWithIntent(
 
 func validOperatorReconciliationRequest() OperatorReconciliationRequest {
 	return OperatorReconciliationRequest{
-		Principal: f09Principal(),
-		EntitlementID: "entitlement-1",
-		DecisionID: "decision-1",
-		Binding: f09Binding(),
-		Outcome: ExecutionOutcomeCommitted,
-		Rationale: "Authoritative evidence confirms the provider outcome.",
-		EvidenceRef: "evidence://immutable/record-1",
+		Principal:      f09Principal(),
+		EntitlementID:  "entitlement-1",
+		DecisionID:     "decision-1",
+		Binding:        f09Binding(),
+		Outcome:        ExecutionOutcomeCommitted,
+		Rationale:      "Authoritative evidence confirms the provider outcome.",
+		EvidenceRef:    "evidence://immutable/record-1",
 		EvidenceSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		CorrelationID: "correlation-1",
-		CausationID: "cause-1",
+		CorrelationID:  "correlation-1",
+		CausationID:    "cause-1",
 	}
 }
 
@@ -90,13 +90,13 @@ func TestOperatorReconciliationServiceCommitsPreAuditBeforeFinalBoundary(t *test
 	entitlements := &operatorEntitlementReaderStub{entitlement: f09Entitlement(now)}
 	intents := &reconciliationIntentWriterStub{sequence: 17, order: &order}
 	reconciler := &authorizedExecutionReconcilerStub{
-		event: LedgerEvent{ID: "reconciled-1", EventType: "EXECUTION_RECONCILED"},
+		event:    LedgerEvent{ID: "reconciled-1", EventType: "EXECUTION_RECONCILED"},
 		sequence: 18,
-		order: &order,
+		order:    &order,
 	}
 	service := &OperatorReconciliationService{
 		Entitlements: entitlements, Intents: intents, Reconciler: reconciler,
-		Now: func() time.Time { return now },
+		Now:          func() time.Time { return now },
 	}
 
 	event, sequence, err := service.Reconcile(context.Background(), validOperatorReconciliationRequest())
@@ -129,7 +129,7 @@ func TestOperatorReconciliationServiceDoesNotReachMutationWhenPreAuditFails(t *t
 	}
 	service := &OperatorReconciliationService{
 		Entitlements: &operatorEntitlementReaderStub{entitlement: f09Entitlement(now)},
-		Intents: intents, Reconciler: reconciler, Now: func() time.Time { return now },
+		Intents:      intents, Reconciler: reconciler, Now:          func() time.Time { return now },
 	}
 
 	_, _, err := service.Reconcile(context.Background(), validOperatorReconciliationRequest())
@@ -148,7 +148,7 @@ func TestOperatorReconciliationServiceLeavesPreAuditWhenFinalBoundaryRejects(t *
 	reconciler := &authorizedExecutionReconcilerStub{err: finalFailure}
 	service := &OperatorReconciliationService{
 		Entitlements: &operatorEntitlementReaderStub{entitlement: f09Entitlement(now)},
-		Intents: intents, Reconciler: reconciler, Now: func() time.Time { return now },
+		Intents:      intents, Reconciler: reconciler, Now:          func() time.Time { return now },
 	}
 
 	_, _, err := service.Reconcile(context.Background(), validOperatorReconciliationRequest())
@@ -185,7 +185,7 @@ func TestOperatorReconciliationServiceFailsClosedBeforePreAudit(t *testing.T) {
 			reconciler := &authorizedExecutionReconcilerStub{event: LedgerEvent{ID: "x", EventType: "EXECUTION_RECONCILED"}, sequence: 1}
 			service := &OperatorReconciliationService{
 				Entitlements: reader, Intents: intents, Reconciler: reconciler,
-				Now: func() time.Time { return now },
+				Now:          func() time.Time { return now },
 			}
 			if _, _, err := service.Reconcile(context.Background(), request); err == nil {
 				t.Fatal("expected fail-closed rejection")
@@ -200,10 +200,10 @@ func TestOperatorReconciliationServiceFailsClosedBeforePreAudit(t *testing.T) {
 func TestOperatorReconciliationServiceRejectsInvalidStoreResults(t *testing.T) {
 	now := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name string
+		name          string
 		auditSequence int64
 		finalSequence int64
-		finalEvent LedgerEvent
+		finalEvent    LedgerEvent
 	}{
 		{name: "zero pre-audit sequence", auditSequence: 0, finalSequence: 1, finalEvent: LedgerEvent{ID: "x", EventType: "EXECUTION_RECONCILED"}},
 		{name: "zero final sequence", auditSequence: 1, finalSequence: 0, finalEvent: LedgerEvent{ID: "x", EventType: "EXECUTION_RECONCILED"}},
@@ -214,9 +214,9 @@ func TestOperatorReconciliationServiceRejectsInvalidStoreResults(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			service := &OperatorReconciliationService{
 				Entitlements: &operatorEntitlementReaderStub{entitlement: f09Entitlement(now)},
-				Intents: &reconciliationIntentWriterStub{sequence: test.auditSequence},
-				Reconciler: &authorizedExecutionReconcilerStub{event: test.finalEvent, sequence: test.finalSequence},
-				Now: func() time.Time { return now },
+				Intents:      &reconciliationIntentWriterStub{sequence: test.auditSequence},
+				Reconciler:   &authorizedExecutionReconcilerStub{event: test.finalEvent, sequence: test.finalSequence},
+				Now:          func() time.Time { return now },
 			}
 			if _, _, err := service.Reconcile(context.Background(), validOperatorReconciliationRequest()); !errors.Is(err, ErrRepositoryIntegrity) {
 				t.Fatalf("Reconcile() error = %v; want ErrRepositoryIntegrity", err)
