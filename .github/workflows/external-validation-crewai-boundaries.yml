@@ -7,7 +7,10 @@ on:
       - "scripts/external_validation_crewai_boundaries.py"
       - "scripts/crewai_compat_v2_harness.py"
       - "scripts/naeos_tool_boundary.py"
+      - "scripts/naeos_crewai_factory.py"
       - "tests/test_naeos_tool_boundary.py"
+      - "tests/test_naeos_crewai_factory.py"
+      - "tests/test_crewai_compat_v2_harness.py"
       - "tests/test_crewai_flow_tool_action_runtime.py"
       - "tests/test_crewai_response_loss_runtime.py"
       - "tests/test_crewai_react_runtime.py"
@@ -39,10 +42,13 @@ jobs:
           python -m pip install "crewai==1.15.44"
 
       - name: Compile boundary and tests
-        run: python -m compileall -q scripts/naeos_tool_boundary.py tests/test_naeos_tool_boundary.py tests/test_crewai_flow_tool_action_runtime.py tests/test_crewai_response_loss_runtime.py tests/test_crewai_openai_agents_adapter_runtime.py tests/test_crewai_langgraph_adapter_runtime.py
+        run: python -m compileall -q scripts/naeos_tool_boundary.py scripts/naeos_crewai_factory.py tests/test_naeos_tool_boundary.py tests/test_naeos_crewai_factory.py tests/test_crewai_compat_v2_harness.py tests/test_crewai_flow_tool_action_runtime.py tests/test_crewai_response_loss_runtime.py tests/test_crewai_openai_agents_adapter_runtime.py tests/test_crewai_langgraph_adapter_runtime.py
 
       - name: Run fail-closed boundary tests
-        run: python -m unittest tests.test_naeos_tool_boundary -v
+        run: python -m unittest tests.test_naeos_tool_boundary tests.test_naeos_crewai_factory -v
+
+      - name: Run v2 decision lifecycle and reconciliation tests
+        run: python -m unittest tests.test_crewai_compat_v2_harness -v
 
   crewai-policy-boundaries:
     name: CrewAI mutation + freshness runtime evidence
@@ -84,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -125,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -166,7 +172,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -207,7 +213,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -248,7 +254,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
@@ -289,7 +295,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crewai-version: ["1.15.16", "1.15.44"]
+        crewai-version: ["1.15.16", "1.15.44", "1.15.54"]
     steps:
       - name: Checkout NAEOS
         uses: actions/checkout@v7
