@@ -6,6 +6,9 @@ on:
 permissions:
   contents: write
   packages: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 jobs:
   release:
     if: github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')
@@ -23,9 +26,57 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de
+      - name: Publish versioned OCI image
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de
         with:
-          version: latest
+          version: v2.20.7
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve immutable OCI digest
+        id: image
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          image="ghcr.io/naeos-foundation/naeos:${version}-amd64"
+          digest="$(go run github.com/google/go-containerregistry/cmd/crane@v0.22.1 digest "$image")"
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Registry returned an invalid OCI digest: $digest"
+            exit 1
+          fi
+          echo "name=ghcr.io/naeos-foundation/naeos" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "tag=${version}-amd64" >> "$GITHUB_OUTPUT"
+          echo "image_ref=ghcr.io/naeos-foundation/naeos@$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Published NAEOS OCI image"
+            echo
+            echo "- Release tag: `$RELEASE_TAG`"
+            echo "- Immutable reference: `ghcr.io/naeos-foundation/naeos@$digest`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate OCI image SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: ghcr.io/naeos-foundation/naeos:${{ steps.image.outputs.tag }}
+          output-file: naeos-image.spdx.json
+          format: spdx-json
+          syft-version: v1.58.0
+          artifact-name: naeos-image-sbom
+          upload-artifact: true
+          upload-release-assets: false
+      - name: Attest OCI image provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+      - name: Attest OCI image SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          sbom-path: naeos-image.spdx.json
+          push-to-registry: true

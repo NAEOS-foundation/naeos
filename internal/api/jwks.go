@@ -6,7 +6,6 @@ package api
 import (
 	"context"
 	"crypto"
-	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rsa"
@@ -331,20 +330,15 @@ func (v *JWKSValidator) key(ctx context.Context, kid string) (crypto.PublicKey, 
 			if errX != nil || errY != nil || len(xBytes) != 32 || len(yBytes) != 32 {
 				continue
 			}
-			// crypto/ecdh validates that the encoded point is on the P-256 curve.
 			encodedPoint := make([]byte, 1+len(xBytes)+len(yBytes))
 			encodedPoint[0] = 4 // SEC 1 uncompressed point encoding.
 			copy(encodedPoint[1:1+len(xBytes)], xBytes)
 			copy(encodedPoint[1+len(xBytes):], yBytes)
-			_, err := ecdh.P256().NewPublicKey(encodedPoint)
+			publicKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), encodedPoint)
 			if err != nil {
 				continue
 			}
-			keys[item.Kid] = &ecdsa.PublicKey{
-				Curve: elliptic.P256(),
-				X:     new(big.Int).SetBytes(xBytes),
-				Y:     new(big.Int).SetBytes(yBytes),
-			}
+			keys[item.Kid] = publicKey
 		}
 	}
 	if len(keys) == 0 {
