@@ -4,6 +4,8 @@
 package controlplane
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"time"
 )
@@ -29,7 +31,13 @@ type DecisionGateway struct {
 }
 
 func controlPlaneID(prefix string) string {
-	return fmt.Sprintf("%s-%d", prefix, time.Now().UTC().UnixNano())
+	var entropy [16]byte
+	if _, err := rand.Read(entropy[:]); err != nil {
+		// An identifier collision can corrupt idempotency and audit invariants.
+		// Fail closed rather than falling back to a timestamp-derived value.
+		panic(fmt.Sprintf("generate control-plane identifier: %v", err))
+	}
+	return fmt.Sprintf("%s-%s", prefix, hex.EncodeToString(entropy[:]))
 }
 
 // NewDecisionGateway creates a new execution gateway using the provided evaluator and ledger.
