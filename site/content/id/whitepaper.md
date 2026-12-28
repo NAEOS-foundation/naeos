@@ -63,7 +63,7 @@ Membangun platform engineering open-source yang memungkinkan developer dan organ
 2. Menyediakan pipeline kompilasi yang deterministik, tervalidasi, dan dapat diaudit.
 3. Menjembatani kesenjangan antara governance, spesifikasi, dan eksekusi melalui policy yang dapat dieksekusi.
 4. Membangun jembatan universal menuju seluruh AI coding agent tanpa vendor lock-in.
-5. Memberikan **voucher kedaulatan teknologi**: platform yang netral vendor, netral bahasa, dan netral cloud.
+5. Mewujudkan **kedaulatan teknologi**: platform yang netral vendor, netral bahasa, dan netral cloud.
 
 ---
 

@@ -1,0 +1,77 @@
+name: Kenari Connectivity Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kenari-connectivity-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  connectivity:
+    name: Verify Kenari API credentials and model endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check API key and call models endpoint
+        env:
+          KENARI_API_KEY: ${{ secrets.KENARI_API_KEY }}
+          KENARI_BASE_URL: https://kenari.id/v1
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          api_key = os.environ.get("KENARI_API_KEY", "")
+          if not api_key.strip():
+              print("FAIL: GitHub Actions secret KENARI_API_KEY is missing or empty.")
+              sys.exit(1)
+
+          base_url = os.environ.get("KENARI_BASE_URL", "https://kenari.id/v1").rstrip("/")
+          parsed = urllib.parse.urlparse(base_url)
+          if parsed.scheme != "https" or not (
+              parsed.hostname == "kenari.id" or
+              (parsed.hostname or "").endswith(".kenari.id")
+          ):
+              print("FAIL: KENARI_BASE_URL must use HTTPS on kenari.id.")
+              sys.exit(1)
+
+          request = urllib.request.Request(
+              base_url + "/models",
+              headers={
+                  "Authorization": "Bearer " + api_key,
+                  "Accept": "application/json",
+                  "User-Agent": "NAEOS-Kenari-Connectivity-Test",
+              },
+              method="GET",
+          )
+
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  status = response.status
+                  payload = json.loads(response.read(2 * 1024 * 1024))
+          except urllib.error.HTTPError as exc:
+              print(f"FAIL: Kenari returned HTTP {exc.code}. Response body suppressed.")
+              sys.exit(1)
+          except urllib.error.URLError:
+              print("FAIL: Could not reach Kenari API endpoint (network/TLS/DNS error).")
+              sys.exit(1)
+          except (TimeoutError, json.JSONDecodeError, ValueError):
+              print("FAIL: Request timed out or Kenari returned invalid JSON.")
+              sys.exit(1)
+
+          models = payload.get("data") if isinstance(payload, dict) else None
+          if status != 200 or not isinstance(models, list):
+              print("FAIL: Unexpected models response schema.")
+              sys.exit(1)
+
+          print(f"PASS: Kenari API reachable (HTTP {status}); model entries returned: {len(models)}.")
+          print("Credential value and response body were not logged.")
+          PY

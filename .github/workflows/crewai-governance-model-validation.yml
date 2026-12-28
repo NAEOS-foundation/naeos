@@ -1,0 +1,32 @@
+name: CrewAI Governance Model Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/validation_crewai_governance_case_v1.py'
+      - 'docs/VALIDATION-CASE-CREWAI-GOVERNANCE-V1.md'
+      - '.github/workflows/crewai-governance-model-validation.yml'
+  push:
+    branches:
+      - 'validation/crewai-governance-case-v1-dco'
+    paths:
+      - 'scripts/validation_crewai_governance_case_v1.py'
+      - 'docs/VALIDATION-CASE-CREWAI-GOVERNANCE-V1.md'
+      - '.github/workflows/crewai-governance-model-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  model-validation:
+    name: CrewAI Governance Model Harness (stdlib)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Execute model-level conformance harness
+        run: python3 scripts/validation_crewai_governance_case_v1.py

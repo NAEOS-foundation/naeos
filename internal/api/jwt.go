@@ -26,6 +26,12 @@ type JWTClaims struct {
 	NotBefore int64    `json:"nbf,omitempty"`
 	Scope     string   `json:"scope,omitempty"`
 	Scopes    []string `json:"scopes,omitempty"`
+
+	// Verified service-token metadata. These fields are populated by the
+	// asymmetric JWKS validator and are never serialized into JWT payloads.
+	Issuer    string   `json:"-"`
+	Audiences []string `json:"-"`
+	Algorithm string   `json:"-"`
 }
 
 // JWTValidator validates and generates HS256-signed JWTs.
