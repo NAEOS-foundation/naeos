@@ -26,12 +26,13 @@ var (
 // identity adapter. Values must come from verified token/profile resolution,
 // never from request fields. Empty ClientID is preserved as a meaningful value.
 type CanonicalPrincipalKey struct {
-	Issuer         string
-	Audience       string
-	TokenProfileID string
-	PrincipalKind  string
-	SubjectID      string
-	ClientID       string
+	Issuer              string
+	Audience            string
+	TokenProfileID      string
+	TokenProfileVersion uint64
+	PrincipalKind       string
+	SubjectID           string
+	ClientID            string
 }
 
 // Validate requires the fields needed to distinguish a verified principal.
@@ -39,7 +40,7 @@ type CanonicalPrincipalKey struct {
 func (p CanonicalPrincipalKey) Validate() error {
 	if strings.TrimSpace(p.Issuer) == "" ||
 		strings.TrimSpace(p.Audience) == "" ||
-		strings.TrimSpace(p.TokenProfileID) == "" ||
+		strings.TrimSpace(p.TokenProfileID) == "" || p.TokenProfileVersion == 0 ||
 		strings.TrimSpace(p.PrincipalKind) == "" ||
 		strings.TrimSpace(p.SubjectID) == "" {
 		return fmt.Errorf("%w: canonical principal key is incomplete", ErrOperatorAuthorityInvalid)
