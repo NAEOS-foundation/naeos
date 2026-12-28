@@ -27,6 +27,7 @@ func TestProductionHealthHandlerIsNarrowAndFailClosed(t *testing.T) {
 
 	for _, path := range []string{
 		"/api/control-plane/decision",
+		"/api/control-plane/executions/exec-1/reconcile",
 		"/api/investor-demo",
 		"/api/scenarios",
 		"/api/reset",

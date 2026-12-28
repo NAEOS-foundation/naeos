@@ -34,6 +34,11 @@
       "criticality": "low",
       "reviewer": "Pending independent NAEOS maintainer review",
       "review_reference": "https://pkg.go.dev/go.yaml.in/yaml/v3",
+      "policy_version": "1.0.0",
+      "schema_version": "1.0.0"
+    },
+    {
+      "ecosystem": "go",
       "name": "github.com/nats-io/nats.go",
       "version": "v1.55.0",
       "upstream_source": "https://github.com/nats-io/nats.go",
