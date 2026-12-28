@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -59,7 +60,7 @@ func newControlPlaneServeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the production Control Plane with JWKS authentication and repository authorization",
-		Long:  "Require NAEOS_CONTROLPLANE_DATABASE_URL, NAEOS_CONTROLPLANE_ENVIRONMENT, and NAEOS_CONTROLPLANE_ISSUER, NAEOS_CONTROLPLANE_AUDIENCE, and NAEOS_CONTROLPLANE_JWKS_URL. Verify the database project target, initialize PostgreSQL, and fetch the JWKS keyset before binding the HTTP listener.",
+		Long:  "Require the database environment and a profile ID/version selected from the embedded, version-controlled token registry. Verify the database project target, initialize PostgreSQL, and fetch the profile-pinned JWKS keyset before binding the HTTP listener.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
@@ -78,10 +79,13 @@ func newControlPlaneServeCommand() *cobra.Command {
 			}
 			defer runtime.Close()
 
+			profileVersion, parseErr := strconv.ParseUint(os.Getenv("NAEOS_CONTROLPLANE_TOKEN_PROFILE_VERSION"), 10, 64)
+			if parseErr != nil || profileVersion == 0 {
+				return errors.New("NAEOS_CONTROLPLANE_TOKEN_PROFILE_VERSION must be a positive integer")
+			}
 			identity := controlplane.ProductionIdentityConfig{
-				Issuer:   os.Getenv("NAEOS_CONTROLPLANE_ISSUER"),
-				Audience: os.Getenv("NAEOS_CONTROLPLANE_AUDIENCE"),
-				JWKSURL:  os.Getenv("NAEOS_CONTROLPLANE_JWKS_URL"),
+				ProfileID:      os.Getenv("NAEOS_CONTROLPLANE_TOKEN_PROFILE_ID"),
+				ProfileVersion: profileVersion,
 			}
 			if err := runtime.ConfigureIdentity(identity); err != nil {
 				return fmt.Errorf("control plane identity initialization failed: %w", err)
