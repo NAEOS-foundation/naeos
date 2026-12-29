@@ -1,0 +1,22 @@
+{
+  "schema_version": "a.v1",
+  "tenant": "tenant-7",
+  "actor": {"iss": "https://issuer.example", "sub": "svc-agent-4"},
+  "action": {
+    "name": "document.publish",
+    "resource": "docs/42",
+    "params_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "postcondition": "state=PUBLISHED"
+  },
+  "execution": "exec-100",
+  "attempt": "attempt-1",
+  "request_id": "provider-request-001",
+  "receipt": {
+    "id": "event-a-001",
+    "object": "docs/42",
+    "account": "account-a",
+    "sequence": "104",
+    "occurred_at": "2026-12-06T09:59:00Z",
+    "observed_at": "2026-12-06T09:59:30Z"
+  }
+}

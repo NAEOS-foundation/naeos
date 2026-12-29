@@ -1,0 +1,24 @@
+{
+  "schema_version": "b.v3",
+  "scope_id": "tenant-7",
+  "principal": {"authority": "https://issuer.example", "principal_id": "svc-agent-4"},
+  "mutation": {
+    "verb": "document.publish",
+    "uri": "docs/42",
+    "input_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "result_state": "state=PUBLISHED"
+  },
+  "correlation": {
+    "execution_ref": "exec-100",
+    "attempt_ref": "attempt-1",
+    "request_ref": "provider-request-002"
+  },
+  "event": {
+    "event_key": "event-b-987",
+    "resource_key": "docs/42",
+    "account_key": "account-b",
+    "version": "v7",
+    "time": "2026-12-06T09:59:00Z",
+    "seen": "2026-12-06T09:59:30Z"
+  }
+}
