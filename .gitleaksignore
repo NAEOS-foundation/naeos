@@ -3,3 +3,5 @@
 # See policy/NAEOS-POL-003.md secrets hygiene policy.
 internal/security/security_test.go:generic-api-key:204
 tools/discord-bot/config.example.env:generic-api-key:12
+bbadcdddfa8ac33f3d7949a4947dde8dfc1ec9ea:tools/discord-bot/config.example.env:generic-api-key:11
+a50d12320c9cbf4ab1541f3d8c360d1011dd7bcf:internal/security/security_test.go:generic-api-key:199
