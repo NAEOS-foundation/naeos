@@ -1,6 +1,6 @@
 ---
-title: NAEOS — Sistem Rekayasa Platform Deklaratif
-description: Ubah spesifikasi YAML/JSON menjadi struktur proyek multi-bahasa yang tervalidasi dengan ketelusuran penuh dari niat hingga implementasi.
+title: NAEOS — Engineering Control Plane untuk AI Coding Agents
+description: Engineering control plane open-source untuk AI coding agents, dengan specification, policy, authorization, controlled execution, durable evidence, dan independent verification.
 ---
 
 <!-- Content is rendered via layouts/index.html -->

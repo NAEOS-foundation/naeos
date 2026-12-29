@@ -1,9 +1,9 @@
 ---
 title: Feature Comparison
-description: How NAEOS compares to other project generation and scaffolding tools.
+description: How NAEOS compares as an engineering control plane and specification-first platform for AI coding workflows.
 ---
 
-NAEOS is not only a code generator. It is a declarative engineering platform with a pipeline, AI compiler, governance hooks, and multi-language support. Here is a practical comparison with similar tools.
+NAEOS is an open-source engineering control plane for AI coding agents and retains specification-first engineering capabilities. The comparison below covers repository-level features; it does not imply that every feature is production-wired, enabled in every deployment, or independently audited.
 
 ## Comparison Table
 
@@ -165,7 +165,7 @@ NAEOS builds the **NEIR model** — a canonical intermediate representation of y
 
 ### AI-Native Design
 
-AI context generation is a first-class feature, not an afterthought. NAEOS compiles NEIR into instruction sets for seven documented AI platforms. The comparison focuses on the capabilities documented for each tool.
+AI context generation is a first-class feature, not an afterthought. NAEOS has repository adapters for seven documented AI coding targets. Generated artifacts and integration depth vary by target. The comparison focuses on the capabilities documented for each tool.
 
 ### Built for Teams
 

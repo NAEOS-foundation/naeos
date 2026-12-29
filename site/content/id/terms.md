@@ -3,7 +3,7 @@ title: Ketentuan Layanan
 description: Ketentuan dan syarat penggunaan NAEOS.
 ---
 
-_Terakhir diperbarui: 16 Agustus 2026_
+_Terakhir diperbarui: 11 Desember 2026_
 
 Ketentuan Layanan ("Ketentuan") ini mengatur akses dan penggunaan Anda atas
 situs web, dokumentasi, dan perangkat lunak open-source NAEOS. Dengan
@@ -12,7 +12,7 @@ gunakan NAEOS.
 
 ## 1. Perangkat Lunak
 
-NAEOS adalah platform rekayasa deklaratif open-source yang dirilis di bawah
+NAEOS adalah engineering control plane open-source untuk AI coding agents yang tetap memiliki capability specification-first engineering. NAEOS dirilis di bawah
 **Lisensi Apache, Versi 2.0**. Anda boleh menggunakan, menyalin, memodifikasi,
 dan mendistribusikan perangkat lunak sesuai dengan ketentuan lisensi tersebut.
 Lisensi ini lebih diutamakan daripada ketentuan lain pada halaman ini untuk

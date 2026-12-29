@@ -1,6 +1,6 @@
 ---
 title: "Whitepaper NAEOS"
-description: "Whitepaper resmi NAEOS — engineering control plane open-source untuk AI coding agents, dengan policy, authorization, execution, evidence, dan independent verification yang eksplisit."
+description: "Public draft whitepaper NAEOS — engineering control plane open-source untuk AI coding agents, dengan policy, authorization, execution, evidence, dan independent verification yang eksplisit."
 ---
 
 **Nusantara AI Engineering Operating System**
@@ -14,6 +14,7 @@ description: "Whitepaper resmi NAEOS — engineering control plane open-source u
 | **Lisensi Proyek** | Apache License 2.0 |
 | **Repositori** | github.com/NAEOS-foundation/naeos |
 | **Versi Platform** | v3.7.1 (versi rilis saat ini) |
+| **Milestone Engineering** | P1.11 — Independent Verifier CLI (DONE) |
 
 ---
 
@@ -181,10 +182,10 @@ flowchart TB
     W --> OUT["Output: Code, Configs, Docs, AI Context, Artifacts"]
 ```
 
-Pipeline didukung oleh infrastruktur production-grade:
+Repository juga memiliki capability engineering pendukung. Ketersediaan dan jaminan operasionalnya bergantung pada komponen serta konfigurasi deployment yang dipilih:
 
 - **Stage caching v2** — cache per-tahap berbasis hash SHA-256 NEIR; hit rate dapat diinspeksi via `--profile`.
-- **Generasi paralel** — multi-adapter berjalan konkuren (3 adapter ±1.4ms vs ±3ms sekuensial).
+- **Generasi paralel** — eksekusi adapter secara konkuren didukung; performa aktual bergantung pada workload dan environment.
 - **Profiling & memprofiler** — timing/memori per tahap, heap diffing, dan deteksi kebocoran memori.
 - **Middleware pipeline** — rantai yang dapat disusun (log, metrics, auth, cache).
 - **Event sourcing & observability** — snapshot eksekusi, telemetry tracing, dan WebSocket live updates.
@@ -239,7 +240,7 @@ Versi 2.0 mendukung **modul kondisional** (field `Condition`), **profil lingkung
 
 ### 5.2 NEIR — NAEOS Engineering Intermediate Representation
 
-NEIR adalah **model engineering terpusat** yang mewakili seluruh sistem. NEIR bukan sekadar AST — ia adalah kanonik yang mencakup 14 domain:
+NEIR adalah **model engineering terpusat** yang mewakili sistem. NEIR bukan sekadar AST — model yang terdokumentasi mencakup 15 domain:
 
 `project, architecture, domain, module, component, service, API, storage, infrastructure, security, AI, documentation, deployment, testing, metadata`
 
@@ -358,7 +359,7 @@ Ditambah:
 ### 5.6 Tata Kelola & Kepatuhan
 
 **Policy & Governance:**
-- Policy Evaluator — 7 operator, 5 aturan bawaan
+- Policy Evaluator — 8 named operator ditambah sintaks equality legacy key:value; 5 aturan bawaan
 - Artifact Review — pemeriksaan artefak terhadap aturan governance
 - Audit Trail — jejak keputusan yang dapat ditelusuri
 - RBAC hierarkis — role admin/developer/viewer dengan parent chain dan deny rules; 4 template kepatuhan (auditor, SOC2, GDPR, HIPAA)
@@ -366,13 +367,15 @@ Ditambah:
 **Keamanan enterprise:**
 - **SSO** — OIDC (discovery, JWKS RSA verification, auth code flow), SAML 2.0, LDAP (TCP/TLS, ASN.1 BER)
 - **Audit berantai** — HashedAuditor (SHA-256 chain dengan verifikasi tamper), EncryptedAuditor (AES-256-GCM), export cloud (AWS SigV4, GCS HMAC, Azure SharedKey)
-- **Compliance frameworks** — SOC 2 (8 kontrol CC1.1–CC8.1), HIPAA (11 kontrol 164.308–164.312), GDPR (8 artikel), dengan `GenerateReport()` dan CLI `naeos compliance`
+- **Compliance frameworks** — SOC 2 (8 kontrol CC1.1–CC8.1), HIPAA (11 kontrol 164.308–164.312), GDPR (8 artikel), dengan `GenerateReport()` dan CLI `naeos compliance`. Template dan report ini adalah alat bantu engineering; bukan sertifikasi atau penetapan kepatuhan regulasi.
 
 **Keamanan teknis:**
 - Rate limiting API key, body size limits, CORS whitelist, X-Request-ID propagation
 - Plugin WASM sandbox dengan verifikasi tanda tangan SHA-256
 - OAuth2 nyata (Google, GitHub), OIDC discovery + JWKS
 - Typed error system dengan 15 kode error + sentinel errors
+
+Capability ini berada pada level repository. Keberadaannya tidak berarti setiap fitur aktif, terhubung ke public control plane, di-deploy ke produksi, atau telah diaudit secara independen.
 
 ### 5.7 Ekosistem Marketplace
 
@@ -390,13 +393,13 @@ Plugin dapat dieksekusi dengan aman melalui **sandbox JSON-over-stdin/stdout** d
 
 | Dimensi | Approach Konvensional | NAEOS |
 |---------|----------------------|-------|
-| Sumber kebenaran | Banyak (kode, docs, wiki, chat) | Satu: spesifikasi deklaratif |
-| Kode & spec | Drift seiring waktu | Diturunkan bersama dari spec, selalu selaras |
-| Konteks AI | File manual per tool, mudah usang | Dikompilasi dari NEIR untuk 6 tools sekaligus |
-| Governance | Dokumen statis, tidak dieksekusi | Konstitusi → Rule Engine → Validator, ditegakkan otomatis |
-| Traceability | Manual, tidak lengkap | Otomatis: requirement → deployment |
-| Kepatuhan | Audit manual, mahal | Report otomatis (SOC 2/HIPAA/GDPR) + audit chain verifiable |
-| Perluasan | Fork atau tooling terpisah | Plugin WASM, profile, template marketplace resmi |
+| Sumber kebenaran | Banyak (kode, docs, wiki, chat) | Specification dan NEIR menyediakan model bersama untuk workflow yang didukung |
+| Kode & spec | Drift seiring waktu | Validation dan generated artifacts dapat mengurangi bentuk drift tertentu; review tetap diperlukan |
+| Konteks AI | File manual per tool, mudah usang | Artefak konteks dapat dihasilkan untuk format agent yang didukung |
+| Governance | Dokumen statis, tidak dieksekusi | Komponen policy dan validation menegakkan aturan terpilih yang dikonfigurasi |
+| Traceability | Manual, tidak lengkap | Run/evidence record dari repository menghubungkan input dan output tertentu |
+| Kepatuhan | Audit manual, mahal | Helper pelaporan dan audit record; bukan sertifikasi atau attestasi kepatuhan |
+| Perluasan | Fork atau tooling terpisah | Capability plugin, profile, dan template tersedia; tingkat kematangan dan cakupan deployment bervariasi |
 
 ---
 
@@ -404,26 +407,26 @@ Plugin dapat dieksekusi dengan aman melalui **sandbox JSON-over-stdin/stdout** d
 
 ### Rilis yang telah dicapai
 
-- **v0.x** — Fondasi: parser, NEIR, pipeline, CLI, compiler 6 adapter, cloud (AWS/GCP/Azure), AI integration, distributed task execution, event sourcing
-- **v1.x** — Stabilitas: database layer (PostgreSQL/MySQL/SQLite), 999 lint issues resolved, production hardening, prompt library, observability dashboard
-- **v2.x** — Platform: Supabase integration, NEIR v2.0 (conditional modules, env profiles), RBAC hierarkis, OAuth2/OIDC, SSO (SAML 2.0, LDAP), compliance frameworks, audit hashed chain + encrypted, stage caching, LSP, VS Code extension, distributed real builds, pipeline/memory profiling
-- **v3.0.0** — Rilis ekosistem: 20+ fitur baru, changelog, migration guide, deprecation notices
-- **v3.1.0** — Rilis performa: pipeline caching pada `naeos run`, profiling tingkat run (`--profile`/`--pprof`), pola arsitektur (monolithic/microservices/serverless), penguatan plugin WASM
-- **v3.2.0** — Rilis operasional: daemon produksi `naeos serve` (TLS, graceful shutdown, systemd), policy registry + control plane, runtime execution gateway, immutable evidence store, verifikasi independen, MCP resources/prompts/completions/ping
-- **v3.3.0** — Rilis supply-chain: SBOM (CycloneDX), penandatanganan artefak Ed25519, SBOM verifier
-- **v3.5.0** — Rilis observability & control plane: tracing OTLP, alerting SLO, ekspor SIEM (CEF/NDJSON), dan control plane demo investor
-- **v3.6.0** — Rilis unified control plane: otorisasi, approval, dan evidence anti-tamper yang dapat dipakai ulang di demo investor, serta penguatan supply-chain (gitleaks, NOTICE/SBOM di rilis, penegakan DCO)
-- **v3.4.0** — Rilis deployment: scaffolding Helm chart, bundle air-gapped, config providers (env/file/K8s secret/Vault)
+- **v0.x** — Fondasi: parser, NEIR, pipeline, CLI, compiler multi-adapter, integrasi AI, dan komponen cloud.
+- **v1.x** — Stabilitas: database layer, hardening, prompt library, dan observability dashboard.
+- **v2.x** — Platform: Supabase integration, NEIR v2.0, RBAC hierarkis, OAuth2/OIDC, SSO (SAML 2.0, LDAP), compliance frameworks, audit chain, LSP, VS Code extension, distributed builds, dan pipeline profiling.
+- **v3.0.0** — Rilis ekosistem: fitur baru, changelog, migration guide, dan deprecation notices.
+- **v3.1.0** — Rilis performa: pipeline caching, run-level profiling, pola arsitektur, dan penguatan plugin WASM.
+- **v3.2.0** — Rilis operasional: daemon `naeos serve`, policy registry, control plane, runtime execution gateway, evidence store, independent verification, dan MCP capabilities.
+- **v3.3.0** — Rilis supply-chain: SBOM CycloneDX, penandatanganan artefak Ed25519, dan SBOM verifier.
+- **v3.4.0** — Rilis deployment: scaffolding Helm chart, bundle air-gapped, dan config providers.
+- **v3.5.0** — Rilis observability & control plane: tracing OTLP, alerting SLO, ekspor SIEM, dan investor-demo control plane.
+- **v3.6.0** — Rilis unified control plane: authorization, approval, evidence tamper-evident pada investor demo, serta penguatan supply-chain.
+- **v3.7.1** — External-adoption hardening: execution-gateway conformance, durable replay protection, request-bound evidence, WASM containment conformance, dan REST API v2 hardening.
 
-### Metrik kesehatan platform (saat ini)
+### Cakupan proof publik saat ini
 
-| Metrik | Nilai |
-|--------|-------|
-| Test coverage | ~87% (target ≥85%) |
-| Lint pass rate | 100% (linters, termasuk gosec & errorlint) |
-| CLI commands | 200+ (284 halaman dokumentasi CLI) |
-| Test coverage CLI | ~80.8% (target 100%) |
-| Package coverage ≥80% | 13+ (watch, rollback, cicd, distributed, gateway, websocket, configschema, monitoring, configreload, database, auth, supabase, dan lainnya) |
+Proof publik harus dibaca dalam batas eksplisit berikut:
+
+- **Public Control Plane:** website memanggil API investor-demo yang ada untuk mengevaluasi authorization request dan mencatat decision. Endpoint yang didemonstrasikan tidak menjalankan side effect dan tidak mengeksekusi aksi produksi. Composition root yang dideploy tetap service demo/investor-demo, bukan production Control Plane runtime.
+- **Golden Path:** workflow CLI lokal yang reproducible dari specification, NEIR, validation, policy rejection, AI context, authorized generation, artifacts, hingga traceable run evidence.
+- **Independent verification:** P1.11 memverifikasi serialized canonical `EvidenceBundle` dalam mode read-only. Proses ini tidak menjalankan ulang policy atau mengeksekusi action.
+- Proof tersebut tidak membuktikan production readiness, customer adoption, certification, blanket compliance SOC 2/HIPAA/GDPR, atau keamanan setiap integrasi AI-agent/provider.
 
 ### Strategi eksekusi saat ini
 
@@ -437,46 +440,45 @@ Proyek memprioritaskan proof dan adoption sebelum feature expansion berikutnya:
 
 Tahapan ini adalah execution stages, bukan software release versions. Lihat [ROADMAP.md](ROADMAP.md) untuk roadmap eksekusi publik saat ini.
 
----
-
 ## 8. Model Lisensi & Tata Kelola Proyek
 
 - **Lisensi**: Apache License 2.0 — bebas digunakan, dimodifikasi, dan didistribusikan; komersial dan internal diizinkan dengan atribusi.
 - **Governance dokumen**: seluruh standar mengikuti alur NES (NAEOS Engineering Specification), ADR (Architecture Decision Record), dan RFC dengan review wajib.
-- **CI/CD**: tiap PR wajib lint + test + coverage check; penurunan coverage memblokir merge; setiap API/fitur baru wajib menyertakan dokumentasi.
+- **CI/CD**: GitHub Actions menyediakan pemeriksaan repository untuk test, dokumentasi, keamanan, dan sign-off kontribusi. Pemeriksaan yang diwajibkan untuk merge bergantung pada konfigurasi branch protection/ruleset.
 - **Rilis**: GoReleaser multi-platform (linux/darwin/windows × amd64/arm64) + Docker image multi-arch + blog post otomatis (EN/ID) per rilis.
 
 ---
 
-## 9. Kasus Penggunaan
+## 9. Kasus Penggunaan yang Ditujukan (Ilustratif)
 
-| Skenario | Nilai yang diperoleh |
-|----------|---------------------|
-| **Startup multi-bahasa** | Satu spec menghasilkan kode Go + TypeScript + infra, mengurangi 70% boilerplate |
-| **Organisasi teregulasi** (fintech/healthcare/gov) | Policy enforcement otomatis + laporan SOC 2/HIPAA/GDPR + audit chain tamper-evident |
-| **Tim yang mengadopsi AI coding agents** | Konteks AI dikompilasi untuk 6 tools dari satu sumber — tidak ada lagi file yang usang |
-| **Perusahaan multi-cloud** | Terraform HCL untuk AWS/GCP/Azure dari NEIR; profil industri menstandarkan arsitektur |
-| **Platform besar yang berevolusi** | Diff struktural NEIR, migration engine v0.1→v0.3, rollback, dan repair spec |
-| **Tim yang ingin menjamin kualitas** | Validation komprehensif (circular deps, port conflicts), fuzz testing, benchmark terstandarisasi |
-
----
+| Skenario | Potensi Nilai |
+|----------|---------------|
+| **Tim multi-bahasa** | Menggunakan model spesifikasi bersama untuk menghasilkan kode, konfigurasi, dan AI context pada adapter yang tersedia; cakupan aktual bergantung pada konfigurasi adapter. |
+| **Tim yang mengadopsi AI coding agents** | Menghasilkan konteks untuk agent dan mengevaluasi batas policy/authorization; integrasi memerlukan validasi per adapter. |
+| **Organisasi dengan kebutuhan governance** | Mengevaluasi policy evaluation, audit records, dan helper pelaporan compliance; tidak menyatakan sertifikasi atau attestasi kepatuhan. |
+| **Proyek multi-cloud** | Mengevaluasi artefak infrastruktur jika adapter dan template provider terkait tersedia. |
+| **Platform yang terus berkembang** | Melacak perubahan specification/NEIR tertentu melalui tooling repository; tingkat kematangan berbeda antar-subsystem. |
+| **Tim yang menegakkan kualitas** | Menggunakan validation dan test workflow yang terdokumentasi; tidak ada jaminan correctness menyeluruh. |
 
 ## 10. Risiko & Pertimbangan Adopsi
 
-- **Kematangan ekosistem plugin** — Saat ini 0 plugin komunitas; target 5+ (Q1 2027) dan 20+ (Q3 2027). Mitigasi: plugin SDK, template generator, dan registry publik telah tersedia.
-- **Kurva belajar spec language** — Diimbangi oleh LSP, TUI wizard, dan 57 dokumen spesifikasi NES.
-- **Tantangan determinisme AI** — Konstitusi Pasal V dan VIII memastikan AI hanya membantu di dalam pipeline yang deterministik; manusia tetap memegang keputusan rilis.
-
----
+- **Cakupan integrasi** — Cakupan adapter dan provider harus divalidasi untuk setiap target runtime dan deployment.
+- **Kematangan operasional** — Public demo dan Golden Path lokal adalah proof dengan batas tertentu. Penggunaan produksi memerlukan gate terpisah untuk persistence, security, observability, recovery, dan deployment.
+- **Interpretasi compliance** — Template dan helper pelaporan bukan sertifikasi, opini audit, atau bukti kepatuhan hukum/regulasi.
+- **Kematangan ekosistem** — Marketplace dan plugin perlu dievaluasi berdasarkan artefak yang benar-benar tersedia dan status pemeliharaannya; whitepaper ini tidak mengklaim angka adopsi komunitas.
+- **Kurva belajar spesifikasi** — Tim perlu memahami model spesifikasi dan batas artefak yang dihasilkan.
+- **Nondeterminisme AI** — AI tetap merupakan komponen pendukung; policy, authorization, verification, dan akuntabilitas manusia atas rilis harus tetap eksplisit.
 
 ## 11. Kesimpulan
 
-NAEOS menawarkan jawaban struktural atas fragmentasi software engineering modern: sebuah platform yang menegakkan **spesifikasi sebagai sumber kebenaran**, **konstitusi sebagai hukum dasar**, **NEIR sebagai model terpusat**, dan **AI sebagai mitra yang terkurasi** — bukan sebagai pengganti penilaian manusia.
+NAEOS menghubungkan specification-first engineering dengan batas governance dan execution yang eksplisit untuk AI coding agents. Policy dan authorization menentukan tindakan yang boleh dilanjutkan; runtime dan observation menjelaskan apa yang terjadi; durable evidence dan independent verification membuat hasilnya dapat diperiksa.
 
-Dengan lisensi Apache 2.0, arsitektur netral vendor, dan ekosistem yang terus berkembang, NAEOS mengundang organisasi dan komunitas untuk ikut membangun masa depan engineering yang lebih disiplin, dapat ditelusuri, dan dapat direproduksi — di mana Anda mendeskripsikan sistem **sekali**, dan membangunnya **di mana saja**.
+Proyek masih dalam pengembangan aktif. Klaim publik dibatasi pada proof path yang terdokumentasi dan dapat direproduksi serta capability yang terkait dengan versi rilis tertentu. Production readiness, kepatuhan regulasi, adopsi pelanggan, dan cakupan universal seluruh provider memerlukan evidence terpisah.
+
+Dengan lisensi Apache License 2.0, NAEOS mengundang developer, evaluator, dan integration partner untuk memeriksa repository, mereproduksi proof yang terdokumentasi, dan memvalidasi batasnya terhadap kebutuhan engineering masing-masing.
 
 ---
 
 *NAEOS OSS — "Engineering With Discipline"*
 
-*Dokumen ini disusun berdasarkan state proyek nyata (repo NAEOS-foundation/naeos; software release baseline v3.7.1; engineering milestone P1.11) dan ditujukan sebagai bahan publikasi, evaluasi teknis, dan diskusi adopsi. Seluruh klaim teknis dapat diverifikasi di dokumentasi resmi proyek (docs/NES-*, specification/, constitution/).*
+*Public draft ini menjelaskan capability yang didukung repository dan proof path dengan batas yang jelas pada software release v3.7.1 dan engineering milestone P1.11. Evaluator perlu memeriksa implementasi dan dokumentasi terkait untuk memahami cakupan serta batas setiap capability.*

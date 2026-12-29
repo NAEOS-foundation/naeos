@@ -3,7 +3,7 @@ title: Terms of Service
 description: Terms and conditions for using NAEOS.
 ---
 
-_Last updated: August 16, 2026_
+_Last updated: December 11, 2026_
 
 These Terms of Service ("Terms") govern your access to and use of the NAEOS
 website, documentation, and the NAEOS open-source software. By using NAEOS,
@@ -11,7 +11,7 @@ you agree to these Terms. If you do not agree, do not use NAEOS.
 
 ## 1. The Software
 
-NAEOS is an open-source declarative engineering platform released under the
+NAEOS is an open-source engineering control plane for AI coding agents that retains specification-first engineering capabilities. It is released under the
 **Apache License, Version 2.0**. You may use, copy, modify, and distribute the
 software in accordance with that license. The license terms prevail over any
 conflicting provision in these Terms with respect to the software itself.

@@ -46,7 +46,7 @@ export async function generateMetadata(props: {
       siteName: "NAEOS",
       title: SITE.title[lang],
       description: SITE.description[lang],
-      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "NAEOS — Enterprise AI Engineering Framework" }],
+      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "NAEOS — AI Engineering Control Plane" }],
     },
     twitter: {
       card: "summary_large_image",

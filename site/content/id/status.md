@@ -1,8 +1,8 @@
 ---
 title: Status Sistem
-description: Status live layanan NAEOS, endpoint API, dan metrik GitHub, diperbarui otomatis oleh workflow CI kami.
+description: Status layanan dan GitHub secara live saat halaman dibuka, dengan fallback snapshot statis bertanggal.
 ---
 
-Status layanan dan infrastruktur kami ditampilkan langsung di bawah. Data diperbarui otomatis oleh workflow status, termasuk probe HTTP/WebSocket dan metrik repositori GitHub.
+Halaman ini meminta telemetry HTTP/WebSocket dan GitHub terbaru saat dibuka. Jika endpoint status live tidak tersedia, halaman menggunakan snapshot statis bertanggal; badge dan timestamp menunjukkan sumber data yang sedang ditampilkan.
 
 **Mengalami masalah?** [Buka issue GitHub](https://github.com/NAEOS-foundation/naeos/issues/new) atau hubungi kami di `support@naeos.dev`.

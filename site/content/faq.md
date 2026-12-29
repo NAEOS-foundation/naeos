@@ -21,7 +21,12 @@ description: Common questions about NAEOS, the engineering control plane for AI 
 
 <div class="faq-item">
 <button class="faq-question"><span>What is the Golden Path?</span><span class="faq-arrow">▾</span></button>
-<div class="faq-answer"><p>The Golden Path is the reproducible developer proof path for the control-plane workflow. The current adoption path is Control Plane → Golden Path → Reference Demo → Evidence → Independent Verification. P1.6–P1.10 form the primary proof sequence.</p></div>
+<div class="faq-answer"><p>The Golden Path is the local, reproducible developer proof path for the control-plane workflow. The technical evaluation path is Public Control Plane demo → Golden Path → Reference Demo → Evidence → Independent Verification. P1.6–P1.10 form the primary proof sequence.</p></div>
+</div>
+
+<div class="faq-item">
+<button class="faq-question"><span>Does the public Control Plane execute real actions?</span><span class="faq-arrow">▾</span></button>
+<div class="faq-answer"><p>No. The public demo evaluates an authorization request and records the decision. It is intentionally side-effect-free and does not execute a production action. The local Golden Path and P1.11 read-only verifier are separate proof boundaries.</p></div>
 </div>
 
 <div class="faq-item">
@@ -31,7 +36,7 @@ description: Common questions about NAEOS, the engineering control plane for AI 
 
 <div class="faq-item">
 <button class="faq-question"><span>Is NAEOS production-ready?</span><span class="faq-arrow">▾</span></button>
-<div class="faq-answer"><p>NAEOS contains substantial engineering and governance capabilities, but public proof and adoption are intentionally being strengthened before broader commercialization. Evaluate the documented scope, Golden Path, and evidence produced by the repository for your use case.</p></div>
+<div class="faq-answer"><p>NAEOS is under active development and is not presented as a generally available production-ready service. The public Control Plane is a side-effect-free demo, the Golden Path is a local reproducible workflow, and P1.11 is a read-only evidence verifier. Production use requires separate validation of deployment, persistence, security, observability, recovery, and provider integrations.</p></div>
 </div>
 
 <div class="faq-item">
@@ -41,6 +46,6 @@ description: Common questions about NAEOS, the engineering control plane for AI 
 
 <div class="faq-item">
 <button class="faq-question"><span>How do I evaluate NAEOS?</span><span class="faq-arrow">▾</span></button>
-<div class="faq-answer"><p>Start with the public Control Plane, then run the repository Golden Path and Reference Demo from a fresh checkout. Inspect the resulting evidence and verify it independently. This is the recommended technical evaluation path.</p></div>
+<div class="faq-answer"><p>Start with the side-effect-free public Control Plane demo, then run the repository Golden Path and Reference Demo from a fresh checkout. Inspect the resulting evidence and verify it independently. This is the recommended technical evaluation path.</p></div>
 </div>
 </div>
