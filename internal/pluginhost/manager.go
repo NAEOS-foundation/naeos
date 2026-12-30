@@ -110,6 +110,15 @@ func (m *Manager) SetAllowNativePlugins(allow bool) error {
 	return m.SaveConfig()
 }
 
+// SetAllowNativePluginsForInvocation enables or disables native plugin loading
+// only for the lifetime of this Manager. It deliberately does not persist the
+// trust decision to plugins.json.
+func (m *Manager) SetAllowNativePluginsForInvocation(allow bool) {
+	m.mu.Lock()
+	m.config.AllowNativePlugins = allow
+	m.mu.Unlock()
+}
+
 // EventBus returns the plugin event bus for subscribing to pipeline events.
 func (m *Manager) EventBus() *EventBus {
 	return m.events
