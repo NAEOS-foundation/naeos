@@ -809,50 +809,54 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 		gate.RLock()
 		defer gate.RUnlock()
 
-		m.mu.RLock()
-		var currentInfo *PluginInfo
-		for i := range m.config.Plugins {
-			if m.config.Plugins[i].Name == name {
-				currentInfo = &m.config.Plugins[i]
-				break
+		value, executionErr := func() (any, error) {
+			m.mu.RLock()
+			var currentInfo *PluginInfo
+			for i := range m.config.Plugins {
+				if m.config.Plugins[i].Name == name {
+					currentInfo = &m.config.Plugins[i]
+					break
+				}
 			}
-		}
-		if currentInfo == nil {
-			currentInfo = m.info[name]
-		}
-		if currentInfo == nil || !currentInfo.Enabled {
+			if currentInfo == nil {
+				currentInfo = m.info[name]
+			}
+			if currentInfo == nil || !currentInfo.Enabled {
+				m.mu.RUnlock()
+				return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q is disabled or no longer registered", name))
+			}
+			currentRequired, currentDeclared := currentInfo.ActionCapabilities[action]
+			if !currentDeclared {
+				m.mu.RUnlock()
+				return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q action %q is not declared by host policy", name, action))
+			}
+			if m.capabilityBoundary == nil {
+				m.mu.RUnlock()
+				return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin capability boundary is not configured")
+			}
+			if err := m.capabilityBoundary.Authorize(name, action, currentRequired); err != nil {
+				m.mu.RUnlock()
+				return nil, err
+			}
+			p, ok := m.plugins[name]
 			m.mu.RUnlock()
-			return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q is disabled or no longer registered", name))
+			if !ok || p == nil {
+				return nil, naeoserr.New(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q is no longer loaded", name))
+			}
+			return p.Execute(action, params)
+		}()
+
+		// Record the actual callback completion, not the caller's timeout
+		// response. A timed-out worker may still be executing native code;
+		// marking it failed here would leave stale state after it eventually
+		// returns. The worker owns the final state transition.
+		if executionErr != nil {
+			m.updateState(name, StateError, executionErr)
+		} else {
+			m.updateState(name, StateInitialized, nil)
 		}
-		currentRequired, currentDeclared := currentInfo.ActionCapabilities[action]
-		if !currentDeclared {
-			m.mu.RUnlock()
-			return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q action %q is not declared by host policy", name, action))
-		}
-		if m.capabilityBoundary == nil {
-			m.mu.RUnlock()
-			return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin capability boundary is not configured")
-		}
-		if err := m.capabilityBoundary.Authorize(name, action, currentRequired); err != nil {
-			m.mu.RUnlock()
-			return nil, err
-		}
-		p, ok := m.plugins[name]
-		m.mu.RUnlock()
-		if !ok || p == nil {
-			return nil, naeoserr.New(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q is no longer loaded", name))
-		}
-		return p.Execute(action, params)
+		return value, executionErr
 	})
-
-	m.mu.Lock()
-	if err != nil {
-		m.updateStateLocked(name, StateError, err)
-	} else {
-		m.updateStateLocked(name, StateInitialized, nil)
-	}
-	m.mu.Unlock()
-
 	return result, err
 }
 
