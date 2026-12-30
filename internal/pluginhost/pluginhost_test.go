@@ -1061,3 +1061,43 @@ func TestAuthorizeCapabilityDeniesNilBoundary(t *testing.T) {
 		t.Fatal("expected authorization to fail when capability boundary is nil")
 	}
 }
+
+
+func TestInstallWASMWaitsForInFlightPluginExecution(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "install-gate", VersionVal: "1.0.0"},
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.info["install-gate"].ActionCapabilities = map[string][]string{"run": {}}
+
+	executeDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), "install-gate", "run", nil)
+		executeDone <- err
+	}()
+	<-p.started
+
+	installDone := make(chan error, 1)
+	go func() {
+		_, err := m.Install(filepath.Join(tmpDir(t), "install-gate.wasm"))
+		installDone <- err
+	}()
+	select {
+	case err := <-installDone:
+		t.Fatalf("install replaced plugin metadata while execution was active: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	if err := <-executeDone; err != nil {
+		t.Fatalf("plugin execution failed: %v", err)
+	}
+	if err := <-installDone; err != nil {
+		t.Fatalf("install failed after execution completed: %v", err)
+	}
+}
