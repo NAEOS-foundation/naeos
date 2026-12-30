@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	goplugin "plugin"
 	"strings"
 	"sync"
@@ -84,25 +85,83 @@ func (m *Manager) executionLock(name string) *sync.RWMutex {
 	return gate
 }
 
-// LoadConfig reads the plugin configuration from disk.
-func (m *Manager) LoadConfig() error {
-	data, err := os.ReadFile(m.configPath())
-	if err != nil {
-		if os.IsNotExist(err) {
-			m.config = PluginConfig{}
-			return nil
+// lockPluginGates acquires exclusive execution gates in a stable order. Callers
+// must not hold m.mu while acquiring these gates. The returned function releases
+// gates in reverse order.
+func (m *Manager) lockPluginGates(names []string) func() {
+	unique := make(map[string]struct{}, len(names))
+	ordered := make([]string, 0, len(names))
+	for _, name := range names {
+		if name == "" {
+			continue
 		}
+		if _, exists := unique[name]; exists {
+			continue
+		}
+		unique[name] = struct{}{}
+		ordered = append(ordered, name)
+	}
+	sort.Strings(ordered)
+
+	gates := make([]*sync.RWMutex, 0, len(ordered))
+	for _, name := range ordered {
+		gate := m.executionLock(name)
+		gate.Lock()
+		gates = append(gates, gate)
+	}
+	return func() {
+		for i := len(gates) - 1; i >= 0; i-- {
+			gates[i].Unlock()
+		}
+	}
+}
+
+func (m *Manager) configuredPluginNames(extra []PluginInfo) []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	names := make([]string, 0, len(m.config.Plugins)+len(m.plugins)+len(m.info)+len(extra))
+	for _, info := range m.config.Plugins {
+		names = append(names, info.Name)
+	}
+	for name := range m.plugins {
+		names = append(names, name)
+	}
+	for name := range m.info {
+		names = append(names, name)
+	}
+	for _, info := range extra {
+		names = append(names, info.Name)
+	}
+	return names
+}
+
+// LoadConfig parses a complete replacement before publishing it. Exclusive
+// plugin gates prevent configuration, sandbox, or authorization replacement
+// while any affected plugin is initializing or executing.
+func (m *Manager) LoadConfig() error {
+	config := PluginConfig{}
+	data, err := os.ReadFile(m.configPath())
+	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := json.Unmarshal(data, &m.config); err != nil {
-		return err
+	if err == nil {
+		if err := json.Unmarshal(data, &config); err != nil {
+			return err
+		}
 	}
-	m.sandbox = NewSandbox(m.config.Sandbox)
-	boundary, err := NewCapabilityBoundary(m.config.CapabilityGrants)
+	boundary, err := NewCapabilityBoundary(config.CapabilityGrants)
 	if err != nil {
 		return naeoserr.Wrapf(err, naeoserr.ErrValidation, "invalid plugin capability grants")
 	}
+	sandbox := NewSandbox(config.Sandbox)
+
+	unlock := m.lockPluginGates(m.configuredPluginNames(config.Plugins))
+	defer unlock()
+	m.mu.Lock()
+	m.config = config
+	m.sandbox = sandbox
 	m.capabilityBoundary = boundary
+	m.mu.Unlock()
 	return nil
 }
 
@@ -625,11 +684,14 @@ func (m *Manager) ShutdownAll() error {
 	return errs[len(errs)-1]
 }
 
-// SetCapabilityBoundary replaces the plugin capability boundary.
+// SetCapabilityBoundary replaces the plugin capability boundary after all
+// currently registered/configured plugin executions have completed.
 func (m *Manager) SetCapabilityBoundary(boundary *CapabilityBoundary) {
+	unlock := m.lockPluginGates(m.configuredPluginNames(nil))
+	defer unlock()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.capabilityBoundary = boundary
+	m.mu.Unlock()
 }
 
 // AuthorizeCapability checks a plugin action before execution.
