@@ -38,3 +38,21 @@ func TestEvidenceRecordPersistsInvocationIDAndVerifies(t *testing.T) {
 		t.Fatalf("evidence chain verification index=%d err=%v; want -1, nil", index, err)
 	}
 }
+
+func TestEvidenceRecordInvocationIDIsBoundIntoHash(t *testing.T) {
+	store := NewStore()
+	if _, err := store.Append(EvidenceRecord{
+		RequestID:    "request-002",
+		InvocationID: "invocation-original",
+		Actor:        "test-actor",
+		Resource:     "filesystem",
+		Action:       "write",
+	}); err != nil {
+		t.Fatalf("append evidence: %v", err)
+	}
+
+	store.records[0].InvocationID = "invocation-tampered"
+	if index, err := store.Verify(); err == nil || index != 0 {
+		t.Fatalf("tampered invocation ID was not detected: index=%d err=%v", index, err)
+	}
+}
