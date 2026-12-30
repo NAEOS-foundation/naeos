@@ -52,6 +52,18 @@ func (p *stubPlugin) Shutdown() error {
 	return p.shutErr
 }
 
+type blockingPlugin struct {
+	BasePlugin
+	started chan struct{}
+	release chan struct{}
+}
+
+func (p *blockingPlugin) Execute(_ string, _ map[string]any) (any, error) {
+	close(p.started)
+	<-p.release
+	return "done", nil
+}
+
 type failingPlugin struct {
 	BasePlugin
 }
@@ -863,5 +875,48 @@ func TestConfigPersistenceRoundTrip(t *testing.T) {
 	}
 	if m2.config.Sandbox.ExecTimeout != 15*time.Second {
 		t.Error("sandbox config doesn't match")
+	}
+}
+
+func TestDisableWaitsForInFlightPluginExecution(t *testing.T) {
+	dir := tmpDir(t)
+	m := NewManager(dir)
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "revocation-test", VersionVal: "1.0.0"},
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "revocation-test", Enabled: true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+
+	executeDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), "revocation-test", "run", nil)
+		executeDone <- err
+	}()
+	<-p.started
+
+	disableDone := make(chan error, 1)
+	go func() { disableDone <- m.Disable("revocation-test") }()
+	select {
+	case err := <-disableDone:
+		t.Fatalf("disable completed while plugin code was still running: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	if err := <-executeDone; err != nil {
+		t.Fatalf("in-flight execution failed: %v", err)
+	}
+	if err := <-disableDone; err != nil {
+		t.Fatalf("disable failed: %v", err)
+	}
+	if _, err := m.Execute(context.Background(), "revocation-test", "run", nil); err == nil {
+		t.Fatal("execution after completed disable must be denied")
 	}
 }
