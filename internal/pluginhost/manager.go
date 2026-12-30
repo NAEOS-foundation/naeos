@@ -505,6 +505,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 		if isNativePluginPath(info.Path) && !allowNative {
 			errs = append(errs, fmt.Sprintf("plugin %q: native plugin loading is disabled; set allow_native_plugins explicitly for trusted in-process code", info.Name))
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			continue
 		}
 		if err := m.sandbox.ValidatePath(info.Path); err != nil {
@@ -647,10 +648,12 @@ func (m *Manager) InitializeAll(ctx *PluginContext) error {
 		if err := p.Initialize(ctx); err != nil {
 			m.updateState(name, StateError, err)
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("failed to initialize plugin %q", name), err)
 		}
 		m.updateState(name, StateInitialized, nil)
 		gate.RUnlock()
+		m.policyGate.RUnlock()
 	}
 	return nil
 }
