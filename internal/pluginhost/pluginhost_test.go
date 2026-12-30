@@ -16,10 +16,11 @@ import (
 
 type stubPlugin struct {
 	BasePlugin
-	initErr  error
-	execErr  error
-	shutErr  error
-	executed bool
+	initErr     error
+	execErr     error
+	shutErr     error
+	initialized bool
+	executed    bool
 	action   string
 	params   map[string]any
 }
@@ -45,6 +46,7 @@ func (p *stubPlugin) Execute(action string, params map[string]any) (any, error) 
 }
 
 func (p *stubPlugin) Initialize(_ *PluginContext) error {
+	p.initialized = true
 	return p.initErr
 }
 
@@ -960,5 +962,24 @@ func TestDisableWaitsForTimedOutPluginWorker(t *testing.T) {
 	close(p.release)
 	if err := <-disableDone; err != nil {
 		t.Fatalf("disable failed after plugin worker returned: %v", err)
+	}
+}
+
+func TestInitializeAllSkipsDisabledPlugin(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := newStubPlugin("disabled-initialize")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "disabled-initialize",
+		Enabled: false,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+	if err := m.InitializeAll(&PluginContext{}); err != nil {
+		t.Fatalf("InitializeAll should skip disabled plugins: %v", err)
+	}
+	if p.initialized {
+		t.Fatal("disabled plugin must not run its Initialize hook")
 	}
 }
