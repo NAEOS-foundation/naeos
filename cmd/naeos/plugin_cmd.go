@@ -221,11 +221,17 @@ Example:
 			if allowNativeExecute {
 				mgr.SetAllowNativePluginsForInvocation(true)
 			}
-			if err := mgr.LoadAll(&pluginhost.PluginContext{
-				ConfigDir: pluginDir,
-				OutputDir: filepath.Join(pluginDir, "output"),
-			}); err != nil {
-				return err
+			// With an invocation-scoped native opt-in, Execute performs targeted
+			// on-demand loading after authorizing the requested action. Avoid
+			// LoadAll here: it could load unrelated native plugins under the same
+			// process-wide opt-in.
+			if !allowNativeExecute {
+				if err := mgr.LoadAll(&pluginhost.PluginContext{
+					ConfigDir: pluginDir,
+					OutputDir: filepath.Join(pluginDir, "output"),
+				}); err != nil {
+					return err
+				}
 			}
 			defer func() { _ = mgr.Cleanup() }()
 
