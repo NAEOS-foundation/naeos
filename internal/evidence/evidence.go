@@ -386,6 +386,7 @@ func computeHashStatic(rec EvidenceRecord) string {
 	type hashable struct {
 		ID                  string          `json:"id"`
 		RequestID           string          `json:"request_id"`
+		InvocationID        string          `json:"invocation_id,omitempty"`
 		Timestamp           time.Time       `json:"timestamp"`
 		Actor               string          `json:"actor"`
 		Resource            string          `json:"resource"`
@@ -410,6 +411,7 @@ func computeHashStatic(rec EvidenceRecord) string {
 	h := hashable{
 		ID:                  rec.ID,
 		RequestID:           rec.RequestID,
+		InvocationID:        rec.InvocationID,
 		Timestamp:           rec.Timestamp,
 		Actor:               rec.Actor,
 		Resource:            rec.Resource,
