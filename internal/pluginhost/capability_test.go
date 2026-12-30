@@ -170,4 +170,17 @@ func TestSetAllowNativePluginsForInvocationDoesNotPersist(t *testing.T) {
 	if reloaded.config.AllowNativePlugins {
 		t.Fatal("invocation-scoped opt-in must not survive manager restart")
 	}
+}\n
+func TestManagerValidatesNativePluginPathBeforeOpen(t *testing.T) {
+	root := t.TempDir()
+	allowedDir := filepath.Join(root, "allowed")
+	outsideDir := filepath.Join(root, "outside")
+	m := NewManager(filepath.Join(root, "plugins"))
+	m.sandbox = NewSandbox(SandboxConfig{AllowedDirs: []string{allowedDir}})
+	m.SetAllowNativePluginsForInvocation(true)
+
+	_, err := m.Install(filepath.Join(outsideDir, "untrusted.so"))
+	if err == nil || !strings.Contains(err.Error(), "outside allowed directories") {
+		t.Fatalf("expected native plugin path to be rejected before open, got %v", err)
+	}
 }
