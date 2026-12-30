@@ -290,11 +290,6 @@ Example:
 			}
 			defer func() { _ = mgr.Cleanup() }()
 
-			if _, ok := mgr.Get(info.Name); !ok {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  plugin not loaded after init\n")
-				return nil
-			}
-
 			execCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if _, err := mgr.Execute(execCtx, info.Name, "health", nil); err != nil {
