@@ -1170,3 +1170,65 @@ func TestInitializeAllSerializesWithExecute(t *testing.T) {
 		t.Fatal("expected Execute callback after initialization completed")
 	}
 }
+
+
+// completionTrackingPlugin exposes when a timed-out worker actually returns.
+type completionTrackingPlugin struct {
+	BasePlugin
+	started   chan struct{}
+	release   chan struct{}
+	completed chan struct{}
+}
+
+func (p *completionTrackingPlugin) Execute(_ string, _ map[string]any) (any, error) {
+	close(p.started)
+	<-p.release
+	close(p.completed)
+	return "done", nil
+}
+
+func TestTimedOutExecutionStateFollowsWorkerCompletion(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	m.sandbox = NewSandbox(SandboxConfig{ExecTimeout: 20 * time.Millisecond})
+	p := &completionTrackingPlugin{
+		BasePlugin: BasePlugin{NameVal: "timeout-state", VersionVal: "1.0.0"},
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+		completed:  make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.info[p.Name()].ActionCapabilities = map[string][]string{"run": {}}
+	m.mu.Unlock()
+
+	if _, err := m.Execute(context.Background(), p.Name(), "run", nil); err == nil {
+		t.Fatal("expected caller timeout while plugin worker remains active")
+	}
+	<-p.started
+
+	m.mu.RLock()
+	state := m.info[p.Name()].State
+	m.mu.RUnlock()
+	if state == StateError {
+		t.Fatal("caller timeout must not mark a still-running plugin worker as completed with error")
+	}
+
+	close(p.release)
+	<-p.completed
+	deadline := time.After(time.Second)
+	for {
+		m.mu.RLock()
+		state = m.info[p.Name()].State
+		m.mu.RUnlock()
+		if state == StateInitialized {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("expected worker completion to restore initialized state, got %s", state)
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
