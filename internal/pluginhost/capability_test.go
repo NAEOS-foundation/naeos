@@ -188,6 +188,37 @@ func TestManagerValidatesNativePluginPathBeforeOpen(t *testing.T) {
 	}
 }
 
+func TestInvocationNativeOptInLoadsOnlyRequestedPlugin(t *testing.T) {
+	m := NewManager(t.TempDir())
+	m.config.Lazy = false
+	m.config.Plugins = []PluginInfo{
+		{
+			Name:               "target-native",
+			Enabled:            true,
+			Path:               "missing-target.so",
+			ActionCapabilities: map[string][]string{"run": {}},
+		},
+		{
+			Name:               "unrelated-native",
+			Enabled:            true,
+			Path:               "missing-unrelated.so",
+			ActionCapabilities: map[string][]string{"run": {}},
+		},
+	}
+	m.SetAllowNativePluginsForInvocation(true)
+
+	_, err := m.Execute(context.Background(), "target-native", "run", nil)
+	if err == nil {
+		t.Fatal("expected missing target native plugin to fail loading")
+	}
+	if strings.Contains(err.Error(), "unrelated-native") {
+		t.Fatalf("invocation-scoped opt-in must not load unrelated native plugins: %v", err)
+	}
+	if _, loaded := m.Get("unrelated-native"); loaded {
+		t.Fatal("unrelated native plugin must remain unloaded")
+	}
+}
+
 func TestInstallWASMPreservesHostPluginPolicy(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager(dir)
