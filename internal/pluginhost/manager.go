@@ -551,7 +551,10 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 
 	p, ok := m.Get(name)
 	if !ok {
-		if m.config.Lazy {
+		m.mu.RLock()
+		loadOnDemand := m.config.Lazy || m.allowNativePluginsForInvocation
+		m.mu.RUnlock()
+		if loadOnDemand {
 			pluginCtx := &PluginContext{}
 			if err := m.lazyLoad(name, pluginCtx); err != nil {
 				return nil, naeoserr.Wrapf(err, naeoserr.ErrPlugin, "lazy load plugin %q", name)
