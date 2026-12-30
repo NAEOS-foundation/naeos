@@ -484,7 +484,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 	for _, snapshot := range pluginsCopy {
 		m.policyGate.RLock()
 		gate := m.executionLock(snapshot.Name)
-		gate.RLock()
+		gate.Lock()
 
 		m.mu.RLock()
 		var pInfo *PluginInfo
@@ -631,7 +631,7 @@ func (m *Manager) InitializeAll(ctx *PluginContext) error {
 	for name := range plugins {
 		m.policyGate.RLock()
 		gate := m.executionLock(name)
-		gate.RLock()
+		gate.Lock()
 		m.mu.RLock()
 		var info *PluginInfo
 		for i := range m.config.Plugins {
