@@ -40,6 +40,7 @@ Example:
 	var pluginDir string
 	var allowNativeInstall bool
 	var allowNativeTest bool
+	var allowNativeExecute bool
 
 	pluginCmd := &cobra.Command{
 		Use:   "list",
@@ -217,6 +218,9 @@ Example:
 			if err := mgr.LoadConfig(); err != nil {
 				return err
 			}
+			if allowNativeExecute {
+				mgr.SetAllowNativePluginsForInvocation(true)
+			}
 			if err := mgr.LoadAll(&pluginhost.PluginContext{
 				ConfigDir: pluginDir,
 				OutputDir: filepath.Join(pluginDir, "output"),
@@ -238,6 +242,7 @@ Example:
 		},
 	}
 	pluginExecute.Flags().String("params", "", "JSON parameters for the action")
+	pluginExecute.Flags().BoolVar(&allowNativeExecute, "allow-native", false, "allow trusted native .so plugins to execute in-process for this invocation only (not OS-sandboxed)")
 
 	pluginTest := &cobra.Command{
 		Use:   "test [path]",
