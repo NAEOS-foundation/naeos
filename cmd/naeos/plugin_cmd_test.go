@@ -229,6 +229,34 @@ func TestPluginExecuteInvalidParams(t *testing.T) {
 	}
 }
 
+func TestPluginExecuteNativeRequiresExplicitOptIn(t *testing.T) {
+	dir := seedTwoPlugins(t)
+
+	root := NewRootCommand()
+	_, err := executeCommand(root, "plugin", "execute", "alpha", "lint", "--plugin-dir", dir)
+	if err == nil || !strings.Contains(err.Error(), "native plugin loading is disabled") {
+		t.Fatalf("expected native loading to be denied without invocation opt-in, got %v", err)
+	}
+}
+
+func TestPluginExecuteAllowNativeIsInvocationScoped(t *testing.T) {
+	dir := seedTwoPlugins(t)
+
+	root := NewRootCommand()
+	_, err := executeCommand(root, "plugin", "execute", "alpha", "lint", "--allow-native", "--plugin-dir", dir)
+	if err == nil {
+		t.Fatal("expected missing native plugin file to fail after explicit opt-in")
+	}
+	if strings.Contains(err.Error(), "native plugin loading is disabled") {
+		t.Fatalf("expected --allow-native to permit native loading for this invocation, got %v", err)
+	}
+
+	cfg := readPluginConfig(t, dir)
+	if cfg["allow_native_plugins"] == true {
+		t.Fatal("--allow-native must not persist native-plugin trust configuration")
+	}
+}
+
 func TestPluginExecuteUnknownPlugin(t *testing.T) {
 	dir := seedTwoPlugins(t)
 
