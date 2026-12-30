@@ -1102,3 +1102,71 @@ func TestInstallWASMWaitsForInFlightPluginExecution(t *testing.T) {
 		t.Fatalf("install failed after execution completed: %v", err)
 	}
 }
+
+
+// blockingInitializePlugin verifies that Initialize and Execute callbacks for
+// one plugin cannot overlap.
+type blockingInitializePlugin struct {
+	BasePlugin
+	initializeStarted chan struct{}
+	initializeRelease chan struct{}
+	executeStarted    chan struct{}
+}
+
+func (p *blockingInitializePlugin) Initialize(_ *PluginContext) error {
+	close(p.initializeStarted)
+	<-p.initializeRelease
+	return nil
+}
+
+func (p *blockingInitializePlugin) Execute(_ string, _ map[string]any) (any, error) {
+	close(p.executeStarted)
+	return "done", nil
+}
+
+func TestInitializeAllSerializesWithExecute(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := &blockingInitializePlugin{
+		BasePlugin:        BasePlugin{NameVal: "initialize-execute-gate", VersionVal: "1.0.0"},
+		initializeStarted: make(chan struct{}),
+		initializeRelease: make(chan struct{}),
+		executeStarted:    make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.info[p.Name()].ActionCapabilities = map[string][]string{"run": {}}
+	m.mu.Unlock()
+
+	initializeDone := make(chan error, 1)
+	go func() { initializeDone <- m.InitializeAll(&PluginContext{}) }()
+	<-p.initializeStarted
+
+	executeDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), p.Name(), "run", nil)
+		executeDone <- err
+	}()
+
+	select {
+	case <-p.executeStarted:
+		t.Fatal("Execute overlapped with the plugin Initialize callback")
+	case err := <-initializeDone:
+		t.Fatalf("InitializeAll returned before its callback was released: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.initializeRelease)
+	if err := <-initializeDone; err != nil {
+		t.Fatalf("InitializeAll failed: %v", err)
+	}
+	if err := <-executeDone; err != nil {
+		t.Fatalf("Execute failed after initialization: %v", err)
+	}
+	select {
+	case <-p.executeStarted:
+	default:
+		t.Fatal("expected Execute callback after initialization completed")
+	}
+}
