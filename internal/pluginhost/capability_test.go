@@ -4,7 +4,7 @@
 package pluginhost
 
 import (
-	"context"
+	"context"\n\t"os"
 	"strings"
 	"testing"
 )
@@ -146,5 +146,17 @@ func TestManagerLazyLoadNativePluginWithExplicitOptInDoesNotDeadlock(t *testing.
 	}
 	if strings.Contains(err.Error(), "native plugin loading is disabled") {
 		t.Fatalf("explicit native opt-in should pass the host gate before file loading: %v", err)
+	}
+}\n
+func TestSetAllowNativePluginsForInvocationDoesNotPersist(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager(dir)
+
+	m.SetAllowNativePluginsForInvocation(true)
+	if !m.config.AllowNativePlugins {
+		t.Fatal("native plugin opt-in should apply to the current manager")
+	}
+	if _, err := os.Stat(m.configPath()); !os.IsNotExist(err) {
+		t.Fatalf("invocation-scoped opt-in must not create persistent plugin config, stat err=%v", err)
 	}
 }
