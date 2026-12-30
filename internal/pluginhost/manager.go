@@ -373,6 +373,9 @@ func (m *Manager) Register(p Plugin) error {
 
 // Unregister removes a plugin from in-memory registration.
 func (m *Manager) Unregister(name string) error {
+	gate := m.executionLock(name)
+	gate.Lock()
+	defer gate.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
