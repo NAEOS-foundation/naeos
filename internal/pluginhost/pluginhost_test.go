@@ -901,8 +901,13 @@ func TestDisableWaitsForInFlightPluginExecution(t *testing.T) {
 	}()
 	<-p.started
 
+	disableStarted := make(chan struct{})
 	disableDone := make(chan error, 1)
-	go func() { disableDone <- m.Disable("revocation-test") }()
+	go func() {
+		close(disableStarted)
+		disableDone <- m.Disable("revocation-test")
+	}()
+	<-disableStarted
 	select {
 	case err := <-disableDone:
 		t.Fatalf("disable completed while plugin code was still running: %v", err)
