@@ -168,8 +168,15 @@ func (m *Manager) LoadConfig() error {
 	return nil
 }
 
-// SaveConfig writes the plugin configuration to disk.
+// SaveConfig writes a consistent snapshot of the plugin configuration to disk.
 func (m *Manager) SaveConfig() error {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.saveConfigLocked()
+}
+
+// saveConfigLocked writes the configuration while the caller holds m.mu.
+func (m *Manager) saveConfigLocked() error {
 	data, err := json.MarshalIndent(m.config, "", "  ")
 	if err != nil {
 		return err
@@ -185,18 +192,20 @@ func isNativePluginPath(path string) bool {
 }
 
 func (m *Manager) SetAllowNativePlugins(allow bool) error {
+	m.policyGate.Lock()
+	defer m.policyGate.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.config.AllowNativePlugins = allow
-	// Save while the configuration mutex is held so another config mutation
-	// cannot race the serialization or persist a mixed snapshot.
-	return m.SaveConfig()
+	return m.saveConfigLocked()
 }
 
 // SetAllowNativePluginsForInvocation enables or disables native plugin loading
 // only for the lifetime of this Manager. It deliberately does not persist the
 // trust decision to plugins.json.
 func (m *Manager) SetAllowNativePluginsForInvocation(allow bool) {
+	m.policyGate.Lock()
+	defer m.policyGate.Unlock()
 	m.mu.Lock()
 	m.allowNativePluginsForInvocation = allow
 	m.mu.Unlock()
@@ -342,12 +351,12 @@ func (m *Manager) Install(path string) (*PluginInfo, error) {
 		if m.config.Plugins[i].Name == pInfo.Name {
 			preserveHostPluginPolicy(&m.config.Plugins[i], &pInfo)
 			m.config.Plugins[i] = pInfo
-			return &pInfo, m.SaveConfig()
+			return &pInfo, m.saveConfigLocked()
 		}
 	}
 
 	m.config.Plugins = append(m.config.Plugins, pInfo)
-	return &pInfo, m.SaveConfig()
+	return &pInfo, m.saveConfigLocked()
 }
 
 // installWASM registers a WASM plugin using its filename as metadata.
@@ -373,12 +382,12 @@ func (m *Manager) installWASM(path string) (*PluginInfo, error) {
 		if m.config.Plugins[i].Name == pInfo.Name {
 			preserveHostPluginPolicy(&m.config.Plugins[i], &pInfo)
 			m.config.Plugins[i] = pInfo
-			return &pInfo, m.SaveConfig()
+			return &pInfo, m.saveConfigLocked()
 		}
 	}
 
 	m.config.Plugins = append(m.config.Plugins, pInfo)
-	return &pInfo, m.SaveConfig()
+	return &pInfo, m.saveConfigLocked()
 }
 
 // Uninstall removes a plugin from the config.
@@ -394,7 +403,7 @@ func (m *Manager) Uninstall(name string) error {
 			m.config.Plugins = append(m.config.Plugins[:i], m.config.Plugins[i+1:]...)
 			delete(m.plugins, name)
 			delete(m.info, name)
-			return m.SaveConfig()
+			return m.saveConfigLocked()
 		}
 	}
 	return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q not found", name), nil)
@@ -411,7 +420,7 @@ func (m *Manager) Enable(name string) error {
 	for i, p := range m.config.Plugins {
 		if p.Name == name {
 			m.config.Plugins[i].Enabled = true
-			return m.SaveConfig()
+			return m.saveConfigLocked()
 		}
 	}
 	return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q not found", name), nil)
@@ -428,7 +437,7 @@ func (m *Manager) Disable(name string) error {
 	for i, p := range m.config.Plugins {
 		if p.Name == name {
 			m.config.Plugins[i].Enabled = false
-			return m.SaveConfig()
+			return m.saveConfigLocked()
 		}
 	}
 	return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q not found", name), nil)
@@ -436,10 +445,18 @@ func (m *Manager) Disable(name string) error {
 
 // Register registers a plugin in-memory (for in-process plugins).
 func (m *Manager) Register(p Plugin) error {
+	if p == nil {
+		return naeoserr.New(naeoserr.ErrValidation, "cannot register a nil plugin")
+	}
+	name := p.Name()
+	m.policyGate.Lock()
+	defer m.policyGate.Unlock()
+	gate := m.executionLock(name)
+	gate.Lock()
+	defer gate.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
-
-	name := p.Name()
 	if _, exists := m.plugins[name]; exists {
 		return naeoserr.Wrap(naeoserr.ErrConflict, fmt.Sprintf("plugin %q already registered", name), nil)
 	}
@@ -892,7 +909,7 @@ func (m *Manager) lazyLoad(name string, ctx *PluginContext) error {
 			m.plugins[name] = p
 			pInfo.Loaded = true
 			m.updateStateLocked(name, StateInitialized, nil)
-			return m.SaveConfig()
+			return m.saveConfigLocked()
 		}
 	}
 	return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %s not found", name), nil)
