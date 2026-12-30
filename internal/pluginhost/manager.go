@@ -776,7 +776,7 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 		return nil, err
 	}
 
-	p, ok := m.Get(name)
+	_, ok := m.Get(name)
 	if !ok {
 		m.mu.RLock()
 		loadOnDemand := m.config.Lazy || m.allowNativePluginsForInvocation
@@ -792,7 +792,7 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 			if err != nil {
 				return nil, naeoserr.Wrapf(err, naeoserr.ErrPlugin, "lazy load plugin %q", name)
 			}
-			p, ok = m.Get(name)
+			_, ok = m.Get(name)
 			if !ok {
 				return nil, naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %s not loaded after lazy load", name), nil)
 			}
