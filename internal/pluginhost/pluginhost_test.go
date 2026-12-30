@@ -1052,3 +1052,12 @@ func TestShutdownLifecycleWaitsForInFlightExecution(t *testing.T) {
 		})
 	}
 }
+
+
+func TestAuthorizeCapabilityDeniesNilBoundary(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	m.SetCapabilityBoundary(nil)
+	if err := m.AuthorizeCapability("plugin", "run", nil); err == nil {
+		t.Fatal("expected authorization to fail when capability boundary is nil")
+	}
+}
