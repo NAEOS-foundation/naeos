@@ -626,6 +626,9 @@ func (m *Manager) AuthorizeCapability(name, action string, required []string) er
 	m.mu.RLock()
 	boundary := m.capabilityBoundary
 	m.mu.RUnlock()
+	if boundary == nil {
+		return naeoserr.New(naeoserr.ErrPermDenied, "plugin capability boundary is not configured")
+	}
 	return boundary.Authorize(name, action, required)
 }
 
