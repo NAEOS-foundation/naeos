@@ -775,27 +775,33 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 			return nil, naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %s not loaded", name), nil)
 		}
 	}
+	// Keep a stable timeout controller for this invocation. The active sandbox
+	// (including its rate-limit counter) is selected only after the worker has
+	// acquired the policy read gate, so LoadConfig cannot split one execution
+	// across old and new sandbox policy.
 	m.mu.RLock()
-	sandbox := m.sandbox
+	timeoutSandbox := m.sandbox
 	m.mu.RUnlock()
-	if sandbox == nil {
+	if timeoutSandbox == nil {
 		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin sandbox is not configured")
 	}
-	if err := sandbox.CheckRateLimit(name); err != nil {
-		return nil, err
-	}
 
-	m.mu.Lock()
-	m.updateStateLocked(name, StateRunning, nil)
-	m.mu.Unlock()
-
-	// The per-plugin read gate is acquired inside the timeout worker and held
-	// until plugin code actually returns. A timeout therefore does not release
-	// the revocation gate while an in-process plugin is still running.
+	// The per-plugin and policy read gates are acquired inside the timeout
+	// worker and held until plugin code actually returns. A timeout therefore
+	// does not release either revocation gate while in-process code is running.
 	gate := m.executionLock(name)
-	result, err := sandbox.ExecuteWithTimeout(ctx, func() (any, error) {
+	result, err := timeoutSandbox.ExecuteWithTimeout(ctx, func() (any, error) {
 		m.policyGate.RLock()
 		defer m.policyGate.RUnlock()
+		m.mu.RLock()
+		activeSandbox := m.sandbox
+		m.mu.RUnlock()
+		if activeSandbox == nil {
+			return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin sandbox is not configured")
+		}
+		if err := activeSandbox.CheckRateLimit(name); err != nil {
+			return nil, err
+		}
 		gate.RLock()
 		defer gate.RUnlock()
 
