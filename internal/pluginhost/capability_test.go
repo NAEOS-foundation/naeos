@@ -5,9 +5,12 @@ package pluginhost
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCapabilityBoundaryFailsClosed(t *testing.T) {
@@ -286,5 +289,129 @@ func TestPluginHealthActionRequiresExplicitHostDeclaration(t *testing.T) {
 	}
 	if !p.executed {
 		t.Fatal("explicitly declared health action was not executed")
+	}
+}
+
+func TestSetCapabilityBoundaryWaitsForInFlightExecution(t *testing.T) {
+	m := NewManager(t.TempDir())
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "boundary-blocker", VersionVal: "1.0.0"},
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "boundary-blocker", Enabled: true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+	
+	execDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), "boundary-blocker", "run", nil)
+		execDone <- err
+	}()
+	select {
+	case <-p.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("plugin execution did not start")
+	}
+
+	boundaryDone := make(chan struct{})
+	go func() {
+		m.SetCapabilityBoundary(nil)
+		close(boundaryDone)
+	}()
+	select {
+	case <-boundaryDone:
+		t.Fatal("capability boundary replacement must wait for in-flight execution")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	select {
+	case err := <-execDone:
+		if err != nil {
+			t.Fatalf("plugin execution failed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("plugin execution did not finish")
+	}
+	select {
+	case <-boundaryDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("capability boundary replacement did not finish")
+	}
+}
+
+func TestLoadConfigWaitsForInFlightExecutionAndReplacesAtomically(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager(dir)
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "config-blocker", VersionVal: "1.0.0"},
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	config := PluginConfig{
+		Plugins: []PluginInfo{{
+			Name: "config-blocker", Enabled: true,
+			ActionCapabilities: map[string][]string{"run": {}},
+		}},
+		Sandbox: SandboxConfig{MaxCalls: 77},
+	}
+	data, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(m.configPath(), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.config = config
+
+	execDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), "config-blocker", "run", nil)
+		execDone <- err
+	}()
+	select {
+	case <-p.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("plugin execution did not start")
+	}
+
+	loadDone := make(chan error, 1)
+	go func() { loadDone <- m.LoadConfig() }()
+	select {
+	case err := <-loadDone:
+		t.Fatalf("LoadConfig must wait for in-flight execution, returned early: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	select {
+	case err := <-execDone:
+		if err != nil {
+			t.Fatalf("plugin execution failed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("plugin execution did not finish")
+	}
+	select {
+	case err := <-loadDone:
+		if err != nil {
+			t.Fatalf("LoadConfig failed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("LoadConfig did not finish")
+	}
+	if m.sandbox.config.MaxCalls != 77 {
+		t.Fatalf("sandbox configuration was not atomically replaced: got %d", m.sandbox.config.MaxCalls)
+	}
+	if m.capabilityBoundary == nil {
+		t.Fatal("loaded configuration must publish a non-nil capability boundary")
 	}
 }
