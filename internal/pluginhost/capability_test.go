@@ -4,7 +4,8 @@
 package pluginhost
 
 import (
-	"context"\n\t"os"
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -170,7 +171,8 @@ func TestSetAllowNativePluginsForInvocationDoesNotPersist(t *testing.T) {
 	if reloaded.config.AllowNativePlugins {
 		t.Fatal("invocation-scoped opt-in must not survive manager restart")
 	}
-}\n
+}
+
 func TestManagerValidatesNativePluginPathBeforeOpen(t *testing.T) {
 	root := t.TempDir()
 	allowedDir := filepath.Join(root, "allowed")
