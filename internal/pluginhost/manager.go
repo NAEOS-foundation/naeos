@@ -157,6 +157,24 @@ func (m *Manager) GetInfo(name string) (*PluginInfo, bool) {
 	return nil, false
 }
 
+// preserveHostPluginPolicy carries host-owned authorization and enablement
+// decisions across plugin metadata refreshes. Package metadata must never
+// overwrite the host's enablement or action declarations.
+func preserveHostPluginPolicy(existing *PluginInfo, refreshed *PluginInfo) {
+	if existing == nil || refreshed == nil {
+		return
+	}
+	refreshed.Enabled = existing.Enabled
+	if existing.ActionCapabilities == nil {
+		refreshed.ActionCapabilities = nil
+		return
+	}
+	refreshed.ActionCapabilities = make(map[string][]string, len(existing.ActionCapabilities))
+	for action, capabilities := range existing.ActionCapabilities {
+		refreshed.ActionCapabilities[action] = append([]string(nil), capabilities...)
+	}
+}
+
 // Install registers a plugin from a .so or .wasm file path.
 // Native plugins export the PluginName, PluginVersion, PluginDescription,
 // and PluginAuthor symbols; WASM plugins are named after their file.
@@ -223,8 +241,9 @@ func (m *Manager) Install(path string) (*PluginInfo, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	for i, p := range m.config.Plugins {
-		if p.Name == pInfo.Name {
+	for i := range m.config.Plugins {
+		if m.config.Plugins[i].Name == pInfo.Name {
+			preserveHostPluginPolicy(&m.config.Plugins[i], &pInfo)
 			m.config.Plugins[i] = pInfo
 			return &pInfo, m.SaveConfig()
 		}

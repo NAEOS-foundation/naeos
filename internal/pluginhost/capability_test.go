@@ -187,3 +187,73 @@ func TestManagerValidatesNativePluginPathBeforeOpen(t *testing.T) {
 		t.Fatalf("expected native plugin path to be rejected before open, got %v", err)
 	}
 }
+
+func TestInstallWASMPreservesHostPluginPolicy(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager(dir)
+	m.config.Plugins = []PluginInfo{{
+		Name:    "host-managed",
+		Enabled: false,
+		ActionCapabilities: map[string][]string{
+			"health": {"plugin.health"},
+			"read":   {"fs.read", "metadata.read"},
+		},
+	}}
+	info, err := m.installWASM(filepath.Join(dir, "host-managed.wasm"))
+	if err != nil {
+		t.Fatalf("reinstall WASM plugin: %v", err)
+	}
+	if info.Enabled {
+		t.Fatal("reinstall must not re-enable a plugin disabled by host policy")
+	}
+	if len(info.ActionCapabilities) != 2 || len(info.ActionCapabilities["health"]) != 1 ||
+		info.ActionCapabilities["health"][0] != "plugin.health" ||
+		len(info.ActionCapabilities["read"]) != 2 {
+		t.Fatalf("host action declarations were not preserved: %#v", info.ActionCapabilities)
+	}
+	reloaded := NewManager(dir)
+	if err := reloaded.LoadConfig(); err != nil {
+		t.Fatalf("reload saved config: %v", err)
+	}
+	persisted, ok := reloaded.GetInfo("host-managed")
+	if !ok || persisted.Enabled || len(persisted.ActionCapabilities) != 2 {
+		t.Fatalf("persisted host policy was not preserved: %#v, found=%v", persisted, ok)
+	}
+}
+
+func TestInstallWASMNewPluginDefaultsEnabledWithoutActionGrants(t *testing.T) {
+	m := NewManager(t.TempDir())
+	info, err := m.installWASM(filepath.Join(t.TempDir(), "new-plugin.wasm"))
+	if err != nil {
+		t.Fatalf("install new WASM plugin: %v", err)
+	}
+	if !info.Enabled {
+		t.Fatal("new plugin should retain the existing enabled-by-default behavior")
+	}
+	if len(info.ActionCapabilities) != 0 {
+		t.Fatalf("new install must not receive implicit action declarations: %#v", info.ActionCapabilities)
+	}
+}
+
+func TestPluginHealthActionRequiresExplicitHostDeclaration(t *testing.T) {
+	m := NewManager(t.TempDir())
+	p := newStubPlugin("health-checked")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.Execute(context.Background(), "health-checked", "health", nil)
+	if err == nil || !strings.Contains(err.Error(), "not declared by host policy") {
+		t.Fatalf("undeclared health action must be denied, got %v", err)
+	}
+	if p.executed {
+		t.Fatal("undeclared health action must not execute plugin code")
+	}
+
+	m.info["health-checked"].ActionCapabilities = map[string][]string{"health": {}}
+	if _, err := m.Execute(context.Background(), "health-checked", "health", nil); err != nil {
+		t.Fatalf("explicitly declared capability-free health action should execute: %v", err)
+	}
+	if !p.executed {
+		t.Fatal("explicitly declared health action was not executed")
+	}
+}
