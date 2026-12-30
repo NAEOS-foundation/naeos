@@ -575,9 +575,48 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 	m.updateStateLocked(name, StateRunning, nil)
 	m.mu.Unlock()
 
+	// Re-check host policy while holding the manager read lock through plugin
+	// execution. Disable/uninstall operations need the write lock, so once a
+	// disable operation completes no execution authorized against stale policy
+	// can begin afterward. An already-running call is allowed to finish first.
+	m.mu.RLock()
+	currentInfo, found := m.info[name]
+	if !found {
+		for i := range m.config.Plugins {
+			if m.config.Plugins[i].Name == name {
+				currentInfo = &m.config.Plugins[i]
+				found = true
+				break
+			}
+		}
+	}
+	if !found || currentInfo == nil || !currentInfo.Enabled {
+		m.mu.RUnlock()
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q is disabled or no longer registered", name))
+	}
+	currentRequired, currentDeclared := currentInfo.ActionCapabilities[action]
+	if !currentDeclared {
+		m.mu.RUnlock()
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q action %q is not declared by host policy", name, action))
+	}
+	if m.capabilityBoundary == nil {
+		m.mu.RUnlock()
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin capability boundary is not configured")
+	}
+	if err := m.capabilityBoundary.Authorize(name, action, currentRequired); err != nil {
+		m.mu.RUnlock()
+		return nil, err
+	}
+	p, ok = m.plugins[name]
+	if !ok || p == nil {
+		m.mu.RUnlock()
+		return nil, naeoserr.New(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q is no longer loaded", name))
+	}
+
 	result, err := m.sandbox.ExecuteWithTimeout(ctx, func() (any, error) {
 		return p.Execute(action, params)
 	})
+	m.mu.RUnlock()
 
 	m.mu.Lock()
 	if err != nil {
