@@ -265,7 +265,13 @@ func (m *Manager) Install(path string) (*PluginInfo, error) {
 	if isNativePluginPath(path) && !allowNative {
 		return nil, naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
 	}
-	if err := m.sandbox.ValidatePath(path); err != nil {
+	m.mu.RLock()
+	sandbox := m.sandbox
+	m.mu.RUnlock()
+	if sandbox == nil {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin sandbox is not configured")
+	}
+	if err := sandbox.ValidatePath(path); err != nil {
 		return nil, naeoserr.Wrapf(err, naeoserr.ErrPlugin, "sandbox validation failed for native plugin %q", path)
 	}
 
@@ -749,7 +755,13 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 			return nil, naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %s not loaded", name), nil)
 		}
 	}
-	if err := m.sandbox.CheckRateLimit(name); err != nil {
+	m.mu.RLock()
+	sandbox := m.sandbox
+	m.mu.RUnlock()
+	if sandbox == nil {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin sandbox is not configured")
+	}
+	if err := sandbox.CheckRateLimit(name); err != nil {
 		return nil, err
 	}
 
@@ -761,7 +773,7 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 	// until plugin code actually returns. A timeout therefore does not release
 	// the revocation gate while an in-process plugin is still running.
 	gate := m.executionLock(name)
-	result, err := m.sandbox.ExecuteWithTimeout(ctx, func() (any, error) {
+	result, err := sandbox.ExecuteWithTimeout(ctx, func() (any, error) {
 		gate.RLock()
 		defer gate.RUnlock()
 
