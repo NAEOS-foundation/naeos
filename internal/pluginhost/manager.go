@@ -256,6 +256,13 @@ func (m *Manager) Install(path string) (*PluginInfo, error) {
 		State:       StateCreated,
 	}
 
+	// Serialize metadata/path replacement with execution and lifecycle callbacks
+	// for this plugin. The native module has been opened to read its identity,
+	// but its manager registration is not changed until active calls finish.
+	gate := m.executionLock(pInfo.Name)
+	gate.Lock()
+	defer gate.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -282,6 +289,10 @@ func (m *Manager) installWASM(path string) (*PluginInfo, error) {
 		Enabled: true,
 		State:   StateCreated,
 	}
+
+	gate := m.executionLock(pInfo.Name)
+	gate.Lock()
+	defer gate.Unlock()
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
