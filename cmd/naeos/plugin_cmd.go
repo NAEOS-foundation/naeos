@@ -101,7 +101,7 @@ Example:
 				return err
 			}
 			if allowNativeInstall {
-				if err := mgr.SetAllowNativePlugins(true); err != nil {
+				if err := mgr.SetAllowNativePluginsForInvocation(true); err != nil {
 					return fmt.Errorf("enable trusted native plugin loading: %w", err)
 				}
 			}
@@ -257,7 +257,7 @@ Example:
 				return nil
 			}
 			if allowNativeTest {
-				if err := mgr.SetAllowNativePlugins(true); err != nil {
+				if err := mgr.SetAllowNativePluginsForInvocation(true); err != nil {
 					fmt.Fprintf(cmd.OutOrStdout(), "FAIL  enable trusted native plugin loading: %v\n", err)
 					return nil
 				}
