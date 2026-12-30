@@ -511,18 +511,21 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 		if err := m.sandbox.ValidatePath(info.Path); err != nil {
 			errs = append(errs, fmt.Sprintf("plugin %q: sandbox validation failed: %v", info.Name, err))
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			continue
 		}
 		p, err := m.loadPlugin(info.Path)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("plugin %q: load failed: %v", info.Name, err))
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			continue
 		}
 		if err := p.Initialize(ctx); err != nil {
 			m.updateState(info.Name, StateError, err)
 			errs = append(errs, fmt.Sprintf("plugin %q: init failed: %v", info.Name, err))
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			continue
 		}
 		m.mu.Lock()
@@ -536,6 +539,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 		}
 		m.mu.Unlock()
 		gate.RUnlock()
+		m.policyGate.RUnlock()
 	}
 	if len(errs) > 0 {
 		loadErrs := make([]error, len(errs))
