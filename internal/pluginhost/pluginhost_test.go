@@ -1082,9 +1082,10 @@ func TestInstallWASMWaitsForInFlightPluginExecution(t *testing.T) {
 	}()
 	<-p.started
 
+	installPath := filepath.Join(tmpDir(t), "install-gate.wasm")
 	installDone := make(chan error, 1)
 	go func() {
-		_, err := m.Install(filepath.Join(tmpDir(t), "install-gate.wasm"))
+		_, err := m.Install(installPath)
 		installDone <- err
 	}()
 	select {
