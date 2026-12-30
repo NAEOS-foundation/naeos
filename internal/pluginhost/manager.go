@@ -350,7 +350,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 			continue
 		}
 		m.mu.RLock()
-		allowNative := m.config.AllowNativePlugins
+		allowNative := m.config.AllowNativePlugins || m.allowNativePluginsForInvocation
 		m.mu.RUnlock()
 		if isNativePluginPath(pInfo.Path) && !allowNative {
 			errs = append(errs, fmt.Sprintf("plugin %q: native plugin loading is disabled; set allow_native_plugins explicitly for trusted in-process code", pInfo.Name))
