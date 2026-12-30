@@ -570,21 +570,48 @@ func (m *Manager) InitializeAll(ctx *PluginContext) error {
 	return nil
 }
 
-// ShutdownAll shuts down all loaded plugins.
-func (m *Manager) ShutdownAll() error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	var lastErr error
-	for name, p := range m.plugins {
-		if err := p.Shutdown(); err != nil {
-			m.updateStateLocked(name, StateError, err)
-			lastErr = naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("failed to shutdown plugin %q", name), err)
-		} else {
-			m.updateStateLocked(name, StateStopped, nil)
-		}
+// shutdownLoadedPlugins serializes shutdown with execution and other lifecycle
+// operations. Plugin callbacks run without the manager mutex held.
+func (m *Manager) shutdownLoadedPlugins() []error {
+	m.mu.RLock()
+	names := make([]string, 0, len(m.plugins))
+	for name := range m.plugins {
+		names = append(names, name)
 	}
-	return lastErr
+	m.mu.RUnlock()
+
+	var errs []error
+	for _, name := range names {
+		gate := m.executionLock(name)
+		gate.Lock()
+
+		m.mu.RLock()
+		p := m.plugins[name]
+		m.mu.RUnlock()
+		if p == nil {
+			gate.Unlock()
+			continue
+		}
+
+		if err := p.Shutdown(); err != nil {
+			wrapped := naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("failed to shutdown plugin %q", name), err)
+			m.updateState(name, StateError, err)
+			errs = append(errs, wrapped)
+		} else {
+			m.updateState(name, StateStopped, nil)
+		}
+		gate.Unlock()
+	}
+	return errs
+}
+
+// ShutdownAll shuts down all loaded plugins after in-flight executions finish.
+func (m *Manager) ShutdownAll() error {
+	errs := m.shutdownLoadedPlugins()
+	if len(errs) == 0 {
+		return nil
+	}
+	return errs[len(errs)-1]
 }
 
 // SetCapabilityBoundary replaces the plugin capability boundary.
@@ -747,22 +774,13 @@ func (m *Manager) lazyLoad(name string, ctx *PluginContext) error {
 	return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %s not found", name), nil)
 }
 
-// Cleanup calls Shutdown on all loaded plugins and releases resources.
+// Cleanup shuts down loaded plugins after in-flight executions finish.
 func (m *Manager) Cleanup() error {
-	var errs []string
-	for name, p := range m.plugins {
-		if err := p.Shutdown(); err != nil {
-			errs = append(errs, fmt.Sprintf("%q: %v", name, err))
-		}
+	errs := m.shutdownLoadedPlugins()
+	if len(errs) == 0 {
+		return nil
 	}
-	if len(errs) > 0 {
-		cleanupErrs := make([]error, len(errs))
-		for i, e := range errs {
-			cleanupErrs[i] = naeoserr.Wrap(naeoserr.ErrPlugin, e, nil)
-		}
-		return naeoserr.Group(cleanupErrs...)
-	}
-	return nil
+	return naeoserr.Group(errs...)
 }
 
 func (m *Manager) updateState(name string, state PluginState, err error) {
