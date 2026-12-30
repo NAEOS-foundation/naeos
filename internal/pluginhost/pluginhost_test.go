@@ -925,3 +925,40 @@ func TestDisableWaitsForInFlightPluginExecution(t *testing.T) {
 		t.Fatal("execution after completed disable must be denied")
 	}
 }
+
+func TestDisableWaitsForTimedOutPluginWorker(t *testing.T) {
+	dir := tmpDir(t)
+	m := NewManager(dir)
+	m.sandbox = NewSandbox(SandboxConfig{ExecTimeout: 20 * time.Millisecond})
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "timed-revocation-test", VersionVal: "1.0.0"},
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "timed-revocation-test", Enabled: true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+
+	_, err := m.Execute(context.Background(), "timed-revocation-test", "run", nil)
+	if err == nil {
+		t.Fatal("expected plugin execution timeout")
+	}
+	<-p.started
+
+	disableDone := make(chan error, 1)
+	go func() { disableDone <- m.Disable("timed-revocation-test") }()
+	select {
+	case err := <-disableDone:
+		t.Fatalf("disable completed while timed-out plugin worker was still running: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	if err := <-disableDone; err != nil {
+		t.Fatalf("disable failed after plugin worker returned: %v", err)
+	}
+}
