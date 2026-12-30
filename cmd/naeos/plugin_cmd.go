@@ -262,8 +262,8 @@ Example:
 
 			mgr := pluginhost.NewManager(pluginDir)
 			if err := mgr.LoadConfig(); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  load config: %v\n", err)
-				return nil
+				fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  load config: %v\n", err)
+				return fmt.Errorf("load plugin config: %w", err)
 			}
 			if allowNativeTest {
 				mgr.SetAllowNativePluginsForInvocation(true)
@@ -271,8 +271,8 @@ Example:
 
 			info, err := mgr.Install(soPath)
 			if err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  install/load: %v\n", err)
-				return nil
+				fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  install/load: %v\n", err)
+				return fmt.Errorf("install/load plugin: %w", err)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "PASS  loaded %s v%s\n", info.Name, info.Version)
 
@@ -284,8 +284,8 @@ Example:
 					ConfigDir: pluginDir,
 					OutputDir: filepath.Join(pluginDir, "output"),
 				}); err != nil {
-					fmt.Fprintf(cmd.OutOrStdout(), "FAIL  initialize: %v\n", err)
-					return nil
+					fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  initialize: %v\n", err)
+					return fmt.Errorf("initialize plugins: %w", err)
 				}
 			}
 			defer func() { _ = mgr.Cleanup() }()
@@ -293,8 +293,8 @@ Example:
 			execCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if _, err := mgr.Execute(execCtx, info.Name, "health", nil); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  governed health check denied or failed: %v\n", err)
-				return nil
+				fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  governed health check denied or failed: %v\n", err)
+				return fmt.Errorf("governed plugin health check: %w", err)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "PASS  governed health check OK\n")
 
