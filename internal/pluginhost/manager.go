@@ -31,6 +31,7 @@ type Manager struct {
 	capabilityBoundary              *CapabilityBoundary
 	allowNativePluginsForInvocation bool
 	executionLocks                  map[string]*sync.RWMutex
+	policyGate                      sync.RWMutex
 	mu                              sync.RWMutex
 }
 
@@ -155,6 +156,8 @@ func (m *Manager) LoadConfig() error {
 	}
 	sandbox := NewSandbox(config.Sandbox)
 
+	m.policyGate.Lock()
+	defer m.policyGate.Unlock()
 	unlock := m.lockPluginGates(m.configuredPluginNames(config.Plugins))
 	defer unlock()
 	m.mu.Lock()
@@ -259,6 +262,8 @@ func (m *Manager) Install(path string) (*PluginInfo, error) {
 	if wasm.IsWASMPath(path) {
 		return m.installWASM(path)
 	}
+	m.policyGate.RLock()
+	defer m.policyGate.RUnlock()
 	m.mu.RLock()
 	allowNative := m.config.AllowNativePlugins || m.allowNativePluginsForInvocation
 	m.mu.RUnlock()
@@ -475,6 +480,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 
 	var errs []string
 	for _, snapshot := range pluginsCopy {
+		m.policyGate.RLock()
 		gate := m.executionLock(snapshot.Name)
 		gate.RLock()
 
@@ -489,6 +495,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 		if pInfo == nil || !pInfo.Enabled || pInfo.Path == "" {
 			m.mu.RUnlock()
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			continue
 		}
 		info := *pInfo
@@ -615,6 +622,7 @@ func (m *Manager) InitializeAll(ctx *PluginContext) error {
 	m.mu.RUnlock()
 
 	for name := range plugins {
+		m.policyGate.RLock()
 		gate := m.executionLock(name)
 		gate.RLock()
 		m.mu.RLock()
@@ -633,6 +641,7 @@ func (m *Manager) InitializeAll(ctx *PluginContext) error {
 		m.mu.RUnlock()
 		if !enabled || p == nil {
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			continue
 		}
 		if err := p.Initialize(ctx); err != nil {
@@ -693,6 +702,8 @@ func (m *Manager) ShutdownAll() error {
 // SetCapabilityBoundary replaces the plugin capability boundary after all
 // currently registered/configured plugin executions have completed.
 func (m *Manager) SetCapabilityBoundary(boundary *CapabilityBoundary) {
+	m.policyGate.Lock()
+	defer m.policyGate.Unlock()
 	unlock := m.lockPluginGates(m.configuredPluginNames(nil))
 	defer unlock()
 	m.mu.Lock()
@@ -740,10 +751,12 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 		m.mu.RUnlock()
 		if loadOnDemand {
 			pluginCtx := &PluginContext{}
+			m.policyGate.RLock()
 			gate := m.executionLock(name)
 			gate.RLock()
 			err := m.lazyLoad(name, pluginCtx)
 			gate.RUnlock()
+			m.policyGate.RUnlock()
 			if err != nil {
 				return nil, naeoserr.Wrapf(err, naeoserr.ErrPlugin, "lazy load plugin %q", name)
 			}
@@ -774,6 +787,8 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 	// the revocation gate while an in-process plugin is still running.
 	gate := m.executionLock(name)
 	result, err := sandbox.ExecuteWithTimeout(ctx, func() (any, error) {
+		m.policyGate.RLock()
+		defer m.policyGate.RUnlock()
 		gate.RLock()
 		defer gate.RUnlock()
 
