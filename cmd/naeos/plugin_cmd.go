@@ -276,12 +276,17 @@ Example:
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "PASS  loaded %s v%s\n", info.Name, info.Version)
 
-			if err := mgr.LoadAll(&pluginhost.PluginContext{
-				ConfigDir: pluginDir,
-				OutputDir: filepath.Join(pluginDir, "output"),
-			}); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  initialize: %v\n", err)
-				return nil
+			// A native test opt-in must not authorize loading every configured
+			// native plugin. Execute performs the governed, targeted load of the
+			// plugin under test after checking its host-declared health action.
+			if !allowNativeTest {
+				if err := mgr.LoadAll(&pluginhost.PluginContext{
+					ConfigDir: pluginDir,
+					OutputDir: filepath.Join(pluginDir, "output"),
+				}); err != nil {
+					fmt.Fprintf(cmd.OutOrStdout(), "FAIL  initialize: %v\n", err)
+					return nil
+				}
 			}
 			defer func() { _ = mgr.Cleanup() }()
 
