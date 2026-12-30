@@ -268,8 +268,9 @@ func (m *Manager) installWASM(path string) (*PluginInfo, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	for i, p := range m.config.Plugins {
-		if p.Name == pInfo.Name {
+	for i := range m.config.Plugins {
+		if m.config.Plugins[i].Name == pInfo.Name {
+			preserveHostPluginPolicy(&m.config.Plugins[i], &pInfo)
 			m.config.Plugins[i] = pInfo
 			return &pInfo, m.SaveConfig()
 		}
