@@ -674,6 +674,10 @@ func (m *Manager) shutdownLoadedPlugins() []error {
 
 	var errs []error
 	for _, name := range names {
+		// Follow the manager-wide policy -> per-plugin lock order used by
+		// configuration replacement and execution. Shutdown callbacks must not
+		// hold a plugin gate while a policy replacement waits on that same gate.
+		m.policyGate.RLock()
 		gate := m.executionLock(name)
 		gate.Lock()
 
@@ -682,6 +686,7 @@ func (m *Manager) shutdownLoadedPlugins() []error {
 		m.mu.RUnlock()
 		if p == nil {
 			gate.Unlock()
+			m.policyGate.RUnlock()
 			continue
 		}
 
@@ -693,6 +698,7 @@ func (m *Manager) shutdownLoadedPlugins() []error {
 			m.updateState(name, StateStopped, nil)
 		}
 		gate.Unlock()
+		m.policyGate.RUnlock()
 	}
 	return errs
 }
