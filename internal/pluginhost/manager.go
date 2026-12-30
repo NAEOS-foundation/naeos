@@ -27,8 +27,9 @@ type Manager struct {
 	config             PluginConfig
 	sandbox            *Sandbox
 	events             *EventBus
-	capabilityBoundary *CapabilityBoundary
-	mu                 sync.RWMutex
+	capabilityBoundary              *CapabilityBoundary
+	allowNativePluginsForInvocation bool
+	mu                              sync.RWMutex
 }
 
 // PluginConfig is the persisted plugin configuration.
@@ -115,7 +116,7 @@ func (m *Manager) SetAllowNativePlugins(allow bool) error {
 // trust decision to plugins.json.
 func (m *Manager) SetAllowNativePluginsForInvocation(allow bool) {
 	m.mu.Lock()
-	m.config.AllowNativePlugins = allow
+	m.allowNativePluginsForInvocation = allow
 	m.mu.Unlock()
 }
 
@@ -164,7 +165,7 @@ func (m *Manager) Install(path string) (*PluginInfo, error) {
 		return m.installWASM(path)
 	}
 	m.mu.RLock()
-	allowNative := m.config.AllowNativePlugins
+	allowNative := m.config.AllowNativePlugins || m.allowNativePluginsForInvocation
 	m.mu.RUnlock()
 	if isNativePluginPath(path) && !allowNative {
 		return nil, naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
@@ -578,7 +579,7 @@ func (m *Manager) lazyLoad(name string, ctx *PluginContext) error {
 			if !pInfo.Enabled || pInfo.Path == "" {
 				return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q is disabled or has no path", name), nil)
 			}
-			if isNativePluginPath(pInfo.Path) && !m.config.AllowNativePlugins {
+			if isNativePluginPath(pInfo.Path) && !m.config.AllowNativePlugins && !m.allowNativePluginsForInvocation {
 				return naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
 			}
 			if err := m.sandbox.ValidatePath(pInfo.Path); err != nil {
