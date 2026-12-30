@@ -186,8 +186,10 @@ func isNativePluginPath(path string) bool {
 
 func (m *Manager) SetAllowNativePlugins(allow bool) error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.config.AllowNativePlugins = allow
-	m.mu.Unlock()
+	// Save while the configuration mutex is held so another config mutation
+	// cannot race the serialization or persist a mixed snapshot.
 	return m.SaveConfig()
 }
 
