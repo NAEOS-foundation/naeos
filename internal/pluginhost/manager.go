@@ -170,6 +170,9 @@ func (m *Manager) Install(path string) (*PluginInfo, error) {
 	if isNativePluginPath(path) && !allowNative {
 		return nil, naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
 	}
+	if err := m.sandbox.ValidatePath(path); err != nil {
+		return nil, naeoserr.Wrapf(err, naeoserr.ErrPlugin, "sandbox validation failed for native plugin %q", path)
+	}
 
 	goPlugin, err := goplugin.Open(path)
 	if err != nil {
