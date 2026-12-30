@@ -983,3 +983,72 @@ func TestInitializeAllSkipsDisabledPlugin(t *testing.T) {
 		t.Fatal("disabled plugin must not run its Initialize hook")
 	}
 }
+
+
+type blockingLifecyclePlugin struct {
+	blockingPlugin
+	shutdownCalled chan struct{}
+}
+
+func (p *blockingLifecyclePlugin) Shutdown() error {
+	close(p.shutdownCalled)
+	return nil
+}
+
+func TestShutdownLifecycleWaitsForInFlightExecution(t *testing.T) {
+	operations := []struct {
+		name string
+		run  func(*Manager) error
+	}{
+		{name: "ShutdownAll", run: func(m *Manager) error { return m.ShutdownAll() }},
+		{name: "Cleanup", run: func(m *Manager) error { return m.Cleanup() }},
+	}
+
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			m := NewManager(tmpDir(t))
+			p := &blockingLifecyclePlugin{
+				blockingPlugin: blockingPlugin{
+					BasePlugin: BasePlugin{NameVal: "shutdown-gate", VersionVal: "1.0.0"},
+					started: make(chan struct{}),
+					release: make(chan struct{}),
+				},
+				shutdownCalled: make(chan struct{}),
+			}
+			if err := m.Register(p); err != nil {
+				t.Fatal(err)
+			}
+			m.info["shutdown-gate"].ActionCapabilities = map[string][]string{"run": {}}
+
+			executeDone := make(chan error, 1)
+			go func() {
+				_, err := m.Execute(context.Background(), "shutdown-gate", "run", nil)
+				executeDone <- err
+			}()
+			<-p.started
+
+			shutdownDone := make(chan error, 1)
+			go func() { shutdownDone <- operation.run(m) }()
+			select {
+			case err := <-shutdownDone:
+				t.Fatalf("shutdown completed while plugin execution was active: %v", err)
+			case <-p.shutdownCalled:
+				t.Fatal("plugin Shutdown ran while Execute was still active")
+			case <-time.After(50 * time.Millisecond):
+			}
+
+			close(p.release)
+			if err := <-executeDone; err != nil {
+				t.Fatalf("plugin execution failed: %v", err)
+			}
+			if err := <-shutdownDone; err != nil {
+				t.Fatalf("shutdown operation failed: %v", err)
+			}
+			select {
+			case <-p.shutdownCalled:
+			default:
+				t.Fatal("expected plugin Shutdown to run after execution completed")
+			}
+		})
+	}
+}
