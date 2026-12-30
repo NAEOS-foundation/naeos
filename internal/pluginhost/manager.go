@@ -29,6 +29,7 @@ type Manager struct {
 	events             *EventBus
 	capabilityBoundary              *CapabilityBoundary
 	allowNativePluginsForInvocation bool
+	executionLocks                  map[string]*sync.RWMutex
 	mu                              sync.RWMutex
 }
 
@@ -51,6 +52,7 @@ func NewManager(pluginDir string) *Manager {
 		sandbox:            NewSandbox(SandboxConfig{}),
 		events:             NewEventBus(),
 		capabilityBoundary: mustCapabilityBoundary(nil),
+		executionLocks:     make(map[string]*sync.RWMutex),
 	}
 }
 
@@ -64,6 +66,22 @@ func mustCapabilityBoundary(grants map[string][]string) *CapabilityBoundary {
 
 func (m *Manager) configPath() string {
 	return filepath.Join(m.pluginDir, "plugins.json")
+}
+
+// executionLock returns the per-plugin execution gate. The map is protected by
+// m.mu; the returned lock remains stable for the manager's lifetime.
+func (m *Manager) executionLock(name string) *sync.RWMutex {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.executionLocks == nil {
+		m.executionLocks = make(map[string]*sync.RWMutex)
+	}
+	gate := m.executionLocks[name]
+	if gate == nil {
+		gate = &sync.RWMutex{}
+		m.executionLocks[name] = gate
+	}
+	return gate
 }
 
 // LoadConfig reads the plugin configuration from disk.
@@ -282,6 +300,9 @@ func (m *Manager) installWASM(path string) (*PluginInfo, error) {
 
 // Uninstall removes a plugin from the config.
 func (m *Manager) Uninstall(name string) error {
+	gate := m.executionLock(name)
+	gate.Lock()
+	defer gate.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -298,6 +319,9 @@ func (m *Manager) Uninstall(name string) error {
 
 // Enable enables a plugin by name.
 func (m *Manager) Enable(name string) error {
+	gate := m.executionLock(name)
+	gate.Lock()
+	defer gate.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -312,6 +336,9 @@ func (m *Manager) Enable(name string) error {
 
 // Disable disables a plugin by name.
 func (m *Manager) Disable(name string) error {
+	gate := m.executionLock(name)
+	gate.Lock()
+	defer gate.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -575,15 +602,15 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 	m.updateStateLocked(name, StateRunning, nil)
 	m.mu.Unlock()
 
-	// The callback runs in the timeout wrapper's worker goroutine. Acquire
-	// the read lock inside that callback so the lock remains held until plugin
-	// code actually returns, even if the caller's timeout expires first.
-	// Disable/uninstall therefore cannot complete while stale-authorized plugin
-	// code is still running.
+	// The per-plugin read gate is acquired inside the timeout worker and held
+	// until plugin code actually returns. A timeout therefore does not release
+	// the revocation gate while an in-process plugin is still running.
+	gate := m.executionLock(name)
 	result, err := m.sandbox.ExecuteWithTimeout(ctx, func() (any, error) {
-		m.mu.RLock()
-		defer m.mu.RUnlock()
+		gate.RLock()
+		defer gate.RUnlock()
 
+		m.mu.RLock()
 		var currentInfo *PluginInfo
 		for i := range m.config.Plugins {
 			if m.config.Plugins[i].Name == name {
@@ -595,19 +622,24 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 			currentInfo = m.info[name]
 		}
 		if currentInfo == nil || !currentInfo.Enabled {
+			m.mu.RUnlock()
 			return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q is disabled or no longer registered", name))
 		}
 		currentRequired, currentDeclared := currentInfo.ActionCapabilities[action]
 		if !currentDeclared {
+			m.mu.RUnlock()
 			return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q action %q is not declared by host policy", name, action))
 		}
 		if m.capabilityBoundary == nil {
+			m.mu.RUnlock()
 			return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin capability boundary is not configured")
 		}
 		if err := m.capabilityBoundary.Authorize(name, action, currentRequired); err != nil {
+			m.mu.RUnlock()
 			return nil, err
 		}
 		p, ok := m.plugins[name]
+		m.mu.RUnlock()
 		if !ok || p == nil {
 			return nil, naeoserr.New(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q is no longer loaded", name))
 		}
