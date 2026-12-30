@@ -270,8 +270,8 @@ func TestPluginExecuteUnknownPlugin(t *testing.T) {
 func TestPluginTestBadFile(t *testing.T) {
 	root := NewRootCommand()
 	output, err := executeCommand(root, "plugin", "test", filepath.Join(t.TempDir(), "missing.so"), "--plugin-dir", t.TempDir())
-	if err != nil {
-		t.Fatalf("plugin test should report failure in output, not error: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "install/load plugin") {
+		t.Fatalf("plugin test must return a failing command status, got %v", err)
 	}
 	if !strings.Contains(output, "FAIL  install/load") {
 		t.Fatalf("expected FAIL install/load output, got %q", output)
