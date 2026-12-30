@@ -153,10 +153,21 @@ func TestSetAllowNativePluginsForInvocationDoesNotPersist(t *testing.T) {
 	m := NewManager(dir)
 
 	m.SetAllowNativePluginsForInvocation(true)
-	if !m.config.AllowNativePlugins {
+	if !m.allowNativePluginsForInvocation {
 		t.Fatal("native plugin opt-in should apply to the current manager")
 	}
-	if _, err := os.Stat(m.configPath()); !os.IsNotExist(err) {
-		t.Fatalf("invocation-scoped opt-in must not create persistent plugin config, stat err=%v", err)
+	if m.config.AllowNativePlugins {
+		t.Fatal("invocation-scoped opt-in must not change persisted configuration")
+	}
+	if err := m.SaveConfig(); err != nil {
+		t.Fatalf("save plugin config: %v", err)
+	}
+
+	reloaded := NewManager(dir)
+	if err := reloaded.LoadConfig(); err != nil {
+		t.Fatalf("reload plugin config: %v", err)
+	}
+	if reloaded.config.AllowNativePlugins {
+		t.Fatal("invocation-scoped opt-in must not survive manager restart")
 	}
 }
