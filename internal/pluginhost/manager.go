@@ -398,41 +398,60 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 	m.mu.RUnlock()
 
 	var errs []string
-	for _, pInfo := range pluginsCopy {
-		if !pInfo.Enabled || pInfo.Path == "" {
+	for _, snapshot := range pluginsCopy {
+		gate := m.executionLock(snapshot.Name)
+		gate.RLock()
+
+		m.mu.RLock()
+		var pInfo *PluginInfo
+		for i := range m.config.Plugins {
+			if m.config.Plugins[i].Name == snapshot.Name {
+				pInfo = &m.config.Plugins[i]
+				break
+			}
+		}
+		if pInfo == nil || !pInfo.Enabled || pInfo.Path == "" {
+			m.mu.RUnlock()
+			gate.RUnlock()
 			continue
 		}
-		m.mu.RLock()
+		info := *pInfo
 		allowNative := m.config.AllowNativePlugins || m.allowNativePluginsForInvocation
 		m.mu.RUnlock()
-		if isNativePluginPath(pInfo.Path) && !allowNative {
-			errs = append(errs, fmt.Sprintf("plugin %q: native plugin loading is disabled; set allow_native_plugins explicitly for trusted in-process code", pInfo.Name))
+
+		if isNativePluginPath(info.Path) && !allowNative {
+			errs = append(errs, fmt.Sprintf("plugin %q: native plugin loading is disabled; set allow_native_plugins explicitly for trusted in-process code", info.Name))
+			gate.RUnlock()
 			continue
 		}
-		if err := m.sandbox.ValidatePath(pInfo.Path); err != nil {
-			errs = append(errs, fmt.Sprintf("plugin %q: sandbox validation failed: %v", pInfo.Name, err))
+		if err := m.sandbox.ValidatePath(info.Path); err != nil {
+			errs = append(errs, fmt.Sprintf("plugin %q: sandbox validation failed: %v", info.Name, err))
+			gate.RUnlock()
 			continue
 		}
-		p, err := m.loadPlugin(pInfo.Path)
+		p, err := m.loadPlugin(info.Path)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("plugin %q: load failed: %v", pInfo.Name, err))
+			errs = append(errs, fmt.Sprintf("plugin %q: load failed: %v", info.Name, err))
+			gate.RUnlock()
 			continue
 		}
 		if err := p.Initialize(ctx); err != nil {
-			m.updateState(pInfo.Name, StateError, err)
-			errs = append(errs, fmt.Sprintf("plugin %q: init failed: %v", pInfo.Name, err))
+			m.updateState(info.Name, StateError, err)
+			errs = append(errs, fmt.Sprintf("plugin %q: init failed: %v", info.Name, err))
+			gate.RUnlock()
 			continue
 		}
 		m.mu.Lock()
-		m.plugins[pInfo.Name] = p
-		m.updateStateLocked(pInfo.Name, StateInitialized, nil)
+		m.plugins[info.Name] = p
+		m.updateStateLocked(info.Name, StateInitialized, nil)
 		for i := range m.config.Plugins {
-			if m.config.Plugins[i].Name == pInfo.Name {
+			if m.config.Plugins[i].Name == info.Name {
 				m.config.Plugins[i].Loaded = true
 				break
 			}
 		}
 		m.mu.Unlock()
+		gate.RUnlock()
 	}
 	if len(errs) > 0 {
 		loadErrs := make([]error, len(errs))
@@ -512,15 +531,41 @@ func (w *wasmPluginAdapter) Shutdown() error { return nil }
 
 // InitializeAll initializes all registered in-process plugins.
 func (m *Manager) InitializeAll(ctx *PluginContext) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
+	m.mu.RLock()
+	plugins := make(map[string]Plugin, len(m.plugins))
 	for name, p := range m.plugins {
+		plugins[name] = p
+	}
+	m.mu.RUnlock()
+
+	for name := range plugins {
+		gate := m.executionLock(name)
+		gate.RLock()
+		m.mu.RLock()
+		var info *PluginInfo
+		for i := range m.config.Plugins {
+			if m.config.Plugins[i].Name == name {
+				info = &m.config.Plugins[i]
+				break
+			}
+		}
+		if info == nil {
+			info = m.info[name]
+		}
+		p := m.plugins[name]
+		enabled := info != nil && info.Enabled
+		m.mu.RUnlock()
+		if !enabled || p == nil {
+			gate.RUnlock()
+			continue
+		}
 		if err := p.Initialize(ctx); err != nil {
-			m.updateStateLocked(name, StateError, err)
+			m.updateState(name, StateError, err)
+			gate.RUnlock()
 			return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("failed to initialize plugin %q", name), err)
 		}
-		m.updateStateLocked(name, StateInitialized, nil)
+		m.updateState(name, StateInitialized, nil)
+		gate.RUnlock()
 	}
 	return nil
 }
@@ -586,7 +631,11 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 		m.mu.RUnlock()
 		if loadOnDemand {
 			pluginCtx := &PluginContext{}
-			if err := m.lazyLoad(name, pluginCtx); err != nil {
+			gate := m.executionLock(name)
+			gate.RLock()
+			err := m.lazyLoad(name, pluginCtx)
+			gate.RUnlock()
+			if err != nil {
 				return nil, naeoserr.Wrapf(err, naeoserr.ErrPlugin, "lazy load plugin %q", name)
 			}
 			p, ok = m.Get(name)
