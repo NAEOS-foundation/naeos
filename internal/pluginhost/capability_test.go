@@ -148,7 +148,8 @@ func TestManagerLazyLoadNativePluginWithExplicitOptInDoesNotDeadlock(t *testing.
 	if strings.Contains(err.Error(), "native plugin loading is disabled") {
 		t.Fatalf("explicit native opt-in should pass the host gate before file loading: %v", err)
 	}
-}\n
+}
+
 func TestSetAllowNativePluginsForInvocationDoesNotPersist(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager(dir)
