@@ -781,33 +781,29 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 			return nil, naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %s not loaded", name), nil)
 		}
 	}
-	// Keep a stable timeout controller for this invocation. The active sandbox
-	// (including its rate-limit counter) is selected only after the worker has
-	// acquired the policy read gate, so LoadConfig cannot split one execution
-	// across old and new sandbox policy.
+	// Pin the active sandbox and its timeout/rate-limit policy before starting
+	// the worker. The read lock is intentionally released by the worker, not by
+	// this caller: ExecuteWithTimeout may return on timeout while native plugin
+	// code is still running, and policy replacement must wait for that code.
+	m.policyGate.RLock()
 	m.mu.RLock()
-	timeoutSandbox := m.sandbox
+	sandbox := m.sandbox
 	m.mu.RUnlock()
-	if timeoutSandbox == nil {
+	if sandbox == nil {
+		m.policyGate.RUnlock()
 		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin sandbox is not configured")
 	}
+	if err := sandbox.CheckRateLimit(name); err != nil {
+		m.policyGate.RUnlock()
+		return nil, err
+	}
 
-	// The per-plugin and policy read gates are acquired inside the timeout
-	// worker and held until plugin code actually returns. A timeout therefore
-	// does not release either revocation gate while in-process code is running.
+	// The per-plugin read gate and policy read gate are held until plugin code
+	// actually returns. A timeout therefore does not release either revocation
+	// gate while in-process code is still running.
 	gate := m.executionLock(name)
-	result, err := timeoutSandbox.ExecuteWithTimeout(ctx, func() (any, error) {
-		m.policyGate.RLock()
+	result, err := sandbox.ExecuteWithTimeout(ctx, func() (any, error) {
 		defer m.policyGate.RUnlock()
-		m.mu.RLock()
-		activeSandbox := m.sandbox
-		m.mu.RUnlock()
-		if activeSandbox == nil {
-			return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin sandbox is not configured")
-		}
-		if err := activeSandbox.CheckRateLimit(name); err != nil {
-			return nil, err
-		}
 		gate.RLock()
 		defer gate.RUnlock()
 
