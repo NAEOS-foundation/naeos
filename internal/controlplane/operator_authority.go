@@ -56,6 +56,12 @@ func (p CanonicalPrincipalKey) Validate() error {
 		!validRequiredIdentifier(p.SubjectID) ||
 		hasOuterWhitespace(p.ClientID) {
 		return fmt.Errorf("%w: canonical principal key is incomplete or non-canonical", ErrOperatorAuthorityInvalid)
+	if strings.TrimSpace(p.Issuer) == "" ||
+		strings.TrimSpace(p.Audience) == "" ||
+		strings.TrimSpace(p.TokenProfileID) == "" || p.TokenProfileVersion == 0 ||
+		strings.TrimSpace(p.PrincipalKind) == "" ||
+		strings.TrimSpace(p.SubjectID) == "" {
+		return fmt.Errorf("%w: canonical principal key is incomplete", ErrOperatorAuthorityInvalid)
 	}
 	if p.PrincipalKind != OperatorPrincipalHuman {
 		return fmt.Errorf("%w: principal kind %q is not eligible", ErrOperatorAuthorityInvalid, p.PrincipalKind)

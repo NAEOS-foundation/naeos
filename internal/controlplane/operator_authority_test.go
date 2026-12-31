@@ -64,6 +64,18 @@ func TestCanonicalPrincipalRequiresCompleteHumanIdentity(t *testing.T) {
 		"client whitespace":            func(p *CanonicalPrincipalKey) { p.ClientID = " " + p.ClientID },
 	}
 	for name, mutate := range tests {
+	for name, mutate := range map[string]func(*CanonicalPrincipalKey){
+		"missing issuer":          func(p *CanonicalPrincipalKey) { p.Issuer = "" },
+		"missing audience":        func(p *CanonicalPrincipalKey) { p.Audience = "" },
+		"missing profile":         func(p *CanonicalPrincipalKey) { p.TokenProfileID = "" },
+		"missing profile version": func(p *CanonicalPrincipalKey) { p.TokenProfileVersion = 0 },
+		"missing subject":         func(p *CanonicalPrincipalKey) { p.SubjectID = "" },
+		"missing kind":            func(p *CanonicalPrincipalKey) { p.PrincipalKind = "" },
+		"service principal": func(p *CanonicalPrincipalKey) {
+			p.PrincipalKind = "service"
+		},
+		"agent principal": func(p *CanonicalPrincipalKey) { p.PrincipalKind = "agent" },
+	} {
 		t.Run(name, func(t *testing.T) {
 			got := valid
 			mutate(&got)

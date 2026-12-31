@@ -109,6 +109,7 @@ func TestProductionAuthorizationRejectsMissingScopeBeforeReadingBody(t *testing.
 func TestProductionAuthorizationRequiresPrincipalBinding(t *testing.T) {
 	reqBody := AuthorizeRequest{AgentID: "agent-gateway", Action: Action{AgentID: "agent-gateway", Capability: "artifact.read"}}
 	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
+	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
 	if got := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", reqBody).Code; got != http.StatusForbidden {
 		t.Fatalf("agent mismatch status = %d; want 403", got)
 	}
@@ -116,6 +117,7 @@ func TestProductionAuthorizationRequiresPrincipalBinding(t *testing.T) {
 
 func TestProductionAuthorizationUsesVerifiedPrincipalAndRepositoryGateway(t *testing.T) {
 	principal := newProductionTestPrincipal(t, decisionWriteScope)
+	principal := newProductionTestPrincipal(t)
 	runtime, req := productionAuthorizationHandlerFixture(t, principal, nil)
 	// Caller-supplied grant/policy values are explicitly not authoritative.
 	req.Grant = &Grant{GrantID: "forged", AgentID: "attacker", Status: "active", Capabilities: []Capability{"admin"}}
@@ -162,6 +164,8 @@ func TestProductionHandlerDoesNotExposeDemoRoutes(t *testing.T) {
 
 func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
 	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
+
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
 	req.Timestamp = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
@@ -183,6 +187,7 @@ func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
 
 func TestProductionAuthorizationCapabilityDeniedByCanonicalGrant(t *testing.T) {
 	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
 	req.Action.Capability = "admin"
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
 	if response.Code != http.StatusForbidden {
