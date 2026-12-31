@@ -7,7 +7,6 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -57,32 +56,18 @@ func (r *ProductionRuntime) readAuthorizationHandler(next http.Handler) http.Han
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "bearer token required"})
 			return
 		}
-		claims, err := r.identity.Validate(req.Context(), token)
-		if err != nil || claims == nil || strings.TrimSpace(claims.Sub) == "" {
+		principal, err := r.identity.ValidateAndResolvePrincipal(req.Context(), token)
+		if err != nil || !principal.Valid() {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid bearer token"})
 			return
 		}
-		if !hasControlPlaneReadScope(claims.Scope, claims.Scopes) {
+		if !principal.HasScope(controlPlaneReadScope) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "control-plane:read scope required"})
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, req)
 	})
-}
-
-func hasControlPlaneReadScope(scope string, scopes []string) bool {
-	for _, candidate := range strings.Fields(scope) {
-		if candidate == controlPlaneReadScope {
-			return true
-		}
-	}
-	for _, candidate := range scopes {
-		if strings.TrimSpace(candidate) == controlPlaneReadScope {
-			return true
-		}
-	}
-	return false
 }
 
 func (r *ProductionRuntime) overviewHandler(w http.ResponseWriter, req *http.Request) {

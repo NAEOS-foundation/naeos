@@ -27,6 +27,12 @@ check_contains() {
   fi
 }
 
+go_version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+if [[ ! "$go_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "go.mod must declare a semantic Go version; got: '$go_version'" >&2
+  exit 1
+fi
+
 check_contains README.md "NAEOS ${version}** is the current documented software release."
 check_contains README.md "Active development · NAEOS ${version}**"
 check_contains ROADMAP.md "- **Current documented release:** NAEOS ${version} (VERSION)"
@@ -43,5 +49,9 @@ check_contains site/lib/site.ts "version: \"${version}\","
 check_contains site/data/status.json "\"version\": \"${version}\","
 check_contains site/content/blog/ecommerce-end-to-end-tutorial.md "naeos version   # should print ${version}"
 check_contains site/content/id/blog/ecommerce-end-to-end-tutorial.md "naeos version   # seharusnya mencetak ${version}"
+
+check_contains README.md "NAEOS targets Go **${go_version} or later**"
+check_contains site/content/id/whitepaper.md "Mewujudkan **kedaulatan teknologi**:"
+check_contains site/data/status.json "\"source\": \"static\""
 
 echo "Public release references are consistent with VERSION=$version."
