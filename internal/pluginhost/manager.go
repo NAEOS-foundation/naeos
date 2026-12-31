@@ -776,7 +776,7 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 		return nil, err
 	}
 
-	_, ok := m.Get(name)
+	_, ok = m.Get(name)
 	if !ok {
 		m.mu.RLock()
 		loadOnDemand := m.config.Lazy || m.allowNativePluginsForInvocation
