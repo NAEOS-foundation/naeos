@@ -125,3 +125,14 @@ func TestDemoCommandServesAPIs(t *testing.T) {
 	case <-done:
 	}
 }
+
+func TestDemoCommandDefaultsToLoopback(t *testing.T) {
+	command := newDemoCommand()
+	address, err := command.Flags().GetString("addr")
+	if err != nil {
+		t.Fatalf("read demo address flag: %v", err)
+	}
+	if address != "127.0.0.1:9091" {
+		t.Fatalf("demo default listen address = %q; want loopback-only 127.0.0.1:9091", address)
+	}
+}

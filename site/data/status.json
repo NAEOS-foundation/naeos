@@ -1,11 +1,11 @@
 {
   "updatedAt": "2026-09-23T06:53:16Z",
-  "source": "live",
+  "source": "static",
   "github": {
     "forks": 6,
     "openIssues": 34,
     "stars": 11,
-    "version": "3.6.0",
+    "version": "3.7.1",
     "contributors": 10
   },
   "services": [

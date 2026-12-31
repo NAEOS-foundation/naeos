@@ -1,6 +1,6 @@
 ---
 title: "Whitepaper NAEOS"
-description: "Whitepaper resmi NAEOS — platform engineering deklaratif yang mengubah spesifikasi menjadi sistem perangkat lunak multi-bahasa yang tervalidasi. Tentukan Sekali. Bangun di Mana Saja."
+description: "Whitepaper resmi NAEOS — engineering control plane open-source untuk AI coding agents, dengan policy, authorization, execution, evidence, dan independent verification yang eksplisit."
 ---
 
 **Nusantara AI Engineering Operating System**
@@ -13,17 +13,17 @@ description: "Whitepaper resmi NAEOS — platform engineering deklaratif yang me
 | **Status** | Public Draft |
 | **Lisensi Proyek** | Apache License 2.0 |
 | **Repositori** | github.com/NAEOS-foundation/naeos |
-| **Versi Platform** | v3.6.0 (status repositori) |
+| **Versi Platform** | v3.7.1 (versi rilis saat ini) |
 
 ---
 
 ## Ringkasan Eksekutif
 
-NAEOS adalah platform engineering deklaratif open-source yang mengubah spesifikasi menjadi sistem perangkat lunak berkualitas tinggi melalui pipeline yang konsisten, tervalidasi, dan dapat diperluas. NAEOS bukan sekadar *project generator* — ia adalah *engineering runtime* yang memahami spesifikasi, membangun model internal (NEIR), mengorkestrasi rencana eksekusi, menghasilkan artefak, memvalidasi hasil, dan menjaga proyek tetap selaras dengan spesifikasinya sepanjang siklus hidup.
+NAEOS adalah engineering control plane open-source dan vendor-neutral untuk AI coding agents. NAEOS menetapkan boundary eksplisit antara apa yang diusulkan agent, apa yang diotorisasi policy, apa yang dijalankan runtime, apa yang dikonfirmasi observation, dan evidence durable yang dapat diverifikasi secara independen. Model control canonical adalah Specification → NEIR → Validation + Policy → Agent Intent → Authorized Execution → Observation → Evidence → Independent Verification. NAEOS juga mempertahankan capability specification-first engineering: NEIR menghubungkan intent sistem dengan validation, generated artifacts, dan AI context.
 
-Dengan semboyan **"Architecture Drives Engineering."**, NAEOS memungkinkan organisasi mendeskripsikan sistem mereka **sekali**, lalu membangun, memvalidasi, dan mengevolusi perangkat lunak di berbagai bahasa, framework, dan platform — dengan model engineering yang dapat dibagi untuk kode, dokumentasi, konfigurasi, dan konteks AI.
+Dengan semboyan **"Architecture Drives Engineering."**, NAEOS menghubungkan specification-first engineering dengan control plane AI engineering: intent yang eksplisit, policy, authorized execution, observation, evidence, dan verification.
 
-Status repositori saat ini mencakup spesifikasi bahasa v2, kompiler AI multi-adapter, LSP NEIR-aware, tata kelola berbasis konstitusi, marketplace, daemon produksi (`naeos serve`), SBOM & artifact signing, Helm chart scaffolding, dan template kebijakan yang berorientasi pada kepatuhan SOC 2, HIPAA, dan GDPR.
+Repository memiliki capability platform yang lebih luas. Namun, public proof scope saat ini berfokus pada control-plane authorization, execution, evidence, dan independent verification melalui milestone P1.6–P1.11. Capability lain perlu dievaluasi berdasarkan dokumentasi, implementation state, dan evidence masing-masing; keberadaannya tidak berarti blanket compliance atau production assurance.
 
 ---
 
@@ -63,7 +63,7 @@ Membangun platform engineering open-source yang memungkinkan developer dan organ
 2. Menyediakan pipeline kompilasi yang deterministik, tervalidasi, dan dapat diaudit.
 3. Menjembatani kesenjangan antara governance, spesifikasi, dan eksekusi melalui policy yang dapat dieksekusi.
 4. Membangun jembatan universal menuju seluruh AI coding agent tanpa vendor lock-in.
-5. Memberikan **voucher kedaulatan teknologi**: platform yang netral vendor, netral bahasa, dan netral cloud.
+5. Mewujudkan **kedaulatan teknologi**: platform yang netral vendor, netral bahasa, dan netral cloud.
 
 ---
 
@@ -479,4 +479,4 @@ Dengan lisensi Apache 2.0, arsitektur netral vendor, dan ekosistem yang terus be
 
 *NAEOS OSS — "Engineering With Discipline"*
 
-*Dokumen ini disusun berdasarkan state proyek nyata (repo NAEOS-foundation/naeos; software release baseline v3.6.0; engineering milestone P1.11) dan ditujukan sebagai bahan publikasi, evaluasi teknis, dan diskusi adopsi. Seluruh klaim teknis dapat diverifikasi di dokumentasi resmi proyek (docs/NES-*, specification/, constitution/).*
+*Dokumen ini disusun berdasarkan state proyek nyata (repo NAEOS-foundation/naeos; software release baseline v3.7.1; engineering milestone P1.11) dan ditujukan sebagai bahan publikasi, evaluasi teknis, dan diskusi adopsi. Seluruh klaim teknis dapat diverifikasi di dokumentasi resmi proyek (docs/NES-*, specification/, constitution/).*

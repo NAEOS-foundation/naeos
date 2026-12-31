@@ -96,13 +96,12 @@ func TestDecisionGateway_DeniesProtectedCapabilityAndRecordsBlock(t *testing.T) 
 	}
 }
 
-func TestDecisionGateway_DeniesWhenGatewayEvaluatorIsUnavailable(t *testing.T) {
+func TestDecisionGateway_ReportsIndeterminateWhenGatewayEvaluatorIsUnavailable(t *testing.T) {
 	var gateway *DecisionGateway
 	result := gateway.Authorize(AuthorizeRequest{})
-	if result.Status != DecisionDeny {
-		t.Fatalf("expected DENY for unavailable gateway, got %s", result.Status)
+	if result.Status != DecisionIndeterminate || result.DecisionID != "" {
+		t.Fatalf("expected indeterminate result without decision ID, got %+v", result)
 	}
-
 }
 
 func TestDecisionGateway_RejectsForgedExecutionDecision(t *testing.T) {
@@ -520,5 +519,339 @@ func TestDecisionGateway_ExecuteAtomicDoesNotRunSideEffectWithoutDurableIntent(t
 	}
 	if result.Status != DecisionDeny || event.ID != "" {
 		t.Fatalf("expected fail-closed DENY without a receipt, got status=%s event=%+v", result.Status, event)
+	}
+}
+
+func TestDecisionGateway_ExecuteAtomicRevalidatesGrantBeforeSideEffect(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*Grant)
+		reason DecisionReason
+	}{
+		{
+			name:   "revoked after authorization",
+			mutate: func(g *Grant) { g.Revoked = true },
+			reason: ReasonDeniedByGrant,
+		},
+		{
+			name:   "agent binding changed after authorization",
+			mutate: func(g *Grant) { g.AgentID = "other-agent" },
+			reason: ReasonDeniedAgentMismatch,
+		},
+		{
+			name:   "capability removed after authorization",
+			mutate: func(g *Grant) { g.Capabilities = []Capability{"repository.read"} },
+			reason: ReasonDeniedByScope,
+		},
+		{
+			name:   "policy binding changed after authorization",
+			mutate: func(g *Grant) { g.PolicyID = "OTHER-POLICY" },
+			reason: ReasonDeniedPolicyMismatch,
+		},
+		{
+			name:   "policy version changed after authorization",
+			mutate: func(g *Grant) { g.PolicyVersion = 99 },
+			reason: ReasonDeniedVersionMismatch,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now().UTC()
+			store := NewPolicyStore()
+			policy := &Policy{
+				ID: "POLICY-GRANT-REVALIDATION", Version: 1, Status: "active",
+				AllowedCapabilities: []Capability{"repository.write"},
+			}
+			if err := store.Set(policy); err != nil {
+				t.Fatal(err)
+			}
+			grant := &Grant{
+				GrantID: "GRANT-REVALIDATION", AgentID: "agent-revalidation",
+				PolicyID: policy.ID, PolicyVersion: policy.Version,
+				Capabilities: []Capability{"repository.write"}, Status: "active",
+				CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+			}
+			ledger := NewLedger()
+			gateway := NewDecisionGateway(NewEvaluator(store), ledger)
+			req := AuthorizeRequest{
+				RequestID: "REQ-GRANT-REVALIDATION", AgentID: "agent-revalidation",
+				Action: Action{AgentID: "agent-revalidation", Capability: "repository.write", ArtifactHash: "sha256:grant-revalidation"},
+				Grant:  grant, Policy: policy, Timestamp: now,
+			}
+			authorized := gateway.Authorize(req)
+			if authorized.Status != DecisionAllow {
+				t.Fatalf("expected initial ALLOW, got %s (%s)", authorized.Status, authorized.Message)
+			}
+			tc.mutate(grant)
+
+			called := false
+			result, event := gateway.ExecuteAtomic(req, authorized, func() error {
+				called = true
+				return nil
+			})
+			if called {
+				t.Fatal("side effect must not run after grant validity or binding changes")
+			}
+			if result.Status != DecisionDeny || result.Reason != tc.reason {
+				t.Fatalf("expected DENY (%s), got %s (%s)", tc.reason, result.Status, result.Reason)
+			}
+			if event.EventType != "EXECUTION_BLOCKED" {
+				t.Fatalf("expected EXECUTION_BLOCKED, got %s", event.EventType)
+			}
+		})
+	}
+}
+
+func TestDecisionGateway_ExecuteAtomicRejectsGrantThatExpiresAfterAuthorization(t *testing.T) {
+	now := time.Now().UTC()
+	store := NewPolicyStore()
+	policy := &Policy{
+		ID: "POLICY-GRANT-EXPIRY", Version: 1, Status: "active",
+		AllowedCapabilities: []Capability{"repository.write"},
+	}
+	if err := store.Set(policy); err != nil {
+		t.Fatal(err)
+	}
+	grant := &Grant{
+		GrantID: "GRANT-GRANT-EXPIRY", AgentID: "agent-grant-expiry",
+		PolicyID: policy.ID, PolicyVersion: policy.Version,
+		Capabilities: []Capability{"repository.write"}, Status: "active",
+		CreatedAt: now, ExpiresAt: now.Add(30 * time.Millisecond),
+	}
+	ledger := NewLedger()
+	gateway := NewDecisionGateway(NewEvaluator(store), ledger)
+	req := AuthorizeRequest{
+		RequestID: "REQ-GRANT-EXPIRY", AgentID: "agent-grant-expiry",
+		Action: Action{AgentID: "agent-grant-expiry", Capability: "repository.write", ArtifactHash: "sha256:grant-expiry"},
+		Grant:  grant, Policy: policy, Timestamp: now,
+	}
+	authorized := gateway.Authorize(req)
+	if authorized.Status != DecisionAllow {
+		t.Fatalf("expected initial ALLOW, got %s (%s)", authorized.Status, authorized.Message)
+	}
+	time.Sleep(time.Until(grant.ExpiresAt) + 10*time.Millisecond)
+
+	called := false
+	result, event := gateway.ExecuteAtomic(req, authorized, func() error {
+		called = true
+		return nil
+	})
+	if called {
+		t.Fatal("side effect must not run after the grant expires")
+	}
+	if result.Status != DecisionDeny || result.Reason != ReasonDeniedByGrant {
+		t.Fatalf("expected expired-grant DENY, got %s (%s)", result.Status, result.Reason)
+	}
+	if event.EventType != "EXECUTION_BLOCKED" {
+		t.Fatalf("expected EXECUTION_BLOCKED, got %s", event.EventType)
+	}
+}
+
+func TestDecisionGateway_ExecuteAtomicRejectsExpiredApprovalDespiteStaleRequestTimestamp(t *testing.T) {
+	now := time.Now().UTC()
+	store := NewPolicyStore()
+	policy := &Policy{
+		ID: "POLICY-APPROVAL-EXPIRY", Version: 1, Status: "active",
+		ApprovalRequired:    []Capability{"repository.write"},
+		AllowedCapabilities: []Capability{"repository.write"},
+	}
+	if err := store.Set(policy); err != nil {
+		t.Fatal(err)
+	}
+	grant := &Grant{
+		GrantID: "GRANT-APPROVAL-EXPIRY", AgentID: "agent-approval-expiry",
+		PolicyID: policy.ID, PolicyVersion: policy.Version,
+		Capabilities: []Capability{"repository.write"}, Status: "active",
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	}
+	ledger := NewLedger()
+	gateway := NewDecisionGateway(NewEvaluator(store), ledger)
+	req := AuthorizeRequest{
+		RequestID: "REQ-APPROVAL-EXPIRY", AgentID: grant.AgentID,
+		Action: Action{AgentID: grant.AgentID, Capability: "repository.write", ArtifactHash: "sha256:approval-expiry"},
+		Grant:  grant, Policy: policy, Timestamp: now,
+	}
+	pending := gateway.Authorize(req)
+	if pending.Status != DecisionPending {
+		t.Fatalf("expected pending authorization, got %s (%s)", pending.Status, pending.Message)
+	}
+	expiresAt := time.Now().UTC().Add(time.Second)
+	approval, err := gateway.RequestApproval(pending, "reviewer-expiry", expiresAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gateway.Approve(approval.ID, "approved before expiry", "sha256:approval-expiry", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Until(expiresAt) + 10*time.Millisecond)
+
+	// A caller-supplied historical timestamp must not make an expired approval valid.
+	req.DecisionID = pending.DecisionID
+	req.ApprovalID = approval.ID
+	called := false
+	authorized := gateway.Authorize(req)
+	if authorized.Status != DecisionAllow {
+		t.Fatalf("expected historical authorization evaluation to produce ALLOW before execution boundary, got %s (%s)", authorized.Status, authorized.Message)
+	}
+	result, event := gateway.ExecuteAtomic(req, authorized, func() error {
+		called = true
+		return nil
+	})
+	if called {
+		t.Fatal("side effect must not run with an approval that has expired at execution time")
+	}
+	if result.Status != DecisionDeny {
+		t.Fatalf("expected expired approval DENY, got %s (%s)", result.Status, result.Message)
+	}
+	if event.EventType != "EXECUTION_BLOCKED" {
+		t.Fatalf("expected EXECUTION_BLOCKED, got %s", event.EventType)
+	}
+}
+
+func TestDecisionGateway_EvaluationFailureIsNotAuthorizationDecisionAndCannotExecute(t *testing.T) {
+	ledger := NewLedger()
+	gateway := NewDecisionGateway(NewEvaluator(), ledger)
+	req := AuthorizeRequest{
+		RequestID: "REQ-INDETERMINATE", AgentID: "agent-1",
+		Action:    Action{AgentID: "agent-1", Capability: "repository.write"},
+		Grant:     &Grant{GrantID: "GRANT-1", AgentID: "agent-1", PolicyID: "missing", PolicyVersion: 1, Capabilities: []Capability{"repository.write"}, Status: "active", ExpiresAt: time.Now().Add(time.Hour)},
+		Policy:    &Policy{ID: "missing", Version: 1, Status: "active"},
+		Timestamp: time.Now().UTC(),
+	}
+	result, event := gateway.Execute(req)
+	if result.Status != DecisionIndeterminate || result.DecisionID != "" {
+		t.Fatalf("expected indeterminate evaluation without decision ID, got %+v", result)
+	}
+	if event.ID != "" {
+		t.Fatalf("evaluation failure must not produce an execution event, got %+v", event)
+	}
+	events := ledger.Events()
+	if len(events) != 1 || events[0].EventType != "POLICY_EVALUATION_FAILED" || events[0].Decision != "" || events[0].DecisionID != "" {
+		t.Fatalf("evaluation failure must be recorded separately from a decision: %+v", events)
+	}
+}
+
+func TestDecisionGateway_DoesNotAuthorizeWhenDecisionLedgerPersistenceFails(t *testing.T) {
+	store := NewPolicyStore()
+	ledger := NewLedger()
+	root := t.TempDir()
+	blocker := filepath.Join(root, "not-a-directory")
+	if err := os.WriteFile(blocker, []byte("block"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ledger.SetPersistencePath(filepath.Join(blocker, "ledger.json"))
+	policy := &Policy{ID: "POLICY-DURABLE", Version: 1, Status: "active", AllowedCapabilities: []Capability{"repository.read"}}
+	grant := &Grant{GrantID: "GRANT-DURABLE", AgentID: "agent-1", PolicyID: policy.ID, PolicyVersion: 1, Capabilities: []Capability{"repository.read"}, Status: "active", ExpiresAt: time.Now().Add(time.Hour)}
+	gateway := NewDecisionGateway(NewEvaluator(store), ledger)
+	result := gateway.Authorize(AuthorizeRequest{RequestID: "REQ-DURABLE", AgentID: "agent-1", Action: Action{AgentID: "agent-1", Capability: "repository.read"}, Grant: grant, Policy: policy, Timestamp: time.Now().UTC()})
+	if result.Status != DecisionIndeterminate || result.DecisionID != "" {
+		t.Fatalf("failed ledger commit must not return an authorization decision: %+v", result)
+	}
+	if len(ledger.Events()) != 0 {
+		t.Fatalf("failed ledger commit must remain invisible: %+v", ledger.Events())
+	}
+}
+
+func TestDecisionGateway_ExecuteAtomicDoesNotRunForIndeterminateEvaluation(t *testing.T) {
+	ledger := NewLedger()
+	gateway := NewDecisionGateway(NewEvaluator(), ledger)
+	req := AuthorizeRequest{RequestID: "REQ-ATOMIC-INDETERMINATE", AgentID: "agent-1", Action: Action{AgentID: "agent-1", Capability: "repository.write"}}
+	result := DecisionResult{Status: DecisionIndeterminate, Reason: ReasonEvaluationFailed}
+	called := false
+	got, event := gateway.ExecuteAtomic(req, result, func() error { called = true; return nil })
+	if called || got.Status != DecisionIndeterminate || event.ID != "" {
+		t.Fatalf("indeterminate evaluation must not execute or create a decision-shaped event: called=%t result=%+v event=%+v", called, got, event)
+	}
+}
+
+func TestDecisionGateway_RejectsForgedSameVersionPolicyBeforeAtomicSideEffect(t *testing.T) {
+	store := NewPolicyStore()
+	canonical := &Policy{
+		ID: "POLICY-CANONICAL-GATEWAY", Version: 1, Status: "active",
+		AllowedCapabilities: []Capability{"repository.read"},
+	}
+	if err := store.Set(canonical); err != nil {
+		t.Fatal(err)
+	}
+	forged := clonePolicy(canonical)
+	forged.AllowedCapabilities = append(forged.AllowedCapabilities, "production.delete")
+	grant := &Grant{
+		GrantID: "GRANT-CANONICAL-GATEWAY", AgentID: "agent-forged",
+		PolicyID: canonical.ID, PolicyVersion: canonical.Version,
+		Capabilities: []Capability{"production.delete"},
+		Status:       "active", ExpiresAt: time.Now().Add(time.Hour),
+	}
+	ledger := NewLedger()
+	gateway := NewDecisionGateway(NewEvaluator(store), ledger)
+	req := AuthorizeRequest{
+		RequestID: "REQ-FORGED-POLICY", AgentID: "agent-forged",
+		Action: Action{AgentID: "agent-forged", Capability: "production.delete", ArtifactHash: "sha256:forged"},
+		Grant:  grant, Policy: forged, Timestamp: time.Now().UTC(),
+	}
+	authorized := gateway.Authorize(req)
+	if authorized.Status != DecisionDeny || authorized.Reason != ReasonDeniedByPolicy {
+		t.Fatalf("forged policy contents must not override the canonical snapshot; expected DENY, got %+v", authorized)
+	}
+	called := false
+	result, _ := gateway.ExecuteAtomic(req, authorized, func() error {
+		called = true
+		return nil
+	})
+	if called || result.Status != DecisionDeny {
+		t.Fatalf("forged policy must not reach side effect, called=%v result=%+v", called, result)
+	}
+	events := ledger.Query(map[string]string{"request_id": req.RequestID})
+	if len(events) != 2 ||
+		events[0].EventType != "AUTHORIZATION_DECISION" || events[0].Decision != DecisionDeny ||
+		events[1].EventType != "EXECUTION_BLOCKED" || events[1].Decision != DecisionDeny {
+		t.Fatalf("expected canonical DENY and blocked-execution evidence, got %+v", events)
+	}
+}
+
+// TestDecisionGateway_ExecuteAtomicInfrastructureFailureIsIndeterminate verifies
+// missing execution dependencies remain operational failures and never invoke
+// the consequential side-effect callback.
+func TestDecisionGateway_ExecuteAtomicInfrastructureFailureIsIndeterminate(t *testing.T) {
+	now := time.Now().UTC()
+	policy := &Policy{ID: "POLICY-711-INFRA", Version: 1, Status: "active"}
+	req := AuthorizeRequest{
+		RequestID: "REQ-711-INFRA", AgentID: "agent-711",
+		Action: Action{AgentID: "agent-711", Capability: "repository.write"},
+		Policy: policy, Timestamp: now,
+	}
+	tests := []struct {
+		name    string
+		gateway *DecisionGateway
+	}{
+		{name: "gateway unavailable", gateway: nil},
+		{name: "ledger unavailable", gateway: &DecisionGateway{Evaluator: NewEvaluator(NewPolicyStore())}},
+		{name: "evaluator unavailable", gateway: &DecisionGateway{Ledger: NewLedger()}},
+		{name: "policy store unavailable", gateway: &DecisionGateway{Evaluator: NewEvaluator(), Ledger: NewLedger()}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			result := DecisionResult{Status: DecisionAllow, DecisionID: "DEC-UNSAFE"}
+			got, event := tt.gateway.ExecuteAtomic(req, result, func() error {
+				called = true
+				return nil
+			})
+			if called {
+				t.Fatal("missing execution infrastructure must block side effect")
+			}
+			if got.Status != DecisionIndeterminate || got.Reason != ReasonEvaluationFailed || got.DecisionID != "" {
+				t.Fatalf("expected INDETERMINATE without decision ID, got %+v", got)
+			}
+			if event.EventType != "" || event.Decision != "" {
+				t.Fatalf("infrastructure failure must not create an execution receipt, got %+v", event)
+			}
+			if tt.gateway != nil && tt.gateway.Ledger != nil {
+				events := tt.gateway.Ledger.Query(map[string]string{"request_id": req.RequestID})
+				if len(events) != 1 || events[0].EventType != "POLICY_EVALUATION_FAILED" || events[0].DecisionID != "" {
+					t.Fatalf("expected separate operational failure evidence, got %+v", events)
+				}
+			}
+		})
 	}
 }

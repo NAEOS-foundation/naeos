@@ -5,7 +5,7 @@ description: Install NAEOS and run your first pipeline in minutes.
 
 ## Prerequisites
 
-- Go 1.26.6+ (for `go install` method)
+- Go 1.26.11+ (for `go install` method)
 - A terminal with basic command-line knowledge
 
 ## Installation
@@ -21,8 +21,9 @@ go install github.com/NAEOS-foundation/naeos/cmd/naeos@latest
 ### Docker
 
 ```bash
-docker pull ghcr.io/naeos-foundation/naeos:latest
-docker run --rm -v $(pwd):/workspace ghcr.io/naeos-foundation/naeos:latest naeos version
+IMAGE_REF='ghcr.io/naeos-foundation/naeos@sha256:<digest-from-release-summary>'
+docker pull "$IMAGE_REF"
+docker run --rm -v "$(pwd):/workspace" "$IMAGE_REF" naeos version
 ```
 
 ### Build from Source

@@ -3,13 +3,23 @@ name: External Validation
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/external-validation.sh'
+      - 'examples/demo-cli/**'
+      - 'cmd/**'
+      - 'internal/generation/**'
+      - '.github/workflows/external-validation.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Keep validation runs independent per PR. A single global group caused a
+# newer PR's validation to cancel another PR's required validation job.
 concurrency:
-  group: external-validation-main
+  group: external-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

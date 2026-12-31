@@ -11,7 +11,8 @@ COPY LICENSE NOTICE /usr/local/share/naeos/
 RUN adduser -D -u 1000 naeos
 USER naeos
 
-HEALTHCHECK --interval=30s --timeout=5s CMD naeos health || exit 1
+# The release image is a CLI distribution, not a long-running service.
+# Service-specific images must define their own liveness/readiness checks.
 
 ENTRYPOINT ["naeos"]
 CMD ["--help"]

@@ -6,7 +6,7 @@ description: Petunjuk instalasi terperinci untuk NAEOS di semua platform.
 
 ## Go Install (Direkomendasikan)
 
-Membutuhkan Go 1.26.6+:
+Membutuhkan Go 1.26.11+:
 
 ```bash
 go install github.com/NAEOS-foundation/naeos/cmd/naeos@latest
@@ -15,13 +15,16 @@ go install github.com/NAEOS-foundation/naeos/cmd/naeos@latest
 ## Docker
 
 ```bash
-docker pull ghcr.io/naeos-foundation/naeos:latest
+IMAGE_REF='ghcr.io/naeos-foundation/naeos@sha256:<digest-from-release-summary>'
+docker pull "$IMAGE_REF"
 ```
+
+Ambil referensi digest OCI immutable dari ringkasan workflow rilis yang berhasil; jangan gunakan tag `latest` untuk deployment produksi.
 
 Verifikasi instalasi:
 
 ```bash
-docker run --rm ghcr.io/naeos-foundation/naeos:latest naeos version
+docker run --rm "$IMAGE_REF" naeos version
 ```
 
 ## Bangun dari Sumber
