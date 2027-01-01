@@ -22,12 +22,12 @@ import (
 // Manager is the unified plugin manager that handles loading, lifecycle,
 // sandboxing, and execution of plugins.
 type Manager struct {
-	pluginDir          string
-	plugins            map[string]Plugin
-	info               map[string]*PluginInfo
-	config             PluginConfig
-	sandbox            *Sandbox
-	events             *EventBus
+	pluginDir                       string
+	plugins                         map[string]Plugin
+	info                            map[string]*PluginInfo
+	config                          PluginConfig
+	sandbox                         *Sandbox
+	events                          *EventBus
 	capabilityBoundary              *CapabilityBoundary
 	allowNativePluginsForInvocation bool
 	executionLocks                  map[string]*sync.RWMutex
