@@ -263,8 +263,11 @@ func TestRateLimiter_RefillsFractionallyDuringSustainedTraffic(t *testing.T) {
 	defer rl.Stop()
 	now := time.Unix(100, 0)
 	rl.now = func() time.Time { return now }
-	if !rl.Allow("client") || !rl.Allow("client") {
-		t.Fatal("expected initial bucket capacity to allow two requests")
+	if !rl.Allow("client") {
+		t.Fatal("expected first request to be allowed by the initial bucket")
+	}
+	if !rl.Allow("client") {
+		t.Fatal("expected second request to be allowed by the initial bucket")
 	}
 	if rl.Allow("client") {
 		t.Fatal("expected empty bucket to reject a request")
