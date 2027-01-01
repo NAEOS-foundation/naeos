@@ -257,3 +257,66 @@ func TestMaxBytesResponseWriter_Unwrap(t *testing.T) {
 		t.Error("expected Unwrap to return the original ResponseWriter")
 	}
 }
+
+func TestRateLimiter_RefillsFractionallyDuringSustainedTraffic(t *testing.T) {
+	rl := NewRateLimiter(2, time.Second)
+	defer rl.Stop()
+	now := time.Unix(100, 0)
+	rl.now = func() time.Time { return now }
+	if !rl.Allow("client") || !rl.Allow("client") {
+		t.Fatal("expected initial bucket capacity to allow two requests")
+	}
+	if rl.Allow("client") {
+		t.Fatal("expected empty bucket to reject a request")
+	}
+	now = now.Add(500 * time.Millisecond)
+	if !rl.Allow("client") {
+		t.Fatal("expected one token after half a window")
+	}
+	now = now.Add(500 * time.Millisecond)
+	if !rl.Allow("client") {
+		t.Fatal("expected another token after the next half-window")
+	}
+}
+
+func TestRateLimiter_RefillCapsAtBucketCapacity(t *testing.T) {
+	rl := NewRateLimiter(3, time.Second)
+	defer rl.Stop()
+	now := time.Unix(200, 0)
+	rl.now = func() time.Time { return now }
+	if !rl.Allow("client") {
+		t.Fatal("expected initial request to be allowed")
+	}
+	now = now.Add(10 * time.Second)
+	if got := rl.Remaining("client"); got != 3 {
+		t.Fatalf("expected refill to cap at 3 tokens, got %d", got)
+	}
+	for i := 0; i < 3; i++ {
+		if !rl.Allow("client") {
+			t.Fatalf("expected request %d to be allowed after full refill", i+1)
+		}
+	}
+	if rl.Allow("client") {
+		t.Fatal("expected bucket to be empty after consuming its capacity")
+	}
+}
+
+func TestRateLimiter_InvalidConfigurationIsNormalized(t *testing.T) {
+	rl := NewRateLimiter(0, 0)
+	defer rl.Stop()
+	if rl.Rate() != 1 {
+		t.Fatalf("expected invalid rate to normalize to 1, got %d", rl.Rate())
+	}
+	if rl.window != time.Second {
+		t.Fatalf("expected invalid window to normalize to one second, got %s", rl.window)
+	}
+	if !rl.Allow("client") || rl.Allow("client") {
+		t.Fatal("expected normalized limiter to allow exactly one initial request")
+	}
+}
+
+func TestRateLimiter_StopIsIdempotent(t *testing.T) {
+	rl := NewRateLimiter(1, time.Second)
+	rl.Stop()
+	rl.Stop()
+}
