@@ -158,7 +158,7 @@ The transaction implementation must:
 1. Begin a bounded PostgreSQL transaction at **SERIALIZABLE** isolation.
 2. Acquire locks in this deterministic order: (a) principal-agent binding, (b) membership authority, (c) grant, (d) active policy/version, (e) approval/idempotency record, and (f) ledger head. Any additional lock must be documented and must not invert this order.
 3. Recheck exact canonical tuple, canonical ID integrity, binding status, effective interval, evidence digest, and binding revision.
-4. Resolve membership separately under the ratified membership contract, including the 60-second snapshot maximum age and revocation rules where tenant-scoped.
+4. Resolve membership under the ratified membership contract, including the 60-second snapshot maximum age. For an authority whose membership rows share this PostgreSQL transaction, lock and validate the authoritative membership row in the same transaction. For an external authority, acquire the linearizable decision-fence reservation described in Section 4.2.1 **before** opening the PostgreSQL transaction; inside the transaction validate the signed reservation and persist its authority revision and fencing generation in decision evidence. A snapshot alone is insufficient.
 5. Resolve grant and active policy/version from authoritative persisted state; do not accept caller-supplied authority.
 6. Evaluate policy using a pure in-transaction decision function. No network call, adapter dispatch, or runtime execution occurs while the transaction is open.
 7. Append immutable decision evidence through a transaction-bound ledger writer using the same database transaction/connection.
@@ -169,6 +169,25 @@ The transaction implementation must:
 The existing pool-level ledger append API is not sufficient to establish this atomic boundary by itself. The implementation must expose a transaction-scoped append operation or a database function invoked inside the same transaction. The function must append the event and advance the ledger head atomically, preserving the existing hash-chain invariants.
 
 The successful transaction commit containing the authoritative state checks and decision evidence is the authorization linearization point. Revocation/disable must lock and update the same binding row and append its lifecycle evidence atomically. If revocation commits first, a subsequent decision denies. If decision evidence commits first, that decision is ordered before the later revocation; all subsequent decisions after revocation commit must observe the new state. Do not hold a transaction open across Operations runtime admission or execution.
+
+### 4.2.1 External membership authority — decision-fence handshake
+
+A PostgreSQL SERIALIZABLE transaction cannot serialize a revocation performed by an authority whose authoritative membership state is outside this database. The adapter boundary MUST therefore expose one of two explicit modes; an implementation must declare which mode applies to each tenant-scoped membership authority and must not silently downgrade between them.
+
+**Mode A — transactionally lockable authority.** The authoritative membership row is stored in this PostgreSQL database and is changed by the same transaction domain. Decision evaluation locks that exact tenant/principal membership row and reads its current revision/status. Revocation takes the conflicting lock and updates the same row plus its revocation evidence in one transaction. The database commit order is the linearization order.
+
+**Mode B — external authority with a decision-fence reservation.** Before opening the decision database transaction, the adapter obtains a durable, linearizable reservation from the external authority, scoped to the exact tenant, canonical principal, membership revision, and stable decision/idempotency identity. The reservation returns a signed fence token containing at minimum the authority identifier, tenant/principal binding, membership revision, monotonically increasing fencing generation, reservation/decision identity, and validity/terminal-state information. The authority MUST serialize reservation acquisition and revocation for that membership subject:
+
+- If revocation is authoritatively committed first, reservation acquisition is denied and the decision fails closed.
+- If the reservation is granted first, the authority MUST NOT report the revocation as authoritatively committed/confirmed until that reservation reaches a terminal state. Revocation may be pending, but the pending request must not be represented as completed revocation.
+- The decision transaction validates the token's signature, exact tenant/principal/decision binding, revision, generation, and validity using trusted local verification; it persists the verified authority revision, fencing generation, and reservation identity in the immutable decision evidence. No network call to the authority occurs while the PostgreSQL transaction is open.
+- After a confirmed database commit, the adapter marks the reservation committed/released. After a confirmed database rollback, it aborts/releases the reservation. If the database commit outcome is unknown, the reservation MUST remain fenced while the system reconciles the stable decision identity against durable idempotency and ledger state; it must not be released on timeout or guesswork.
+- The authority may complete a pending revocation only after all earlier reservations for that subject have reached terminal state. Any later reservation must then observe the new revoked revision and be denied.
+- A missing, stale, expired, malformed, unverifiable, mismatched, or unavailable reservation; a revision/generation regression; an unhealthy invalidation channel; or an inability to establish reservation terminal state yields DENY or INDETERMINATE as appropriate, never ALLOW.
+
+The reservation is a serialization fence, not a cache lease. Its lifecycle must be durable and recoverable across adapter/process restart. Automatic expiry MUST NOT allow a decision transaction to commit after the authority has treated its reservation as expired or after a revocation has been confirmed. If bounded reservation expiry is used, the authority and adapter must prove that expiry fences late commits and must reconcile any uncertain database commit before releasing the reservation. Otherwise the authority must retain the reservation until explicit commit/abort reconciliation. This requirement prevents a check-then-commit gap; a best-effort invalidation notification or a second unprotected read is not sufficient.
+
+The resulting ordering guarantee is precise: a revocation confirmed before reservation acquisition prevents the decision; a reservation acquired before revocation prevents that revocation from being confirmed until the decision commits or is conclusively aborted. Therefore every decision-evidence commit is ordered either before the confirmed revocation or after the decision has been denied. All subsequent authorization decisions after authoritative revocation confirmation must observe the revoked revision and deny. The 60-second membership snapshot maximum age remains an independent upper bound and does not replace this fence.
 
 ### 4.3 Idempotency
 
@@ -279,7 +298,8 @@ Use ephemeral PostgreSQL, independent connections, and separate processes where 
 12. Role tests prove runtime cannot DDL, administer roles, mutate/delete lifecycle evidence, or access unrelated schemas.
 13. Cross-tenant membership absence, stale snapshot, revocation, organization/workspace mismatch remain independently denied.
 14. Runtime startup/readiness fails closed when the required binding schema/version or trusted evidence dependency is unavailable.
-15. DCO and all required CI checks pass on the exact PR head SHA.
+15. External membership-authority race tests exercise both serial orders: (a) revocation commits before reservation acquisition and the decision is denied; (b) reservation is acquired before revocation, revocation remains pending, decision evidence commits (or conclusively aborts), and only then can revocation complete. Tests also cover stale/missing/expired/mismatched fence tokens, generation regression, unhealthy invalidation, process restart, unknown database commit outcome, and proof that no late decision can commit after reservation expiry/revocation confirmation.
+16. DCO and all required CI checks pass on the exact PR head SHA.
 
 ### Provisioning governance tests (separate future scope)
 
