@@ -187,6 +187,7 @@ func NewServer(addr string, authCfg *AuthConfig) *Server {
 		pipelinesFile = filepath.Join(homeDir, ".naeos", "pipelines.json")
 	}
 
+	// NAEOS_TRUSTED_PROXY_CIDRS is a comma-separated allowlist; empty disables forwarded-header trust.
 	trustedProxyCIDRs, proxyErr := parseTrustedProxyCIDRs(os.Getenv("NAEOS_TRUSTED_PROXY_CIDRS"))
 	if proxyErr != nil {
 		slog.Error("invalid trusted proxy CIDR configuration; forwarded headers will be ignored", "error", proxyErr)
