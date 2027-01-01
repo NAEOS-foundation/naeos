@@ -18,7 +18,7 @@ import (
 
 const (
 	maxAuthorizationRequestBytes = 1 << 20
-	decisionWriteScope            = "naeos:control-plane:decision:write"
+	decisionWriteScope           = "naeos:control-plane:decision:write"
 )
 
 // ProductionIdentityConfig selects one exact profile from the embedded,
