@@ -60,7 +60,7 @@ func sendProductionAuthorizationRequest(handler http.Handler, token string, requ
 }
 
 func TestProductionAuthorizationRequiresBearerAndValidIdentity(t *testing.T) {
-	principal := newProductionTestPrincipal(t)
+	principal := newProductionTestPrincipal(t, decisionWriteScope)
 	runtime, req := productionAuthorizationHandlerFixture(t, principal, nil)
 	handler := runtime.ProductionHandler()
 
@@ -73,16 +73,25 @@ func TestProductionAuthorizationRequiresBearerAndValidIdentity(t *testing.T) {
 	}
 }
 
+func TestProductionAuthorizationRequiresDecisionWriteScope(t *testing.T) {
+	principal := newProductionTestPrincipal(t, "naeos:control-plane:read")
+	runtime, req := productionAuthorizationHandlerFixture(t, principal, nil)
+	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("missing decision write scope status = %d; want 403; body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestProductionAuthorizationRequiresPrincipalBinding(t *testing.T) {
 	reqBody := AuthorizeRequest{AgentID: "agent-gateway", Action: Action{AgentID: "agent-gateway", Capability: "artifact.read"}}
-	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
+	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	if got := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", reqBody).Code; got != http.StatusForbidden {
 		t.Fatalf("agent mismatch status = %d; want 403", got)
 	}
 }
 
 func TestProductionAuthorizationUsesVerifiedPrincipalAndRepositoryGateway(t *testing.T) {
-	principal := newProductionTestPrincipal(t)
+	principal := newProductionTestPrincipal(t, decisionWriteScope)
 	runtime, req := productionAuthorizationHandlerFixture(t, principal, nil)
 	// Caller-supplied grant/policy values are explicitly not authoritative.
 	req.Grant = &Grant{GrantID: "forged", AgentID: "attacker", Status: "active", Capabilities: []Capability{"admin"}}
@@ -128,7 +137,7 @@ func TestProductionHandlerDoesNotExposeDemoRoutes(t *testing.T) {
 }
 
 func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
-	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	req.Timestamp = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
@@ -149,7 +158,7 @@ func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
 }
 
 func TestProductionAuthorizationCapabilityDeniedByCanonicalGrant(t *testing.T) {
-	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	req.Action.Capability = "admin"
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)
 	if response.Code != http.StatusForbidden {
