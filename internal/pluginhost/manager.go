@@ -513,7 +513,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 		}
 		if pInfo == nil || !pInfo.Enabled || pInfo.Path == "" {
 			m.mu.RUnlock()
-			gate.RUnlock()
+			gate.Unlock()
 			m.policyGate.RUnlock()
 			continue
 		}
@@ -523,27 +523,27 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 
 		if isNativePluginPath(info.Path) && !allowNative {
 			errs = append(errs, fmt.Sprintf("plugin %q: native plugin loading is disabled; set allow_native_plugins explicitly for trusted in-process code", info.Name))
-			gate.RUnlock()
+			gate.Unlock()
 			m.policyGate.RUnlock()
 			continue
 		}
 		if err := m.sandbox.ValidatePath(info.Path); err != nil {
 			errs = append(errs, fmt.Sprintf("plugin %q: sandbox validation failed: %v", info.Name, err))
-			gate.RUnlock()
+			gate.Unlock()
 			m.policyGate.RUnlock()
 			continue
 		}
 		p, err := m.loadPlugin(info.Path)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("plugin %q: load failed: %v", info.Name, err))
-			gate.RUnlock()
+			gate.Unlock()
 			m.policyGate.RUnlock()
 			continue
 		}
 		if err := p.Initialize(ctx); err != nil {
 			m.updateState(info.Name, StateError, err)
 			errs = append(errs, fmt.Sprintf("plugin %q: init failed: %v", info.Name, err))
-			gate.RUnlock()
+			gate.Unlock()
 			m.policyGate.RUnlock()
 			continue
 		}
@@ -557,7 +557,7 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 			}
 		}
 		m.mu.Unlock()
-		gate.RUnlock()
+		gate.Unlock()
 		m.policyGate.RUnlock()
 	}
 	if len(errs) > 0 {
