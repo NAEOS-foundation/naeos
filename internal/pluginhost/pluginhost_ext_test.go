@@ -154,3 +154,21 @@ func TestMetricKeyNoLabels(t *testing.T) {
 		t.Errorf("expected 'requests', got %s", key)
 	}
 }
+
+func TestSandboxValidatePathRejectsSymlinkEscape(t *testing.T) {
+	allowedDir := t.TempDir()
+	outsideDir := t.TempDir()
+	outsidePlugin := filepath.Join(outsideDir, "outside.so")
+	if err := os.WriteFile(outsidePlugin, []byte("not a real plugin"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(allowedDir, "linked-plugin.so")
+	if err := os.Symlink(outsidePlugin, linkPath); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	sandbox := NewSandbox(SandboxConfig{AllowedDirs: []string{allowedDir}})
+	if err := sandbox.ValidatePath(linkPath); err == nil {
+		t.Fatal("expected symlink resolving outside the allowed directory to be rejected")
+	}
+}

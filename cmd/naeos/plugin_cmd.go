@@ -27,7 +27,8 @@ func newPluginCommand() *cobra.Command {
 
 Example:
   naeos plugin list
-  naeos plugin install ./my-plugin.so
+  naeos plugin install ./my-plugin.wasm
+  naeos plugin install ./trusted-plugin.so --allow-native
   naeos plugin install ./my-plugin.wasm
   naeos plugin uninstall my-plugin
   naeos plugin enable my-plugin
@@ -37,6 +38,9 @@ Example:
 	}
 
 	var pluginDir string
+	var allowNativeInstall bool
+	var allowNativeTest bool
+	var allowNativeExecute bool
 
 	pluginCmd := &cobra.Command{
 		Use:   "list",
@@ -97,6 +101,9 @@ Example:
 			if err := mgr.LoadConfig(); err != nil {
 				return err
 			}
+			if allowNativeInstall {
+				mgr.SetAllowNativePluginsForInvocation(true)
+			}
 			info, err := mgr.Install(args[0])
 			if err != nil {
 				return err
@@ -105,6 +112,8 @@ Example:
 			return nil
 		},
 	}
+
+	pluginInstall.Flags().BoolVar(&allowNativeInstall, "allow-native", false, "allow trusted native .so plugins to execute in-process (not OS-sandboxed)")
 
 	pluginUninstall := &cobra.Command{
 		Use:   "uninstall [name]",
@@ -209,11 +218,20 @@ Example:
 			if err := mgr.LoadConfig(); err != nil {
 				return err
 			}
-			if err := mgr.LoadAll(&pluginhost.PluginContext{
-				ConfigDir: pluginDir,
-				OutputDir: filepath.Join(pluginDir, "output"),
-			}); err != nil {
-				return err
+			if allowNativeExecute {
+				mgr.SetAllowNativePluginsForInvocation(true)
+			}
+			// With an invocation-scoped native opt-in, Execute performs targeted
+			// on-demand loading after authorizing the requested action. Avoid
+			// LoadAll here: it could load unrelated native plugins under the same
+			// process-wide opt-in.
+			if !allowNativeExecute {
+				if err := mgr.LoadAll(&pluginhost.PluginContext{
+					ConfigDir: pluginDir,
+					OutputDir: filepath.Join(pluginDir, "output"),
+				}); err != nil {
+					return err
+				}
 			}
 			defer func() { _ = mgr.Cleanup() }()
 
@@ -230,6 +248,7 @@ Example:
 		},
 	}
 	pluginExecute.Flags().String("params", "", "JSON parameters for the action")
+	pluginExecute.Flags().BoolVar(&allowNativeExecute, "allow-native", false, "allow trusted native .so plugins to execute in-process for this invocation only (not OS-sandboxed)")
 
 	pluginTest := &cobra.Command{
 		Use:   "test [path]",
@@ -243,43 +262,49 @@ Example:
 
 			mgr := pluginhost.NewManager(pluginDir)
 			if err := mgr.LoadConfig(); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  load config: %v\n", err)
-				return nil
+				fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  load config: %v\n", err)
+				return fmt.Errorf("load plugin config: %w", err)
+			}
+			if allowNativeTest {
+				mgr.SetAllowNativePluginsForInvocation(true)
 			}
 
 			info, err := mgr.Install(soPath)
 			if err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  install/load: %v\n", err)
-				return nil
+				fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  install/load: %v\n", err)
+				return fmt.Errorf("install/load plugin: %w", err)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "PASS  loaded %s v%s\n", info.Name, info.Version)
 
-			if err := mgr.LoadAll(&pluginhost.PluginContext{
-				ConfigDir: pluginDir,
-				OutputDir: filepath.Join(pluginDir, "output"),
-			}); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  initialize: %v\n", err)
-				return nil
+			// A native test opt-in must not authorize loading every configured
+			// native plugin. Execute performs the governed, targeted load of the
+			// plugin under test after checking its host-declared health action.
+			if !allowNativeTest {
+				if err := mgr.LoadAll(&pluginhost.PluginContext{
+					ConfigDir: pluginDir,
+					OutputDir: filepath.Join(pluginDir, "output"),
+				}); err != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  initialize: %v\n", err)
+					return fmt.Errorf("initialize plugins: %w", err)
+				}
 			}
 			defer func() { _ = mgr.Cleanup() }()
 
-			p, ok := mgr.Get(info.Name)
-			if !ok {
-				fmt.Fprintf(cmd.OutOrStdout(), "FAIL  plugin not loaded after init\n")
-				return nil
+			execCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := mgr.Execute(execCtx, info.Name, "health", nil); err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "FAIL  governed health check denied or failed: %v\n", err)
+				return fmt.Errorf("governed plugin health check: %w", err)
 			}
-
-			if _, err := p.Execute("health", nil); err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "WARN  health check returned error: %v\n", err)
-			} else {
-				fmt.Fprintf(cmd.OutOrStdout(), "PASS  health check OK\n")
-			}
+			fmt.Fprintf(cmd.OutOrStdout(), "PASS  governed health check OK\n")
 
 			fmt.Fprintln(cmd.OutOrStdout(), "───────────────────────────────────────────")
 			fmt.Fprintf(cmd.OutOrStdout(), "Result: %s passed all checks\n", info.Name)
 			return nil
 		},
 	}
+
+	pluginTest.Flags().BoolVar(&allowNativeTest, "allow-native", false, "allow trusted native .so plugins to execute in-process (not OS-sandboxed)")
 
 	cmd.AddCommand(pluginCmd)
 	cmd.AddCommand(pluginInstall)

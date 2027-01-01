@@ -16,6 +16,9 @@ on:
 permissions:
   contents: read
 
+# Keep validation runs independent per PR. A newer PR must not cancel
+# another PR's required external validation record.
+
 # Keep validation runs independent per PR. A single global group caused a
 # newer PR's validation to cancel another PR's required validation job.
 concurrency:

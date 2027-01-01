@@ -265,6 +265,15 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          set -euo pipefail
+          # workflow_dispatch has no pull_request.base.sha or event.before.
+          # Compare against the branch's merge-base with main, not HEAD^,
+          # because the immediate parent may be an intermediate PR commit.
+          if [[ -z "${BASE_SHA:-}" && "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            git fetch --no-tags origin main
+            BASE_SHA="$(git merge-base origin/main "$GITHUB_SHA")"
+            export BASE_SHA
+          fi
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
           export PATH="$(go env GOPATH)/bin:$PATH"
           go run ./cmd/naeos-govulncheck
@@ -403,7 +412,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash scripts/change-risk-gate.sh
+        run: |
+          set -euo pipefail
+          # workflow_dispatch has neither pull_request.base.sha nor event.before.
+          # Compare the dispatched PR branch against its merge-base with main,
+          # rather than letting the gate inspect only the dispatch commit's parent.
+          if [[ -z "${BASE_SHA:-}" && "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            git fetch --no-tags origin main
+            BASE_SHA="$(git merge-base origin/main "${HEAD_SHA}")"
+            export BASE_SHA
+          fi
+          bash scripts/change-risk-gate.sh
       - name: Upload change risk evidence
         uses: actions/upload-artifact@v7
         with:

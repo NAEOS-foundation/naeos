@@ -16,12 +16,13 @@ import (
 
 type stubPlugin struct {
 	BasePlugin
-	initErr  error
-	execErr  error
-	shutErr  error
-	executed bool
-	action   string
-	params   map[string]any
+	initErr     error
+	execErr     error
+	shutErr     error
+	initialized bool
+	executed    bool
+	action      string
+	params      map[string]any
 }
 
 func newStubPlugin(name string) *stubPlugin {
@@ -45,11 +46,24 @@ func (p *stubPlugin) Execute(action string, params map[string]any) (any, error) 
 }
 
 func (p *stubPlugin) Initialize(_ *PluginContext) error {
+	p.initialized = true
 	return p.initErr
 }
 
 func (p *stubPlugin) Shutdown() error {
 	return p.shutErr
+}
+
+type blockingPlugin struct {
+	BasePlugin
+	started chan struct{}
+	release chan struct{}
+}
+
+func (p *blockingPlugin) Execute(_ string, _ map[string]any) (any, error) {
+	close(p.started)
+	<-p.release
+	return "done", nil
 }
 
 type failingPlugin struct {
@@ -325,12 +339,36 @@ func TestExecuteNotLoaded(t *testing.T) {
 	}
 }
 
+func TestExecuteDeniesLoadedPluginAfterDisable(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := newStubPlugin("disabled-plugin")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name:               "disabled-plugin",
+		Enabled:            true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+	if err := m.Disable("disabled-plugin"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.Execute(context.Background(), "disabled-plugin", "run", nil); err == nil {
+		t.Fatal("expected disabled loaded plugin execution to be denied")
+	}
+	if p.executed {
+		t.Fatal("disabled plugin code must not execute")
+	}
+}
+
 func TestExecuteSuccess(t *testing.T) {
 	m := NewManager(tmpDir(t))
 	p := newStubPlugin("my-plugin")
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["my-plugin"].ActionCapabilities = map[string][]string{"run": {}}
 
 	result, err := m.Execute(context.Background(), "my-plugin", "run", map[string]any{"key": "val"})
 	if err != nil {
@@ -357,6 +395,7 @@ func TestExecuteRateLimit(t *testing.T) {
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["rl"].ActionCapabilities = map[string][]string{"a": {}}
 
 	if _, err := m.Execute(context.Background(), "rl", "a", nil); err != nil {
 		t.Fatal(err)
@@ -381,6 +420,7 @@ func TestExecuteTimeout(t *testing.T) {
 	if err := m.Register(slow); err != nil {
 		t.Fatal(err)
 	}
+	m.info["slow"].ActionCapabilities = map[string][]string{"a": {}}
 
 	_, err := m.Execute(context.Background(), "slow", "a", nil)
 	if err == nil {
@@ -399,6 +439,7 @@ func TestExecuteContextCancel(t *testing.T) {
 	if err := m.Register(slow); err != nil {
 		t.Fatal(err)
 	}
+	m.info["slow"].ActionCapabilities = map[string][]string{"a": {}}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -417,6 +458,7 @@ func TestExecutePluginError(t *testing.T) {
 	if err := m.Register(fp); err != nil {
 		t.Fatal(err)
 	}
+	m.info["fail"].ActionCapabilities = map[string][]string{"a": {}}
 
 	_, err := m.Execute(context.Background(), "fail", "a", nil)
 	if err == nil {
@@ -705,6 +747,7 @@ func TestStateTrackingOnExecute(t *testing.T) {
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["st"].ActionCapabilities = map[string][]string{"act": {}}
 
 	m.mu.RLock()
 	info, ok := m.info["st"]
@@ -733,6 +776,7 @@ func TestStateTrackingOnError(t *testing.T) {
 	if err := m.Register(fp); err != nil {
 		t.Fatal(err)
 	}
+	m.info["fail"].ActionCapabilities = map[string][]string{"act": {}}
 
 	_, _ = m.Execute(context.Background(), "fail", "act", nil)
 
@@ -833,5 +877,353 @@ func TestConfigPersistenceRoundTrip(t *testing.T) {
 	}
 	if m2.config.Sandbox.ExecTimeout != 15*time.Second {
 		t.Error("sandbox config doesn't match")
+	}
+}
+
+func TestDisableWaitsForInFlightPluginExecution(t *testing.T) {
+	dir := tmpDir(t)
+	m := NewManager(dir)
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "revocation-test", VersionVal: "1.0.0"},
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "revocation-test", Enabled: true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+
+	executeDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), "revocation-test", "run", nil)
+		executeDone <- err
+	}()
+	<-p.started
+
+	disableStarted := make(chan struct{})
+	disableDone := make(chan error, 1)
+	go func() {
+		close(disableStarted)
+		disableDone <- m.Disable("revocation-test")
+	}()
+	<-disableStarted
+	select {
+	case err := <-disableDone:
+		t.Fatalf("disable completed while plugin code was still running: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	if err := <-executeDone; err != nil {
+		t.Fatalf("in-flight execution failed: %v", err)
+	}
+	if err := <-disableDone; err != nil {
+		t.Fatalf("disable failed: %v", err)
+	}
+	if _, err := m.Execute(context.Background(), "revocation-test", "run", nil); err == nil {
+		t.Fatal("execution after completed disable must be denied")
+	}
+}
+
+func TestDisableWaitsForTimedOutPluginWorker(t *testing.T) {
+	dir := tmpDir(t)
+	m := NewManager(dir)
+	m.sandbox = NewSandbox(SandboxConfig{ExecTimeout: 20 * time.Millisecond})
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "timed-revocation-test", VersionVal: "1.0.0"},
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "timed-revocation-test", Enabled: true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+
+	_, err := m.Execute(context.Background(), "timed-revocation-test", "run", nil)
+	if err == nil {
+		t.Fatal("expected plugin execution timeout")
+	}
+	<-p.started
+
+	disableDone := make(chan error, 1)
+	go func() { disableDone <- m.Disable("timed-revocation-test") }()
+	select {
+	case err := <-disableDone:
+		t.Fatalf("disable completed while timed-out plugin worker was still running: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	if err := <-disableDone; err != nil {
+		t.Fatalf("disable failed after plugin worker returned: %v", err)
+	}
+}
+
+func TestInitializeAllSkipsDisabledPlugin(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := newStubPlugin("disabled-initialize")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name:               "disabled-initialize",
+		Enabled:            false,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+	if err := m.InitializeAll(&PluginContext{}); err != nil {
+		t.Fatalf("InitializeAll should skip disabled plugins: %v", err)
+	}
+	if p.initialized {
+		t.Fatal("disabled plugin must not run its Initialize hook")
+	}
+}
+
+type blockingLifecyclePlugin struct {
+	blockingPlugin
+	shutdownCalled chan struct{}
+}
+
+func (p *blockingLifecyclePlugin) Shutdown() error {
+	close(p.shutdownCalled)
+	return nil
+}
+
+func TestShutdownLifecycleWaitsForInFlightExecution(t *testing.T) {
+	operations := []struct {
+		name string
+		run  func(*Manager) error
+	}{
+		{name: "ShutdownAll", run: func(m *Manager) error { return m.ShutdownAll() }},
+		{name: "Cleanup", run: func(m *Manager) error { return m.Cleanup() }},
+	}
+
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			m := NewManager(tmpDir(t))
+			p := &blockingLifecyclePlugin{
+				blockingPlugin: blockingPlugin{
+					BasePlugin: BasePlugin{NameVal: "shutdown-gate", VersionVal: "1.0.0"},
+					started:    make(chan struct{}),
+					release:    make(chan struct{}),
+				},
+				shutdownCalled: make(chan struct{}),
+			}
+			if err := m.Register(p); err != nil {
+				t.Fatal(err)
+			}
+			m.info["shutdown-gate"].ActionCapabilities = map[string][]string{"run": {}}
+
+			executeDone := make(chan error, 1)
+			go func() {
+				_, err := m.Execute(context.Background(), "shutdown-gate", "run", nil)
+				executeDone <- err
+			}()
+			<-p.started
+
+			shutdownDone := make(chan error, 1)
+			go func() { shutdownDone <- operation.run(m) }()
+			select {
+			case err := <-shutdownDone:
+				t.Fatalf("shutdown completed while plugin execution was active: %v", err)
+			case <-p.shutdownCalled:
+				t.Fatal("plugin Shutdown ran while Execute was still active")
+			case <-time.After(50 * time.Millisecond):
+			}
+
+			close(p.release)
+			if err := <-executeDone; err != nil {
+				t.Fatalf("plugin execution failed: %v", err)
+			}
+			if err := <-shutdownDone; err != nil {
+				t.Fatalf("shutdown operation failed: %v", err)
+			}
+			select {
+			case <-p.shutdownCalled:
+			default:
+				t.Fatal("expected plugin Shutdown to run after execution completed")
+			}
+		})
+	}
+}
+
+func TestAuthorizeCapabilityDeniesNilBoundary(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	m.SetCapabilityBoundary(nil)
+	if err := m.AuthorizeCapability("plugin", "run", nil); err == nil {
+		t.Fatal("expected authorization to fail when capability boundary is nil")
+	}
+}
+
+func TestInstallWASMWaitsForInFlightPluginExecution(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := &blockingPlugin{
+		BasePlugin: BasePlugin{NameVal: "install-gate", VersionVal: "1.0.0"},
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.info["install-gate"].ActionCapabilities = map[string][]string{"run": {}}
+
+	executeDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), "install-gate", "run", nil)
+		executeDone <- err
+	}()
+	<-p.started
+
+	installPath := filepath.Join(tmpDir(t), "install-gate.wasm")
+	installDone := make(chan error, 1)
+	go func() {
+		_, err := m.Install(installPath)
+		installDone <- err
+	}()
+	select {
+	case err := <-installDone:
+		t.Fatalf("install replaced plugin metadata while execution was active: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.release)
+	if err := <-executeDone; err != nil {
+		t.Fatalf("plugin execution failed: %v", err)
+	}
+	if err := <-installDone; err != nil {
+		t.Fatalf("install failed after execution completed: %v", err)
+	}
+}
+
+// blockingInitializePlugin verifies that Initialize and Execute callbacks for
+// one plugin cannot overlap.
+type blockingInitializePlugin struct {
+	BasePlugin
+	initializeStarted chan struct{}
+	initializeRelease chan struct{}
+	executeStarted    chan struct{}
+}
+
+func (p *blockingInitializePlugin) Initialize(_ *PluginContext) error {
+	close(p.initializeStarted)
+	<-p.initializeRelease
+	return nil
+}
+
+func (p *blockingInitializePlugin) Execute(_ string, _ map[string]any) (any, error) {
+	close(p.executeStarted)
+	return "done", nil
+}
+
+func TestInitializeAllSerializesWithExecute(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := &blockingInitializePlugin{
+		BasePlugin:        BasePlugin{NameVal: "initialize-execute-gate", VersionVal: "1.0.0"},
+		initializeStarted: make(chan struct{}),
+		initializeRelease: make(chan struct{}),
+		executeStarted:    make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.info[p.Name()].ActionCapabilities = map[string][]string{"run": {}}
+	m.mu.Unlock()
+
+	initializeDone := make(chan error, 1)
+	go func() { initializeDone <- m.InitializeAll(&PluginContext{}) }()
+	<-p.initializeStarted
+
+	executeDone := make(chan error, 1)
+	go func() {
+		_, err := m.Execute(context.Background(), p.Name(), "run", nil)
+		executeDone <- err
+	}()
+
+	select {
+	case <-p.executeStarted:
+		t.Fatal("Execute overlapped with the plugin Initialize callback")
+	case err := <-initializeDone:
+		t.Fatalf("InitializeAll returned before its callback was released: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(p.initializeRelease)
+	if err := <-initializeDone; err != nil {
+		t.Fatalf("InitializeAll failed: %v", err)
+	}
+	if err := <-executeDone; err != nil {
+		t.Fatalf("Execute failed after initialization: %v", err)
+	}
+	select {
+	case <-p.executeStarted:
+	default:
+		t.Fatal("expected Execute callback after initialization completed")
+	}
+}
+
+// completionTrackingPlugin exposes when a timed-out worker actually returns.
+type completionTrackingPlugin struct {
+	BasePlugin
+	started   chan struct{}
+	release   chan struct{}
+	completed chan struct{}
+}
+
+func (p *completionTrackingPlugin) Execute(_ string, _ map[string]any) (any, error) {
+	close(p.started)
+	<-p.release
+	close(p.completed)
+	return "done", nil
+}
+
+func TestTimedOutExecutionStateFollowsWorkerCompletion(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	m.sandbox = NewSandbox(SandboxConfig{ExecTimeout: 20 * time.Millisecond})
+	p := &completionTrackingPlugin{
+		BasePlugin: BasePlugin{NameVal: "timeout-state", VersionVal: "1.0.0"},
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+		completed:  make(chan struct{}),
+	}
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.info[p.Name()].ActionCapabilities = map[string][]string{"run": {}}
+	m.mu.Unlock()
+
+	if _, err := m.Execute(context.Background(), p.Name(), "run", nil); err == nil {
+		t.Fatal("expected caller timeout while plugin worker remains active")
+	}
+	<-p.started
+
+	m.mu.RLock()
+	state := m.info[p.Name()].State
+	m.mu.RUnlock()
+	if state == StateError {
+		t.Fatal("caller timeout must not mark a still-running plugin worker as completed with error")
+	}
+
+	close(p.release)
+	<-p.completed
+	deadline := time.After(time.Second)
+	for {
+		m.mu.RLock()
+		state = m.info[p.Name()].State
+		m.mu.RUnlock()
+		if state == StateInitialized {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("expected worker completion to restore initialized state, got %s", state)
+		case <-time.After(time.Millisecond):
+		}
 	}
 }

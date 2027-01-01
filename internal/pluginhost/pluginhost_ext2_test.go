@@ -243,9 +243,10 @@ func TestManagerLazyLoadLoadGoPluginFail(t *testing.T) {
 func TestManagerExecuteLazyLoadPath(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager(dir)
-	m.config.Plugins = []PluginInfo{
-		{Name: "test", Enabled: true, Path: filepath.Join(dir, "fake.so")},
-	}
+	m.config.Plugins = []PluginInfo{{
+		Name: "test", Enabled: true, Path: filepath.Join(dir, "fake.so"),
+		ActionCapabilities: map[string][]string{"action": {}},
+	}}
 	_, err := m.Execute(context.Background(), "test", "action", nil)
 	if err == nil {
 		t.Fatal("expected error from lazy load")
@@ -267,7 +268,11 @@ func TestManagerExecuteSuccess(t *testing.T) {
 	p := newStubPlugin("stub")
 	m.plugins["stub"] = p
 	m.info["stub"] = &PluginInfo{Name: "stub"}
-	m.config.Plugins = []PluginInfo{{Name: "stub"}}
+	m.config.Plugins = []PluginInfo{{
+		Name:               "stub",
+		Enabled:            true,
+		ActionCapabilities: map[string][]string{"test-action": {}},
+	}}
 
 	result, err := m.Execute(context.Background(), "stub", "test-action", map[string]any{"key": "val"})
 	if err != nil {
@@ -291,7 +296,11 @@ func TestManagerExecutePluginError(t *testing.T) {
 	p.execErr = os.ErrNotExist
 	m.plugins["stub"] = p
 	m.info["stub"] = &PluginInfo{Name: "stub"}
-	m.config.Plugins = []PluginInfo{{Name: "stub"}}
+	m.config.Plugins = []PluginInfo{{
+		Name:               "stub",
+		Enabled:            true,
+		ActionCapabilities: map[string][]string{"act": {}},
+	}}
 
 	_, err := m.Execute(context.Background(), "stub", "act", nil)
 	if err == nil {
@@ -304,7 +313,7 @@ func TestManagerInitializeAllSuccess(t *testing.T) {
 	m := NewManager(dir)
 	p := newStubPlugin("p1")
 	m.plugins["p1"] = p
-	m.info["p1"] = &PluginInfo{Name: "p1"}
+	m.info["p1"] = &PluginInfo{Name: "p1", Enabled: true}
 
 	ctx := &PluginContext{}
 	err := m.InitializeAll(ctx)
@@ -319,7 +328,7 @@ func TestManagerInitializeAllError(t *testing.T) {
 	p := &failingPlugin{}
 	p.NameVal = "fail"
 	m.plugins["fail"] = p
-	m.info["fail"] = &PluginInfo{Name: "fail"}
+	m.info["fail"] = &PluginInfo{Name: "fail", Enabled: true}
 
 	ctx := &PluginContext{}
 	err := m.InitializeAll(ctx)

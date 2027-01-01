@@ -25,7 +25,7 @@ func newAgentRequestCommand() *cobra.Command {
 		Short: "Authorize and execute an agent tool request through NAEOS",
 		Long: `Submit a normalized agent tool request to the NAEOS execution gateway.
 
-The request is first evaluated by the active governance policy. Only an allowed request reaches the runtime sandbox. Replay protection is enabled by default; the default in-memory store is process-local and suitable only for local/test use. Use --replay-db for durable restart/shared-replica protection. The resulting decision and execution metadata can optionally be persisted to an agent session.
+The request is first evaluated by the active governance policy. Only an allowed request reaches the runtime sandbox. Replay protection is enabled by default with a permission-restricted local SQLite store that survives process restarts on this machine. Use --replay-db with a configured shared database for multi-replica protection. The resulting decision and execution metadata can optionally be persisted to an agent session.
 
 Example:
   naeos agent request --adapter reference-external-agent \
@@ -48,7 +48,7 @@ Example:
 			}
 			cp := control.New(reg)
 			sb := gateway.NewDefaultSandbox(gateway.SandboxConfig{})
-			replayStore, closeReplayStore, err := loadReplayStore(replayDB)
+			replayStore, closeReplayStore, err := loadCLIReplayStore(replayDB)
 			if err != nil {
 				return err
 			}
@@ -136,7 +136,7 @@ Example:
 	cmd.Flags().StringVar(&sessionID, "session-id", "", "persist the decision and execution in an agent session")
 	cmd.Flags().StringVar(&storePath, "store-path", "", "path to the agent session store JSON file")
 	cmd.Flags().StringVar(&invocationID, "invocation-id", "", "unique invocation identity used for replay protection")
-	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for durable replay protection; omit only for local/test in-memory replay")
+	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for shared durable replay; defaults to local SQLite")
 	cmd.Flags().StringSliceVar(&allowedTools, "allow-tool", nil, "adapter policy tool grant (repeat or comma-separate; explicit '*' for wildcard)")
 	cmd.Flags().StringSliceVar(&allowedActions, "allow-action", nil, "adapter policy action grant (repeat or comma-separate; explicit '*' for wildcard)")
 	cmd.Flags().StringSliceVar(&allowedEnvironments, "allow-environment", nil, "adapter policy environment grant (optional; empty means unconstrained)")

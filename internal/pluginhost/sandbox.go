@@ -52,6 +52,12 @@ func (s *Sandbox) ValidatePath(path string) error {
 	if err != nil {
 		return naeoserr.Wrapf(err, naeoserr.ErrPlugin, "invalid path")
 	}
+	// Resolve existing symlinks before checking containment. A lexical path
+	// inside an allowed directory may otherwise point to an executable outside
+	// that directory through a symlink.
+	if resolved, resolveErr := filepath.EvalSymlinks(abs); resolveErr == nil {
+		abs = resolved
+	}
 	if len(s.config.AllowedDirs) == 0 {
 		return nil
 	}
@@ -59,6 +65,9 @@ func (s *Sandbox) ValidatePath(path string) error {
 		absDir, err := filepath.Abs(dir)
 		if err != nil {
 			continue
+		}
+		if resolved, resolveErr := filepath.EvalSymlinks(absDir); resolveErr == nil {
+			absDir = resolved
 		}
 		if strings.HasPrefix(abs, absDir+string(filepath.Separator)) || abs == absDir {
 			return nil
