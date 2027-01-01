@@ -885,8 +885,8 @@ func TestDisableWaitsForInFlightPluginExecution(t *testing.T) {
 	m := NewManager(dir)
 	p := &blockingPlugin{
 		BasePlugin: BasePlugin{NameVal: "revocation-test", VersionVal: "1.0.0"},
-		started: make(chan struct{}),
-		release: make(chan struct{}),
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
 	}
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
@@ -934,8 +934,8 @@ func TestDisableWaitsForTimedOutPluginWorker(t *testing.T) {
 	m.sandbox = NewSandbox(SandboxConfig{ExecTimeout: 20 * time.Millisecond})
 	p := &blockingPlugin{
 		BasePlugin: BasePlugin{NameVal: "timed-revocation-test", VersionVal: "1.0.0"},
-		started: make(chan struct{}),
-		release: make(chan struct{}),
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
 	}
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
@@ -972,8 +972,8 @@ func TestInitializeAllSkipsDisabledPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.config.Plugins = []PluginInfo{{
-		Name: "disabled-initialize",
-		Enabled: false,
+		Name:               "disabled-initialize",
+		Enabled:            false,
 		ActionCapabilities: map[string][]string{"run": {}},
 	}}
 	if err := m.InitializeAll(&PluginContext{}); err != nil {
@@ -983,7 +983,6 @@ func TestInitializeAllSkipsDisabledPlugin(t *testing.T) {
 		t.Fatal("disabled plugin must not run its Initialize hook")
 	}
 }
-
 
 type blockingLifecyclePlugin struct {
 	blockingPlugin
@@ -1053,7 +1052,6 @@ func TestShutdownLifecycleWaitsForInFlightExecution(t *testing.T) {
 	}
 }
 
-
 func TestAuthorizeCapabilityDeniesNilBoundary(t *testing.T) {
 	m := NewManager(tmpDir(t))
 	m.SetCapabilityBoundary(nil)
@@ -1062,13 +1060,12 @@ func TestAuthorizeCapabilityDeniesNilBoundary(t *testing.T) {
 	}
 }
 
-
 func TestInstallWASMWaitsForInFlightPluginExecution(t *testing.T) {
 	m := NewManager(tmpDir(t))
 	p := &blockingPlugin{
 		BasePlugin: BasePlugin{NameVal: "install-gate", VersionVal: "1.0.0"},
-		started: make(chan struct{}),
-		release: make(chan struct{}),
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
 	}
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
