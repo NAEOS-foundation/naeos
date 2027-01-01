@@ -142,7 +142,7 @@ func (rl *RateLimiter) ResetTime(clientID string) time.Time {
 	if tokens >= 1 {
 		return now
 	}
-	wait := time.Duration((1-tokens)*float64(rl.window)/float64(rl.rate))
+	wait := time.Duration((1 - tokens) * float64(rl.window) / float64(rl.rate))
 	return now.Add(wait)
 }
 
