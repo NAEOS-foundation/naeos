@@ -21,8 +21,8 @@ type stubPlugin struct {
 	shutErr     error
 	initialized bool
 	executed    bool
-	action   string
-	params   map[string]any
+	action      string
+	params      map[string]any
 }
 
 func newStubPlugin(name string) *stubPlugin {
