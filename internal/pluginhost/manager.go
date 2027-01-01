@@ -664,18 +664,18 @@ func (m *Manager) InitializeAll(ctx *PluginContext) error {
 		enabled := info != nil && info.Enabled
 		m.mu.RUnlock()
 		if !enabled || p == nil {
-			gate.RUnlock()
+			gate.Unlock()
 			m.policyGate.RUnlock()
 			continue
 		}
 		if err := p.Initialize(ctx); err != nil {
 			m.updateState(name, StateError, err)
-			gate.RUnlock()
+			gate.Unlock()
 			m.policyGate.RUnlock()
 			return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("failed to initialize plugin %q", name), err)
 		}
 		m.updateState(name, StateInitialized, nil)
-		gate.RUnlock()
+		gate.Unlock()
 		m.policyGate.RUnlock()
 	}
 	return nil
