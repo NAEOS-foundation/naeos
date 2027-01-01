@@ -296,8 +296,8 @@ func TestSetCapabilityBoundaryWaitsForInFlightExecution(t *testing.T) {
 	m := NewManager(t.TempDir())
 	p := &blockingPlugin{
 		BasePlugin: BasePlugin{NameVal: "boundary-blocker", VersionVal: "1.0.0"},
-		started: make(chan struct{}),
-		release: make(chan struct{}),
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
 	}
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
@@ -306,7 +306,7 @@ func TestSetCapabilityBoundaryWaitsForInFlightExecution(t *testing.T) {
 		Name: "boundary-blocker", Enabled: true,
 		ActionCapabilities: map[string][]string{"run": {}},
 	}}
-	
+
 	execDone := make(chan error, 1)
 	go func() {
 		_, err := m.Execute(context.Background(), "boundary-blocker", "run", nil)
@@ -350,8 +350,8 @@ func TestLoadConfigWaitsForInFlightExecutionAndReplacesAtomically(t *testing.T) 
 	m := NewManager(dir)
 	p := &blockingPlugin{
 		BasePlugin: BasePlugin{NameVal: "config-blocker", VersionVal: "1.0.0"},
-		started: make(chan struct{}),
-		release: make(chan struct{}),
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
 	}
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
