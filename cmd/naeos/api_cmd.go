@@ -108,6 +108,12 @@ func registerAPIAuth(server *api.Server) error {
 	return nil
 }
 
+// apiListenAddr keeps the API listener local unless a future, separately
+// reviewed secure-exposure configuration is introduced.
+func apiListenAddr(port string) string {
+	return "127.0.0.1:" + port
+}
+
 func newAPICommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "api",
@@ -147,7 +153,7 @@ func newAPICommand() *cobra.Command {
 				Supabase:    supabaseAuth,
 			}
 
-			server := api.NewServer(":"+apiPort, auth)
+			server := api.NewServer(apiListenAddr(apiPort), auth)
 			if err := attachDatabase(server); err != nil {
 				return err
 			}
