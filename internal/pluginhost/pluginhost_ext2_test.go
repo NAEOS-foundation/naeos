@@ -313,7 +313,7 @@ func TestManagerInitializeAllSuccess(t *testing.T) {
 	m := NewManager(dir)
 	p := newStubPlugin("p1")
 	m.plugins["p1"] = p
-	m.info["p1"] = &PluginInfo{Name: "p1"}
+	m.info["p1"] = &PluginInfo{Name: "p1", Enabled: true}
 
 	ctx := &PluginContext{}
 	err := m.InitializeAll(ctx)
@@ -328,7 +328,7 @@ func TestManagerInitializeAllError(t *testing.T) {
 	p := &failingPlugin{}
 	p.NameVal = "fail"
 	m.plugins["fail"] = p
-	m.info["fail"] = &PluginInfo{Name: "fail"}
+	m.info["fail"] = &PluginInfo{Name: "fail", Enabled: true}
 
 	ctx := &PluginContext{}
 	err := m.InitializeAll(ctx)
