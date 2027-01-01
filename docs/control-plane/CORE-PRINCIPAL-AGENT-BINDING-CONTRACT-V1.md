@@ -83,12 +83,13 @@ The repository must derive the lookup tuple from the opaque canonical principal,
 - `ErrBindingNotFound`: no explicit binding exists;
 - `ErrBindingDisabled`: binding exists but is disabled;
 - `ErrBindingRevoked`: binding has been revoked;
-- `ErrBindingExpired`: binding is outside its validity interval;
+- `ErrBindingExpired`: binding has passed its `expires_at` boundary;
+- `ErrBindingNotEffective`: binding exists and is otherwise eligible, but the server evaluation time is earlier than `effective_from`; this is a distinct not-yet-effective state and must not be collapsed into not-found, unavailable, or expired;
 - `ErrBindingConflict`: duplicate or ambiguous authoritative records;
 - `ErrBindingIntegrity`: persisted tuple, canonical ID, or evidence integrity mismatch;
 - `ErrBindingUnavailable`: database or repository dependency unavailable.
 
-Missing/disabled/revoked/expired binding is an authorization failure (never a fallback). Duplicate/conflicting records, integrity failure, or repository unavailability are operationally indeterminate and fail closed. Do not collapse database errors into not-found.
+Missing, disabled, revoked, expired, and not-yet-effective bindings are authorization failures (never a fallback). In particular, `now < effective_from` maps to `ErrBindingNotEffective`, while `now >= expires_at` maps to `ErrBindingExpired`; boundary comparisons use the server-supplied evaluation time and a single documented time basis. Duplicate/conflicting records, integrity failure, or repository unavailability are operationally indeterminate and fail closed. Do not collapse database errors into not-found.
 
 A successful resolution returns the canonical `agent_id`, binding record ID and revision, exact principal binding ID, profile version observed at authentication, validity metadata, and evidence reference/digest. The caller must not be able to mutate these fields.
 
@@ -153,7 +154,7 @@ Repository contract tests and PostgreSQL integration tests must cover:
 3. Empty client ID matches only empty client ID; SQL NULL is not used as a substitute.
 4. Profile version is preserved as provenance but is not an extra tuple component; inactive/invalid trusted profiles are rejected before lookup.
 5. Missing binding fails closed and does not fall back to `sub`, legacy agent ID, email, or caller-supplied agent ID.
-6. Disabled, revoked, expired, and not-yet-effective binding states deny.
+6. Disabled and revoked states map to their respective typed errors; `now < effective_from` returns `ErrBindingNotEffective`; `now >= expires_at` returns `ErrBindingExpired`; each denies without fallback.
 7. Duplicate canonical tuple or duplicate active agent mapping is rejected under concurrent provisioning.
 8. Corrupt canonical ID/tuple or evidence digest returns integrity failure / `INDETERMINATE`.
 9. Database unavailable, timeout, and transaction rollback never produce `ALLOW`.
