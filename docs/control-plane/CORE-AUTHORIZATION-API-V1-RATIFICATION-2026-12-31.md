@@ -41,6 +41,8 @@ The v1 request contract must bind, at minimum:
 - an artifact digest when the requested action is artifact-bound; and
 - an approval reference when the policy requires approval.
 
+An approval reference supplied by a caller is only an untrusted lookup reference; it is not an approval decision, credential, capability, or source of authority. Core must resolve it against authoritative persisted approval state. The resolved approval must be in an approved, currently effective state and must bind to the verified canonical principal, the exact requested action/capability, and the exact target resource (including any required artifact digest or other policy-defined context). Caller-supplied claims about approval status, approver, scope, or validity are not authoritative.
+
 The exact wire schema must be published in the versioned OpenAPI contract before cross-repository production consumption.
 
 The following caller-supplied values are not authoritative: `agent_id`, policy content or policy version, grant content, authorization context asserted as trusted, and timestamp. Core resolves authoritative identity, binding, grant, policy and membership state, and uses server time.
@@ -68,6 +70,8 @@ An `ALLOW` result is not usable by a downstream executor until the corresponding
 6. Operations independently evaluates runtime admission. A Core `ALLOW` is necessary where required but is not sufficient to execute.
 7. `sys_admin` is denied through the ordinary agent authorization path. Administrative authority must not be inferred from an agent capability or caller-supplied field.
 8. Replay and idempotency behavior must be explicitly specified and tested in the versioned API and evidence contract; a request identifier alone must not be treated as proof of replay safety.
+9. When policy requires approval, a missing approval reference yields `REQUIRE_APPROVAL`; a caller-presented reference never authorizes by itself. Core must fail closed unless authoritative persisted approval state can be resolved and verified for the exact canonical principal, action/capability, resource, and required artifact/context binding. Pending or not-yet-approved state remains `REQUIRE_APPROVAL`. Rejected, expired, revoked, mismatched, consumed, or otherwise invalid approval state must never yield `ALLOW` and must resolve to `DENY` where the authoritative state is known; unavailable, ambiguous, or unverifiable approval state must resolve to `INDETERMINATE`.
+10. Approval validity is evaluated using server-side authoritative state and server time at decision time. Revocation or expiry invalidates subsequent decisions. Reuse of an approval reference is permitted only where the persisted approval policy explicitly allows the same canonical request/replay; a different principal, action, resource, artifact/context binding, or conflicting request must fail closed. Concurrent or duplicate consumption must be serialized or otherwise protected by an authoritative atomic state transition so that an approval cannot be consumed more than its permitted use count. The API/evidence contract must distinguish the caller's lookup reference from any Core-resolved approval record or pending-approval reference returned in a response.
 
 ## 6. Cross-repository ownership
 
