@@ -95,6 +95,16 @@ Missing, disabled, revoked, expired, and not-yet-effective bindings are authoriz
 
 A successful resolution returns the canonical `agent_id`, binding record ID and revision, exact principal binding ID, profile version observed at authentication, validity metadata, and evidence reference/digest. The caller must not be able to mutate these fields.
 
+### Evidence digest canonicalization and verification
+
+For this contract, evidence is an immutable, versioned record. `evidence_ref` identifies one exact immutable evidence object revision; it must not be a mutable alias such as `latest`. The digest is computed over the complete canonical evidence payload for that revision, excluding transport metadata and the digest field itself. The canonical payload must include the evidence schema/version identifier and all security-relevant fields, including operation/decision ID, subject and binding identity/revision, actor/verifier/approver provenance where applicable, policy/scope version, decision or lifecycle action, and server timestamp.
+
+Canonicalization baseline: JSON Canonicalization Scheme (RFC 8785) over UTF-8 JSON, with duplicate object keys rejected and no lossy number/string coercion. Digest algorithm: SHA-256. Encoding: lowercase hexadecimal, exactly 64 characters, prefixed with `sha256:`. The exact canonicalization profile and schema version are part of the evidence format and must remain stable for a given version.
+
+On every authoritative repository resolution, the repository must fetch the exact `evidence_ref` revision, verify that the returned object revision matches the reference, canonicalize it under its declared supported schema version, recompute SHA-256, and compare the recomputed digest with the stored digest. Missing evidence, revision mismatch, unsupported schema version, malformed/non-canonicalizable payload, or digest mismatch returns `ErrBindingIntegrity` and the decision outcome is `INDETERMINATE`; it must never be treated as not-found or allow. Verification must not silently fall back to a newer evidence revision. Evidence updates create a new immutable revision and new binding/lifecycle revision as appropriate; existing evidence is never edited in place.
+
+This defines the contract-level format only. Any existing evidence store format must be assessed in a separate design before implementation; no migration or evidence rewrite is authorized.
+
 ## 5. Authorization handler integration
 
 Required order:
@@ -103,13 +113,26 @@ Required order:
 2. Resolve opaque `api.CanonicalPrincipal`; reject invalid principal.
 3. Enforce `naeos:control-plane:decision:write` from verified token scopes.
 4. Resolve exactly one active persisted principal-to-agent binding using the canonical principal.
-5. If request `agent_id` or action `agent_id` is supplied, require exact equality with the resolved `agent_id`; otherwise reject with 403.
-6. Replace internal request agent fields with the repository-resolved `agent_id`. Never use `principal.BindingID()` as the agent ID.
+5. Treat request `agent_id` and action `agent_id` as optional consistency hints. If either is supplied, require exact equality with the repository-resolved `agent_id`; reject a mismatch with 403. If neither is supplied, continue normally using the repository result; omission is not an authorization failure and must not trigger a fallback lookup.
+6. Replace internal request/action agent fields with the repository-resolved `agent_id` before gateway evaluation, whether the caller supplied a matching hint or omitted it. Never use `principal.BindingID()` as the agent ID.
 7. Discard caller-supplied grant, policy, and authorization context. Load authoritative policy/grant and evaluate current lifecycle state.
 8. Persist canonical decision evidence before exposing a usable `ALLOW`. Repository or evidence uncertainty yields `INDETERMINATE` and no runtime admission.
 9. Operations independently performs runtime admission; a Core `ALLOW` does not itself execute an action.
 
 No unbound request may reach the decision gateway. No cache may extend a revoked/expired binding beyond the authoritative revocation visibility requirement; initial implementation should use authoritative repository reads on every decision unless a separately ratified bounded cache/revocation design exists.
+
+### Authorization/revocation linearization boundary
+
+The binding read, active-state/validity check, authoritative membership and grant/policy version reads, and durable decision-evidence write must share one explicitly defined authorization consistency boundary. For a PostgreSQL implementation, the baseline is a single transaction that locks the binding row (and the relevant membership/authority rows or equivalent version guards) in a deterministic order, validates current state and versions, and writes the immutable decision evidence before commit. The transaction must not remain open during external adapter dispatch or runtime execution.
+
+The successful commit that durably records the decision evidence is the linearization point for the authorization decision. Revocation/disable must acquire the same binding-row lock and commit its lifecycle state/evidence atomically. Therefore:
+
+- If revocation commits before the decision transaction obtains/validates the locked authoritative state, the decision observes revoked/disabled state and must not return `ALLOW`.
+- If the decision transaction commits its evidence first, that decision is ordered before the later revocation; the later revocation denies every subsequent decision after its commit. It does not retroactively rewrite the already committed decision evidence.
+- A transaction that loses a serialization/deadlock/optimistic-version race must retry from authoritative reads within a bounded policy or return `INDETERMINATE`; it must never reuse the earlier `ALLOW` candidate.
+- The response may expose `ALLOW` only after the evidence transaction commits successfully. If commit outcome is unknown, return `INDETERMINATE` and reconcile by idempotency/operation ID; do not assume success.
+
+All reads used for the decision must be from the same transactionally consistent snapshot or guarded by explicit revision checks. The schema/API proposal must specify isolation level, lock order, retry policy, and how membership/grant/policy revocation participates in this boundary before implementation. This contract does not authorize a particular DDL or production database change.
 
 ## 6. Tenant and membership separation
 
@@ -139,12 +162,25 @@ No specific DDL is prescribed here. The schema owner must reconcile this proposa
 
 ## 8. Provisioning and lifecycle governance
 
-Provisioning is an administrative authority action, not a side effect of first authentication.
+Provisioning is an administrative authority action, not a side effect of first authentication. The exact scope strings below are proposed contract identifiers, not currently provisioned grants; implementation requires a separate authorization design and approval.
+
+| Operation | Proposed dedicated scope | Required authority/evidence |
+|---|---|---|
+| Initial provision | `naeos:control-plane:binding:provision` | Authorized provisioning actor; independently verified principal identity; approved agent assignment; immutable operation evidence |
+| Rebind / replace | `naeos:control-plane:binding:rebind` | Authorized actor; explicit target and replacement binding; reason; new approval evidence; prior binding retained |
+| Disable | `naeos:control-plane:binding:disable` | Authorized lifecycle actor; reason and target binding/revision; immutable transition evidence |
+| Revoke | `naeos:control-plane:binding:revoke` | Authorized lifecycle actor; reason and target binding/revision; immutable transition evidence |
+| Reactivate | `naeos:control-plane:binding:reactivate` | Explicit separate approval; new revision/evidence; prior state/history retained |
+
+Each transition must be authorized against the operation-specific scope and target binding revision. A generic decision-write scope is not sufficient. The actor must be a separately authenticated administrative principal and must not be the principal being bound or the target agent's bound principal. For rebind/reactivation, the initiating actor, independent verifier, and approver must be distinct principals; no self-approval or role alias may satisfy separation. For disable/revoke, the actor must be distinct from the affected bound principal; independent approval is required when policy classifies the action as high impact. The schema/API proposal must define the approval policy and any emergency exception process before implementation; no break-glass path is implied here.
+
+Every lifecycle evidence record must be immutable and bind at minimum: unique operation/idempotency ID; operation type; target prior binding ID and revision; resulting binding ID and revision (when applicable); exact canonical principal binding ID; prior and resulting state; actor principal and authenticated profile/version; verifier and approver principal identities (where required); reason/decision reference; server timestamp; policy/scope version; evidence reference and digest. The binding-state transition and its lifecycle evidence must commit atomically. Replaying an operation ID with the same canonical payload returns the original result; reuse with a different payload is a conflict.
+
+Additional requirements:
 
 - A token caller cannot self-register, claim, or change its agent binding.
 - Provisioning requires independently verified identity evidence and an approved agent ownership/assignment record.
-- The actor performing provisioning must be separately authenticated and authorized; the agent principal being bound cannot approve its own binding.
-- Disable/revoke takes effect for subsequent authorization decisions after authoritative confirmation.
+- Disable/revoke takes effect for subsequent authorization decisions after authoritative confirmation, using the linearization boundary in Section 5.
 - Rebinding is not automatic. It requires a new evidence-backed transition and must preserve the prior binding and audit history.
 - Legacy `agent_id` values are opaque. No automatic mapping from legacy IDs, `sub`, or `client_id` is permitted.
 - Existing grants/approvals/ledger records are not silently rewritten. Legacy grant compatibility follows the separate F-01 plan and its ratification gates.
@@ -160,7 +196,8 @@ Repository contract tests and PostgreSQL integration tests must cover:
 5. Missing binding fails closed and does not fall back to `sub`, legacy agent ID, email, or caller-supplied agent ID.
 6. Disabled and revoked states map to their respective typed errors; `now < effective_from` returns `ErrBindingNotEffective`; `now >= expires_at` returns `ErrBindingExpired`; each denies without fallback.
 7. Duplicate canonical tuple or duplicate active agent mapping is rejected under concurrent provisioning.
-8. Corrupt canonical ID/tuple or evidence digest returns integrity failure / `INDETERMINATE`.
+8. Corrupt canonical ID/tuple or evidence digest returns integrity failure / `INDETERMINATE`; evidence verification follows the canonicalization and exact-revision rules in Section 4.
+
 9. Database unavailable, timeout, and transaction rollback never produce `ALLOW`.
 10. Caller agent mismatch is rejected; a matching hint cannot bypass repository resolution.
 11. Binding revocation racing with authorization is observed according to the authoritative transaction/read boundary; stale cache cannot authorize after confirmed revocation.
