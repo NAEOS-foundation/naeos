@@ -1,6 +1,6 @@
 # Core Principal-to-Agent Binding — Persistence and Transaction Design v1
 
-**Status:** RATIFIED DESIGN BASELINE (2027-01-02) — IMPLEMENTATION AND DATABASE CHANGES NOT AUTHORIZED  
+**Status:** RATIFIED DESIGN BASELINE (2027-01-01) — IMPLEMENTATION AND DATABASE CHANGES NOT AUTHORIZED  
 **Scope:** Exact persistence model, repository/unit-of-work boundary, database privileges, migration strategy, rollback, and verification plan for the already-ratified principal-to-agent binding contract.  
 **Depends on:** `docs/control-plane/CORE-PRINCIPAL-AGENT-BINDING-CONTRACT-V1.md`; Core Authorization API v1 ratification; WP2 persistence baseline; production Control Plane persistence ADR.  
 **Target:** `NAEOS-foundation/naeos`
@@ -23,7 +23,7 @@ The ratified invariants remain controlling:
 
 Where this proposal conflicts with a ratified contract, the ratified contract wins. Any semantic change requires a new owner decision.
 
-### 1.1 Owner ratification — 2027-01-02
+### 1.1 Owner ratification — 2027-01-01
 
 The owner ratifies this document as the Gate B persistence and transaction **design baseline**, including the security boundaries, binding/lifecycle evidence model, transaction-aware authorization unit-of-work requirement, least-privilege direction, rollout safeguards, and verification requirements described here.
 
