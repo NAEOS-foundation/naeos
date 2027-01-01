@@ -1009,8 +1009,8 @@ func TestShutdownLifecycleWaitsForInFlightExecution(t *testing.T) {
 			p := &blockingLifecyclePlugin{
 				blockingPlugin: blockingPlugin{
 					BasePlugin: BasePlugin{NameVal: "shutdown-gate", VersionVal: "1.0.0"},
-					started: make(chan struct{}),
-					release: make(chan struct{}),
+					started:    make(chan struct{}),
+					release:    make(chan struct{}),
 				},
 				shutdownCalled: make(chan struct{}),
 			}
