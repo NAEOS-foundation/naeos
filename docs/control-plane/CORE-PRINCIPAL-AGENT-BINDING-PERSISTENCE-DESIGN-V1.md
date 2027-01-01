@@ -60,7 +60,7 @@ Use immutable revision records as the authoritative binding history and a separa
 - `agent_id` TEXT NOT NULL: explicit NAEOS agent identity.
 - `profile_version_at_bind` BIGINT NOT NULL: provenance, not part of the six-component key.
 - `status` TEXT NOT NULL: `active`, `disabled`, or `revoked`.
-- `effective_from` TIMESTAMPTZ NOT NULL and `expires_at` TIMESTAMPTZ NOT NULL by default; non-expiring bindings require a separately explicit policy exception and auditable evidence.
+- `effective_from` TIMESTAMPTZ NOT NULL; `expires_at` is NOT NULL for ordinary bindings and may be NULL only for a separately explicit policy-authorized non-expiring exception with auditable evidence.
 - `revoked_at` TIMESTAMPTZ with state consistency checks.
 - Exact immutable lifecycle `evidence_ref` and `evidence_digest`.
 - Server-controlled creation timestamp and operation lineage.
@@ -104,18 +104,18 @@ The relation is an index/projection of lifecycle evidence, not an alternative mu
 
 The migration candidate must enforce these invariants in PostgreSQL, not only in application prechecks:
 
-1. Primary key on `binding_id`.
-2. `revision > 0`; `profile_version_at_bind > 0` (or the exact version domain accepted by the trusted registry).
-3. Status CHECK limited to `active`, `disabled`, `revoked`.
+1. Immutable revision relation primary key is `(binding_id, revision)`; `revision > 0` and `profile_version_at_bind > 0` (or the exact version domain accepted by the trusted registry).
+2. Current-state projection has one row per `binding_id` and references an existing immutable revision.
+3. Status CHECK is limited to `active`, `disabled`, `revoked` in both revision and projection representations.
 4. Revoked state requires `revoked_at IS NOT NULL`; active/disabled states require `revoked_at IS NULL`.
-5. `effective_from` is required; when `expires_at` exists, require `expires_at > effective_from`.
+5. `effective_from` is required; `expires_at` is required except for an explicit policy-authorized non-expiring exception; when present, require `expires_at > effective_from`.
 6. Evidence digest format CHECK: prefix `sha256:` and exactly 64 lowercase hex characters after the prefix.
-7. Partial unique index over the exact six canonical tuple columns WHERE status = 'active'. This includes `client_id` as NOT NULL text, preserving empty-string equality.
-8. Partial unique index over `agent_id` WHERE status = 'active', enforcing the ratified one-to-one agent side.
+7. Partial unique index on the current-state projection over the exact six canonical tuple columns WHERE status = 'active'. This includes `client_id` as NOT NULL text, preserving empty-string equality.
+8. Partial unique index on the current-state projection over `agent_id` WHERE status = 'active', enforcing the ratified one-to-one agent side.
 9. Unique `operation_id` on lifecycle events; an operation replay with a different canonical payload must be a conflict.
-10. Unique `(binding_id, binding_revision)` for lifecycle revision evidence.
-11. Foreign-key/consistency constraints between lifecycle event and binding identity where compatible with immutable history. Do not use cascading delete.
-12. No UPDATE/DELETE path for committed lifecycle events; restrict privileges and add defensive triggers only if the existing schema's threat model requires them.
+10. Unique `(binding_id, binding_revision)` for lifecycle revision evidence; each event must reference the exact immutable resulting revision.
+11. Foreign-key/consistency constraints between lifecycle event, immutable revision, and projection where compatible with immutable history. Do not use cascading delete.
+12. No UPDATE/DELETE path for committed immutable revisions, lifecycle events, or evidence; restrict privileges and add defensive triggers only if the existing schema's threat model requires them.
 
 Do not add uniqueness on `profile_version_at_bind`. Do not use SQL NULL for empty `client_id`. Do not add a fallback lookup by `sub`, `agent_id`, email, or display name.
 
