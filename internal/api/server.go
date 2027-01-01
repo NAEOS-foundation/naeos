@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -43,47 +44,48 @@ import (
 
 // Server is the main HTTP API server for the NAEOS platform.
 type Server struct {
-	Addr             string
-	Router           *http.ServeMux
-	server           *http.Server
-	Auth             *AuthConfig
-	CORS             *CORSConfig
-	MaxBodySize      int64
-	Limiter          *RateLimiter
-	TenantLimiter    *RateLimiter
-	APIKeys          map[string]*RateLimiter
-	apiKeysMu        sync.RWMutex
-	jwt              *JWTValidator
-	serviceJWKS      *JWKSValidator
-	githubClient     *http.Client
-	supabaseAuth     *SupabaseAuth
-	authManager      *auth.Manager
-	routePerms       map[string]auth.RoutePermission
-	parser           parser.Parser
-	compiler         *compiler.Compiler
-	bundle           *contextbundle.Generator
-	store            *artifacts.Store
-	pipelines        []pipelineRun
-	pipelinesMu      sync.RWMutex
-	pipelinesFile    string
-	pipelineJobs     map[string]*pipelineJob
-	jobsMu           sync.RWMutex
-	deployments      []cloudDeployment
-	deployMu         sync.RWMutex
-	plugins          *pluginhost.Manager
-	metrics          *monitoring.Metrics
-	metricsRegistry  *monitoring.Registry
-	auditor          audit.Auditor
-	memoryAuditor    *audit.MemoryAuditor
-	wsServer         *naeosws.Server
-	mcpServer        *mcp.Server
-	db               database.Database
-	profiles         *profiles.Registry
-	profileSubs      map[string]*profiles.Subscription
-	schemas          *schemaregistry.Registry
-	profileSubMu     sync.Mutex
-	pipelineObserver pipeline.PipelineObserver
-	tenantWorkspace  *multitenant.Workspace
+	Addr              string
+	Router            *http.ServeMux
+	server            *http.Server
+	Auth              *AuthConfig
+	CORS              *CORSConfig
+	MaxBodySize       int64
+	Limiter           *RateLimiter
+	TenantLimiter     *RateLimiter
+	trustedProxyCIDRs []netip.Prefix
+	APIKeys           map[string]*RateLimiter
+	apiKeysMu         sync.RWMutex
+	jwt               *JWTValidator
+	serviceJWKS       *JWKSValidator
+	githubClient      *http.Client
+	supabaseAuth      *SupabaseAuth
+	authManager       *auth.Manager
+	routePerms        map[string]auth.RoutePermission
+	parser            parser.Parser
+	compiler          *compiler.Compiler
+	bundle            *contextbundle.Generator
+	store             *artifacts.Store
+	pipelines         []pipelineRun
+	pipelinesMu       sync.RWMutex
+	pipelinesFile     string
+	pipelineJobs      map[string]*pipelineJob
+	jobsMu            sync.RWMutex
+	deployments       []cloudDeployment
+	deployMu          sync.RWMutex
+	plugins           *pluginhost.Manager
+	metrics           *monitoring.Metrics
+	metricsRegistry   *monitoring.Registry
+	auditor           audit.Auditor
+	memoryAuditor     *audit.MemoryAuditor
+	wsServer          *naeosws.Server
+	mcpServer         *mcp.Server
+	db                database.Database
+	profiles          *profiles.Registry
+	profileSubs       map[string]*profiles.Subscription
+	schemas           *schemaregistry.Registry
+	profileSubMu      sync.Mutex
+	pipelineObserver  pipeline.PipelineObserver
+	tenantWorkspace   *multitenant.Workspace
 }
 
 type multiAuditor struct {
@@ -185,11 +187,18 @@ func NewServer(addr string, authCfg *AuthConfig) *Server {
 		pipelinesFile = filepath.Join(homeDir, ".naeos", "pipelines.json")
 	}
 
+	trustedProxyCIDRs, proxyErr := parseTrustedProxyCIDRs(os.Getenv("NAEOS_TRUSTED_PROXY_CIDRS"))
+	if proxyErr != nil {
+		slog.Error("invalid trusted proxy CIDR configuration; forwarded headers will be ignored", "error", proxyErr)
+		trustedProxyCIDRs = nil
+	}
+
 	s := &Server{
-		Addr:       addr,
-		Router:     http.NewServeMux(),
-		Auth:       authCfg,
-		routePerms: routePerms,
+		trustedProxyCIDRs: trustedProxyCIDRs,
+		Addr:              addr,
+		Router:            http.NewServeMux(),
+		Auth:              authCfg,
+		routePerms:        routePerms,
 		CORS: &CORSConfig{
 			AllowedOrigins: []string{
 				"https://naeos.dev",
@@ -519,10 +528,7 @@ func (s *Server) handlerWithMiddleware(handler http.HandlerFunc) http.HandlerFun
 		}
 
 		// Rate limit - check API key first, fall back to IP
-		clientID := r.RemoteAddr
-		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			clientID = forwarded
-		}
+		clientID := clientIP(r, s.trustedProxyCIDRs).String()
 
 		var rateLimiter *RateLimiter
 		var rateLimitID string
