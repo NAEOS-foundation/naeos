@@ -18,6 +18,10 @@ import (
 	"github.com/NAEOS-foundation/naeos/internal/mcp"
 )
 
+func mcpListenAddr(port int) string {
+	return fmt.Sprintf("127.0.0.1:%d", port)
+}
+
 func newMCPCommand() *cobra.Command {
 	var port int
 
@@ -40,6 +44,8 @@ The server implements the Model Context Protocol and provides:
   Prompts:
     - review-spec, enrich-spec, explain-architecture, generate-spec
 
+The server listens on loopback by default.
+
 Example:
   naeos mcp --port 8080
   naeos mcp`,
@@ -49,8 +55,8 @@ Example:
 			bundle := contextbundle.NewGenerator(nil)
 			server := mcp.NewServer(compiler, bundle)
 
-			addr := fmt.Sprintf(":%d", port)
-			fmt.Fprintf(cmd.OutOrStdout(), "NAEOS MCP server starting on %s\n", addr)
+			addr := mcpListenAddr(port)
+			fmt.Fprintf(cmd.OutOrStdout(), "NAEOS MCP server starting on %s (loopback only)\n", addr)
 			fmt.Fprintf(cmd.OutOrStdout(), "Tools, resources (docs/artifacts/jobs), and prompts: review-spec, enrich-spec, explain-architecture, generate-spec\n")
 			fmt.Fprintf(cmd.OutOrStdout(), "Health check: http://localhost:%d/health\n", port)
 
@@ -81,7 +87,6 @@ Example:
 		},
 	}
 
-	cmd.Flags().IntVar(&port, "port", 3000, "port for MCP server")
-
+	cmd.Flags().IntVar(&port, "port", 3000, "loopback port for MCP server")
 	return cmd
 }
