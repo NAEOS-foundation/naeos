@@ -1,6 +1,6 @@
 # Core Principal-to-Agent Binding Contract v1
 
-**Status:** DESIGN PROPOSAL — NOT RATIFIED; NO SCHEMA OR RUNTIME CHANGE AUTHORIZED  
+**Status:** DESIGN BASELINE RATIFIED — NO SCHEMA OR RUNTIME CHANGE AUTHORIZED  
 **Scope:** Resolve an already verified canonical principal to an explicitly provisioned NAEOS agent identity for Core Authorization API v1.  
 **Related:** Core Authorization API v1 ratification; NAEOS Identity and Authorization Architecture v1; F-01 canonical principal compatibility plan; membership authority contract; production API identity contract.
 
@@ -53,11 +53,13 @@ Proposed immutable identity fields:
 
 No bearer token, raw JWT, secret, private key, or provider credential may be stored in the binding record or its audit metadata.
 
-### Cardinality proposal
+### Ratified cardinality and lifecycle baseline
 
-The conservative initial proposal is one active canonical principal binding to at most one `agent_id`, and one `agent_id` to at most one active canonical principal. This preserves the one-to-one constraint described in the F-01 compatibility design. If NAEOS needs shared agents, delegated principals, or multiple agent identities per principal, that must be a separately ratified cardinality model with explicit delegation semantics; it must not be implemented by weakening uniqueness ad hoc.
+The owner has ratified a one-to-one active-binding model: each canonical principal may have at most one active `agent_id`, and each `agent_id` may have at most one active canonical principal. Shared agents, delegated principals, and multiple agent identities per principal are out of scope and require a separately ratified cardinality model.
 
-Historical disabled/revoked records remain immutable evidence. Rebinding requires an explicit, audited transition and must not overwrite the previous binding history.
+Lifecycle history is immutable and append-only. Persistence must retain disabled and revoked historical binding records while enforcing uniqueness only across active bindings, using partial unique constraints (or an equivalent database-enforced mechanism) for the canonical principal key and `agent_id`.
+
+Rebinding creates a new binding identity/revision with new authorization evidence; it must not overwrite or mutate the prior historical binding. Reactivation of a previously disabled or revoked binding is not implicit: it requires an explicit, separately authorized and audited lifecycle transition, preserving the prior history and recording the new revision/evidence. The schema proposal must define exact active-state and transition semantics before implementation.
 
 ## 4. Repository interface
 
@@ -117,16 +119,18 @@ If the operation is tenant-scoped, Core must separately resolve the membership a
 
 The membership contract currently binds issuer, subject, principal kind, profile ID, and profile version. Do not silently redefine that contract as the six-part agent-binding key. Keep the two authorities distinct and correlate their evidence at the authorization decision boundary.
 
-## 7. Persistence invariants (proposal)
+## 7. Persistence invariants (ratified design baseline; exact DDL pending)
 
 A later schema proposal must enforce, transactionally:
 
-- Unique canonical six-part tuple, including exact empty-string client ID semantics.
-- Unique active `agent_id` under the proposed one-to-one cardinality.
+- Partial uniqueness of the canonical six-part tuple across active bindings only, including exact empty-string client ID semantics; historical disabled/revoked rows remain retained.
+- Partial uniqueness of `agent_id` across active bindings only under the ratified one-to-one cardinality.
+- Rebinding creates a new binding identity/revision with new authorization evidence; it does not overwrite historical records.
+- Reactivation of a historical binding requires an explicit authorized and audited transition with a new revision/evidence record; no implicit reactivation.
 - A database check that `canonical_binding_id` matches the persisted tuple, or an equivalent repository integrity verification with deterministic canonical encoding.
 - Valid state/timestamp combinations; revoked rows require `revoked_at`, active/disabled rows must not claim a revocation timestamp.
 - Monotonic revision on state transitions.
-- Append-only binding lifecycle events for provision, disable, re-enable (if allowed), revoke, and replacement; no destructive history rewrite.
+- Append-only binding lifecycle events for provision, disable, explicitly authorized reactivation, revoke, and replacement; no destructive history rewrite.
 - Idempotent provisioning keyed by an explicit operation ID; replay with a different payload is a conflict.
 - Atomic write of binding state and lifecycle evidence. A committed active binding must never exist without its evidence record.
 - Database constraints, not application-only prechecks, enforce uniqueness under concurrent provisioning.
@@ -168,7 +172,7 @@ Repository contract tests and PostgreSQL integration tests must cover:
 
 Before implementation:
 
-- Owner ratifies cardinality and lifecycle semantics, including whether disabled bindings can be re-enabled and how replacements are represented.
+- Owner ratification of cardinality and lifecycle semantics is complete: one-to-one active binding, immutable history, new identity/revision and evidence for rebinding, and explicit audited reactivation only.
 - Repository/schema owner confirms the target database and private schema without accessing or modifying a live database.
 - A separate schema/API proposal defines exact DDL, indexes, constraints, privileges, migration and rollback.
 - A separate implementation PR adds repository interfaces, memory contract tests, PostgreSQL adapter, and handler integration.
