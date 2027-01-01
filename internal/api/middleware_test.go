@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -151,25 +152,75 @@ func TestRateLimiter_MiddlewareBlocks(t *testing.T) {
 	}
 }
 
-func TestRateLimiter_MiddlewareForwardedFor(t *testing.T) {
+func TestServerRateLimitIgnoresUntrustedForwardedFor(t *testing.T) {
+	s := NewServer(":0", &AuthConfig{Enabled: false})
+	s.Limiter.Stop()
+	s.Limiter = NewRateLimiter(1, time.Minute)
+	defer s.Limiter.Stop()
+	handler := s.handlerWithMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+	req.RemoteAddr = "203.0.113.9:4321"
+	req.Header.Set("X-Forwarded-For", "198.51.100.1")
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, req)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first request: expected 200, got %d", first.Code)
+	}
+
+	req.Header.Set("X-Forwarded-For", "198.51.100.2")
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, req)
+	if second.Code != http.StatusTooManyRequests {
+		t.Errorf("second request from same direct peer: expected 429, got %d", second.Code)
+	}
+}
+
+func TestRateLimiter_MiddlewareIgnoresUntrustedForwardedFor(t *testing.T) {
 	rl := NewRateLimiter(1, time.Minute)
+	defer rl.Stop()
 	handler := rl.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
 	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+	req.RemoteAddr = "192.0.2.10:1234"
 	req.Header.Set("X-Forwarded-For", "10.0.0.1")
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
-		t.Errorf("expected 200, got %d", w.Code)
+		t.Fatalf("expected 200, got %d", w.Code)
 	}
-
-	// Same X-Forwarded-For should be blocked
+	req.Header.Set("X-Forwarded-For", "10.0.0.2")
 	w2 := httptest.NewRecorder()
 	handler.ServeHTTP(w2, req)
 	if w2.Code != http.StatusTooManyRequests {
-		t.Errorf("expected 429, got %d", w2.Code)
+		t.Errorf("expected 429 for same direct peer, got %d", w2.Code)
+	}
+}
+
+func TestRateLimiter_MiddlewareUsesForwardedForFromTrustedProxy(t *testing.T) {
+	rl := NewRateLimiter(1, time.Minute)
+	defer rl.Stop()
+	trusted := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	handler := rl.MiddlewareWithTrustedProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}), trusted)
+
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+	req.RemoteAddr = "192.0.2.10:1234"
+	req.Header.Set("X-Forwarded-For", "198.51.100.7")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+	w2 := httptest.NewRecorder()
+	handler.ServeHTTP(w2, req)
+	if w2.Code != http.StatusTooManyRequests {
+		t.Errorf("expected 429 for same forwarded client, got %d", w2.Code)
 	}
 }
 

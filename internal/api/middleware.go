@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -179,14 +180,17 @@ func (rl *RateLimiter) Stop() {
 	rl.stopOnce.Do(func() { close(rl.done) })
 }
 
-// Middleware wraps an http.Handler with per-client rate limiting.
+// Middleware wraps an http.Handler with per-client rate limiting. Forwarded
+// headers are ignored unless the request comes from an explicitly trusted proxy.
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		clientID := r.RemoteAddr
-		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			clientID = forwarded
-		}
+	return rl.MiddlewareWithTrustedProxies(next, nil)
+}
 
+// MiddlewareWithTrustedProxies enables X-Forwarded-For only for connections
+// whose immediate peer belongs to a configured trusted proxy CIDR.
+func (rl *RateLimiter) MiddlewareWithTrustedProxies(next http.Handler, trustedProxies []netip.Prefix) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		clientID := clientIP(r, trustedProxies).String()
 		if !rl.Allow(clientID) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", rl.window.String())
@@ -194,7 +198,6 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 			_, _ = w.Write([]byte(`{"success":false,"error":"rate limit exceeded"}`))
 			return
 		}
-
 		next.ServeHTTP(w, r)
 	})
 }
