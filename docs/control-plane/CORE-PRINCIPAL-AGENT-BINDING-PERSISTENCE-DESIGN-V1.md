@@ -70,16 +70,22 @@ Append-only lifecycle evidence index, one row per committed lifecycle operation:
 
 - `event_id` UUID primary key;
 - `operation_id` UUID NOT NULL, unique for idempotent operation replay;
-- `binding_id` UUID NOT NULL;
-- `binding_revision` BIGINT NOT NULL;
+- `binding_id` UUID NOT NULL (the binding identity whose lifecycle event is being recorded);
+- `binding_revision` BIGINT NOT NULL (the resulting revision for the event's subject binding);
 - `operation_type` constrained to provision, disable, revoke, rebind/replace, or reactivate;
 - `prior_status` and `resulting_status`;
+- `prior_binding_id` UUID NULL only when no prior binding exists (initial provision);
+- `prior_binding_revision` BIGINT NULL only when no prior binding exists (initial provision);
+- `resulting_binding_id` UUID NOT NULL for every operation;
+- `resulting_binding_revision` BIGINT NOT NULL for every operation;
 - exact `canonical_binding_id`, `agent_id`, and actor/verifier/approver principal evidence references;
 - `policy_version` / operation-specific scope version;
 - `reason`, server timestamp, immutable evidence reference and digest;
 - canonical event payload or a reference to the authoritative ledger event.
 
-This relation is an index/projection of lifecycle evidence, not an alternative mutable audit log. The authoritative event must also be represented in the append-only Control Plane ledger under the same transaction. Runtime must not have UPDATE or DELETE privileges on lifecycle event rows.
+For initial provision, both prior fields MUST be NULL and the resulting pair MUST identify the newly created binding at its initial revision. For disable, revoke, and reactivate, the prior pair identifies the immediately preceding revision of the same binding and the resulting pair identifies the new revision of that binding. For rebind/replace, both prior fields are required and identify the exact old binding identity and revision; the resulting pair is required and identifies the newly created binding identity and its initial revision. A rebind MUST NOT reuse the old binding ID or revision. Partial prior pairs are invalid. Enforce these rules with database CHECK constraints and transaction-level validation; operation type alone must not be used to infer lineage from mutable current state.
+
+The relation is an index/projection of lifecycle evidence, not an alternative mutable audit log. The authoritative event must also be represented in the append-only Control Plane ledger under the same transaction. Runtime must not have UPDATE or DELETE privileges on lifecycle event rows.
 
 ### 3.3 Constraints and indexes
 
@@ -244,8 +250,10 @@ Use ephemeral PostgreSQL, independent connections, and separate processes where 
 
 1. Concurrent creation of the same active canonical principal: exactly one succeeds.
 2. Concurrent creation for the same active `agent_id` under different principals: exactly one succeeds.
-3. Rebind/replacement preserves old immutable identity and lifecycle evidence.
-4. Concurrent lifecycle revisions use row lock plus expected revision/CAS; stale writers conflict.
+3. Rebind/replacement preserves old immutable identity and lifecycle evidence; the event contains the exact prior binding ID/revision and resulting binding ID/revision, with no partial prior pair.
+4. PostgreSQL constraints reject missing resulting lineage, partial prior lineage, and invalid prior/resulting pairs; a valid rebind event resolves the old binding to the new binding identity and revision.
+5. Rebind state change, new binding row, prior-binding deactivation, lineage event, and authoritative ledger evidence commit atomically. Injected failure at each write/append boundary must roll back all effects; no half-rebind or orphan lineage event is visible.
+6. Concurrent lifecycle revisions use row lock plus expected revision/CAS; stale writers conflict.
 5. Revocation racing with authorization proves the documented commit order and linearization semantics.
 6. A decision never returns usable `ALLOW` if binding, membership, grant, policy, evidence, or commit fails.
 7. Decision evidence and ledger head/event commit atomically; rollback leaves neither a visible event nor a usable allow.
