@@ -13,6 +13,88 @@ servers:
     description: Local development server
 
 paths:
+  /api/control-plane/decision:
+    post:
+      operationId: authorizeControlPlaneDecision
+      summary: Evaluate a capability request against authoritative Core policy
+      description: |
+        Contract-only definition for Core Authorization API v1. Core MUST validate the JWT signature and registered claims,
+        including exact configured issuer and audience, before extracting identity. A trusted token-profile configuration
+        supplies token_profile_id and principal_kind; it MUST NOT infer principal_kind from client_id presence. The canonical
+        binding tuple is (issuer, audience, token_profile_id, principal_kind, subject_id, client_id), where subject_id is the
+        validated JWT sub and client_id is the separately validated client_id claim when present. Preserve both values;
+        never substitute one for the other. If client_id is absent, retain an explicit absent value and apply the token
+        profile's configured binding rule. Resolve the tuple through an explicit, enabled, unambiguous persisted
+        principal-to-agent binding. Caller-supplied agent_id is a consistency hint only.
+        Caller-supplied policy, grant, trusted authorization context, approval status, and timestamp are not authority.
+        The endpoint requires naeos:control-plane:decision:write. This is a contract-only definition and does not assert
+        that the currently deployed handler conforms or authorize endpoint activation.
+      tags: [Control Plane Authorization]
+      security:
+        - serviceBearer: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: |
+            Stable caller-generated key scoped to the verified canonical principal and this operation. The server retains
+            the idempotency record for the configured retention interval published by the deployment profile. During that
+            interval, the same key with the same canonical request (including request_id) replays the original terminal
+            response and evidence references; a different canonical request or request_id returns 409. A duplicate while
+            the original request is still in progress returns 409 with an idempotency_in_progress error and Retry-After
+            when available. After expiry, the key may be treated as new. The retention interval must be fixed and documented
+            by the implementation profile; it must not be silently changed for an active record.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ControlPlaneDecisionRequest"
+      responses:
+        "200":
+          description: ALLOW decision. The response is consumable only with the durably committed evidence reference and digest required by this schema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ControlPlaneDecisionAllowResponse"
+        "202":
+          description: REQUIRE_APPROVAL. No execution authorization is granted; approval must be completed and re-evaluated by Core.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ControlPlaneDecisionRequireApprovalResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Policy DENY, or authentication succeeded but the required decision-write scope is absent / access is forbidden before evaluation.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ControlPlaneDecisionDenyResponse"
+                  - $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Idempotency key conflict or a duplicate request is still in progress. Same-key/same-request completed replays return the original response.
+          headers:
+            Retry-After:
+              description: Suggested delay before retrying an in-progress idempotent request, when supplied.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: INDETERMINATE decision or an unavailable authoritative dependency. No ALLOW may be inferred or consumed.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ControlPlaneDecisionIndeterminateResponse"
+                  - $ref: "#/components/schemas/ErrorResponse"
   /api/control-plane/executions/{executionID}/reconcile:
     post:
       operationId: reconcileExecutionOutcome
@@ -722,6 +804,137 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    ControlPlaneDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [request_id, capability, target]
+      description: |
+        Conditional binding requirements are determined by the effective capability definition and authoritative policy
+        resolved by Core, never by caller-supplied context. If the effective action is artifact-bound, artifact_digest is
+        mandatory and must match the exact artifact authorized. If policy requires approval, approval_ref is mandatory
+        and is only an untrusted lookup reference; Core must resolve it against current persisted approval state.
+      x-conditional-binding-rules:
+        artifact_digest:
+          required_when: effective_capability_is_artifact_bound
+          authority: authoritative_capability_definition_and_policy
+        approval_ref:
+          required_when: effective_policy_requires_approval
+          authority: authoritative_policy
+      properties:
+        request_id:
+          type: string
+          minLength: 1
+          description: Correlation identifier; it must match for same-key idempotent replay and is not an idempotency guarantee by itself.
+        agent_id:
+          type: string
+          minLength: 1
+          description: Optional consistency hint only. Core derives the effective agent from the verified principal binding.
+        capability:
+          type: string
+          minLength: 1
+          description: Capability/action being requested for evaluation; effective binding requirements come from the authoritative capability definition and policy.
+        target:
+          type: object
+          additionalProperties: false
+          required: [resource_type, resource_id]
+          properties:
+            resource_type:
+              type: string
+              minLength: 1
+            resource_id:
+              type: string
+              minLength: 1
+        artifact_digest:
+          type: string
+          pattern: '^(sha256:)?[a-fA-F0-9]{64}$'
+          description: Required by Core when the effective capability is artifact-bound; optional only for actions whose authoritative definition is not artifact-bound.
+        context:
+          type: object
+          additionalProperties: true
+          description: Untrusted request facts for policy evaluation; never treated as authoritative identity, grant, policy, membership, approval state, or time.
+        approval_ref:
+          type: string
+          minLength: 1
+          description: Caller-presented untrusted lookup reference, required when authoritative policy requires approval. It is not itself an approval decision or authority; Core resolves and validates current persisted state against principal, action, resource, artifact/context, expiry, revocation, and replay rules.
+
+    ControlPlaneDecisionCommonResponse:
+      type: object
+      description: Common fields shared by status-specific decision responses; status-specific schemas define their additional fields.
+      required: [request_id, decision_id, status, reason_code]
+      properties:
+        request_id:
+          type: string
+        decision_id:
+          type: string
+        status:
+          type: string
+        reason_code:
+          type: string
+          minLength: 1
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+        resolved_agent_id:
+          type: string
+          description: Agent identity resolved by Core from the verified principal binding, never copied from caller authority.
+        message:
+          type: string
+
+    ControlPlaneDecisionAllowResponse:
+      allOf:
+        - $ref: "#/components/schemas/ControlPlaneDecisionCommonResponse"
+        - type: object
+          required: [status, evidence_ref, evidence_digest]
+          properties:
+            status:
+              type: string
+              enum: [ALLOW]
+            evidence_ref:
+              type: string
+              minLength: 1
+              description: Reference to authorization evidence already durably committed and retrievable before this response is returned.
+            evidence_digest:
+              type: string
+              pattern: '^(sha256:)?[a-fA-F0-9]{64}$'
+              description: Digest of the durably committed authorization evidence. ALLOW is not consumable without both evidence fields.
+
+    ControlPlaneDecisionDenyResponse:
+      allOf:
+        - $ref: "#/components/schemas/ControlPlaneDecisionCommonResponse"
+        - type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [DENY]
+
+    ControlPlaneDecisionRequireApprovalResponse:
+      allOf:
+        - $ref: "#/components/schemas/ControlPlaneDecisionCommonResponse"
+        - type: object
+          required: [status, needs_approval]
+          properties:
+            status:
+              type: string
+              enum: [REQUIRE_APPROVAL]
+            needs_approval:
+              type: boolean
+              enum: [true]
+            pending_approval_ref:
+              type: string
+              minLength: 1
+              description: Optional Core-issued reference to a pending approval workflow; it is not an approval grant. It is distinct from the caller's approval_ref lookup value and must be resolved against current persisted state, expiry, revocation, and replay rules before a later decision can ALLOW.
+
+    ControlPlaneDecisionIndeterminateResponse:
+      allOf:
+        - $ref: "#/components/schemas/ControlPlaneDecisionCommonResponse"
+        - type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [INDETERMINATE]
     HealthResponse:
       type: object
       properties:

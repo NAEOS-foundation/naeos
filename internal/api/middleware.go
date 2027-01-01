@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -20,26 +21,53 @@ type RateLimiter struct {
 	window     time.Duration
 	maxClients int
 	done       chan struct{}
+	stopOnce   sync.Once
+	now        func() time.Time
 }
 
 type clientRecord struct {
-	tokens   int
-	lastSeen time.Time
+	tokens     float64
+	lastRefill time.Time
+	lastSeen   time.Time
 }
 
 const defaultMaxClients = 10000
 
-// NewRateLimiter creates a rate limiter with the given requests per window.
+// NewRateLimiter creates a token bucket with the given capacity and refill period.
+// Invalid limits are normalized to a one-request, one-second bucket so the
+// limiter remains usable and its cleanup ticker always receives a positive period.
 func NewRateLimiter(requestsPerWindow int, window time.Duration) *RateLimiter {
+	if requestsPerWindow <= 0 {
+		requestsPerWindow = 1
+	}
+	if window <= 0 {
+		window = time.Second
+	}
 	rl := &RateLimiter{
 		clients:    make(map[string]*clientRecord),
 		rate:       requestsPerWindow,
 		window:     window,
 		maxClients: defaultMaxClients,
 		done:       make(chan struct{}),
+		now:        time.Now,
 	}
 	go rl.cleanup()
 	return rl
+}
+
+// refill updates a client's token balance using elapsed time since its last
+// refill. Fractional tokens are retained so frequent requests cannot starve
+// replenishment when no single inter-request interval spans a whole window.
+func (rl *RateLimiter) refill(record *clientRecord, now time.Time) {
+	elapsed := now.Sub(record.lastRefill)
+	if elapsed <= 0 {
+		return
+	}
+	record.tokens += float64(elapsed) * float64(rl.rate) / float64(rl.window)
+	if record.tokens > float64(rl.rate) {
+		record.tokens = float64(rl.rate)
+	}
+	record.lastRefill = now
 }
 
 // Allow reports whether the given client has remaining rate limit tokens.
@@ -47,35 +75,26 @@ func (rl *RateLimiter) Allow(clientID string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	now := time.Now()
+	now := rl.now()
 	record, exists := rl.clients[clientID]
 	if !exists {
 		if len(rl.clients) >= rl.maxClients {
 			return false
 		}
 		rl.clients[clientID] = &clientRecord{
-			tokens:   rl.rate - 1,
-			lastSeen: now,
+			tokens:     float64(rl.rate - 1),
+			lastRefill: now,
+			lastSeen:   now,
 		}
 		return true
 	}
 
-	elapsed := now.Sub(record.lastSeen)
-	refills := int(elapsed/rl.window) * rl.rate
-	if refills > 0 {
-		record.tokens += refills
-		if record.tokens > rl.rate {
-			record.tokens = rl.rate
-		}
-		record.lastSeen = now
-	}
-
-	if record.tokens <= 0 {
+	rl.refill(record, now)
+	record.lastSeen = now
+	if record.tokens < 1 {
 		return false
 	}
-
 	record.tokens--
-	record.lastSeen = now
 	return true
 }
 
@@ -91,19 +110,19 @@ func (rl *RateLimiter) Remaining(clientID string) int {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	now := time.Now()
 	record, exists := rl.clients[clientID]
 	if !exists {
 		return rl.rate
 	}
-
-	elapsed := now.Sub(record.lastSeen)
-	refills := int(elapsed/rl.window) * rl.rate
-	tokens := record.tokens + refills
-	if tokens > rl.rate {
-		tokens = rl.rate
+	tokens := record.tokens
+	elapsed := rl.now().Sub(record.lastRefill)
+	if elapsed > 0 {
+		tokens += float64(elapsed) * float64(rl.rate) / float64(rl.window)
 	}
-	return tokens
+	if tokens > float64(rl.rate) {
+		tokens = float64(rl.rate)
+	}
+	return int(tokens)
 }
 
 // ResetTime returns the timestamp when the rate limit window resets for the given client.
@@ -113,9 +132,19 @@ func (rl *RateLimiter) ResetTime(clientID string) time.Time {
 
 	record, exists := rl.clients[clientID]
 	if !exists {
-		return time.Now()
+		return rl.now()
 	}
-	return record.lastSeen.Add(rl.window)
+	now := rl.now()
+	tokens := record.tokens
+	elapsed := now.Sub(record.lastRefill)
+	if elapsed > 0 {
+		tokens += float64(elapsed) * float64(rl.rate) / float64(rl.window)
+	}
+	if tokens >= 1 {
+		return now
+	}
+	wait := time.Duration((1 - tokens) * float64(rl.window) / float64(rl.rate))
+	return now.Add(wait)
 }
 
 // Reset clears all client records from the rate limiter.
@@ -148,17 +177,20 @@ func (rl *RateLimiter) cleanup() {
 
 // Stop signals the cleanup goroutine to stop.
 func (rl *RateLimiter) Stop() {
-	close(rl.done)
+	rl.stopOnce.Do(func() { close(rl.done) })
 }
 
-// Middleware wraps an http.Handler with per-client rate limiting.
+// Middleware wraps an http.Handler with per-client rate limiting. Forwarded
+// headers are ignored unless the request comes from an explicitly trusted proxy.
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		clientID := r.RemoteAddr
-		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			clientID = forwarded
-		}
+	return rl.MiddlewareWithTrustedProxies(next, nil)
+}
 
+// MiddlewareWithTrustedProxies enables X-Forwarded-For only for connections
+// whose immediate peer belongs to a configured trusted proxy CIDR.
+func (rl *RateLimiter) MiddlewareWithTrustedProxies(next http.Handler, trustedProxies []netip.Prefix) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		clientID := clientIP(r, trustedProxies).String()
 		if !rl.Allow(clientID) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", rl.window.String())
@@ -166,7 +198,6 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 			_, _ = w.Write([]byte(`{"success":false,"error":"rate limit exceeded"}`))
 			return
 		}
-
 		next.ServeHTTP(w, r)
 	})
 }
