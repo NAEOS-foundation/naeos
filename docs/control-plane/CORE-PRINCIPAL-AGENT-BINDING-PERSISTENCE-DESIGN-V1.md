@@ -1,6 +1,6 @@
 # Core Principal-to-Agent Binding — Persistence and Transaction Design v1
 
-**Status:** PROPOSED DESIGN — NOT RATIFIED; NO IMPLEMENTATION OR DATABASE CHANGE AUTHORIZED  
+**Status:** RATIFIED DESIGN BASELINE (2027-01-02) — IMPLEMENTATION AND DATABASE CHANGES NOT AUTHORIZED  
 **Scope:** Exact persistence model, repository/unit-of-work boundary, database privileges, migration strategy, rollback, and verification plan for the already-ratified principal-to-agent binding contract.  
 **Depends on:** `docs/control-plane/CORE-PRINCIPAL-AGENT-BINDING-CONTRACT-V1.md`; Core Authorization API v1 ratification; WP2 persistence baseline; production Control Plane persistence ADR.  
 **Target:** `NAEOS-foundation/naeos`
@@ -22,6 +22,17 @@ The ratified invariants remain controlling:
 - Operations independently controls runtime admission.
 
 Where this proposal conflicts with a ratified contract, the ratified contract wins. Any semantic change requires a new owner decision.
+
+### 1.1 Owner ratification — 2027-01-02
+
+The owner ratifies this document as the Gate B persistence and transaction **design baseline**, including the security boundaries, binding/lifecycle evidence model, transaction-aware authorization unit-of-work requirement, least-privilege direction, rollout safeguards, and verification requirements described here.
+
+This ratification is deliberately limited:
+
+- It does **not** resolve or ratify the nine open decisions in Section 10. Those decisions remain explicit design blockers and must be resolved with recorded owner decisions before implementation planning is finalized.
+- It does **not** authorize code implementation, SQL/DDL/DML, database inspection or access, migrations, role/grant changes, provisioning, legacy mapping/backfill, credentials, route activation, staging/production access, deployment, or cutover.
+- It does **not** authorize merging this draft PR as an implementation change. Any subsequent implementation requires a separately bounded authorization and implementation PR after the Section 10 blockers are resolved.
+
 
 ## 2. Repository findings that shape the design
 
@@ -298,4 +309,4 @@ This proposal is ready for owner/security/schema review only. It is not an autho
 - change runtime behavior, activate routes, deploy, or cut over;
 - change Agent Platform, Operations, or Intelligence repositories.
 
-**Proposed disposition:** Review this design as a separate Gate B persistence/transaction proposal. After explicit owner ratification of the open decisions and independent review, prepare a separately bounded implementation authorization and implementation PR.
+**Ratified disposition:** This document is the owner-ratified Gate B design baseline. The nine decisions in Section 10 remain unresolved blockers. After each is resolved and recorded, and after any required follow-up review, prepare a separately bounded implementation authorization and implementation PR.
