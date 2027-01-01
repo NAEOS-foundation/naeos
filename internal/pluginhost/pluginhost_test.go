@@ -1100,7 +1100,6 @@ func TestInstallWASMWaitsForInFlightPluginExecution(t *testing.T) {
 	}
 }
 
-
 // blockingInitializePlugin verifies that Initialize and Execute callbacks for
 // one plugin cannot overlap.
 type blockingInitializePlugin struct {
@@ -1167,7 +1166,6 @@ func TestInitializeAllSerializesWithExecute(t *testing.T) {
 		t.Fatal("expected Execute callback after initialization completed")
 	}
 }
-
 
 // completionTrackingPlugin exposes when a timed-out worker actually returns.
 type completionTrackingPlugin struct {
