@@ -157,14 +157,15 @@ The transaction implementation must:
 
 1. Begin a bounded PostgreSQL transaction at **SERIALIZABLE** isolation.
 2. Acquire locks in this deterministic order: (a) principal-agent binding, (b) membership authority, (c) grant, (d) active policy/version, (e) approval/idempotency record, and (f) ledger head. Any additional lock must be documented and must not invert this order.
-3. Recheck exact canonical tuple, canonical ID integrity, binding status, effective interval, evidence digest, and binding revision.
-4. Resolve membership under the ratified membership contract, including the 60-second snapshot maximum age. For an authority whose membership rows share this PostgreSQL transaction, lock and validate the authoritative membership row in the same transaction. For an external authority, acquire the linearizable decision-fence reservation described in Section 4.2.1 **before** opening the PostgreSQL transaction; inside the transaction validate the signed reservation and persist its authority revision and fencing generation in decision evidence. A snapshot alone is insufficient.
-5. Resolve grant and active policy/version from authoritative persisted state; do not accept caller-supplied authority.
-6. Evaluate policy using a pure in-transaction decision function. No network call, adapter dispatch, or runtime execution occurs while the transaction is open.
-7. Append immutable decision evidence through a transaction-bound ledger writer using the same database transaction/connection.
-8. Commit. Only after confirmed commit may the handler return a usable `ALLOW` and its evidence reference/digest.
-9. On serialization failure, deadlock, or expected-version conflict, retry from authoritative reads within a bounded retry budget; on exhaustion return `INDETERMINATE`. Never reuse an earlier candidate `ALLOW`.
-10. If commit outcome is unknown, return `INDETERMINATE`; reconcile by stable operation/idempotency identity and never issue a fresh allow on guesswork.
+3. Recheck the exact canonical tuple, canonical ID integrity, binding status, effective interval, evidence digest, and binding revision. Derive the repository-resolved `agent_id` exclusively from this authoritative binding.
+4. Validate every supplied caller `agent_id` hint (request-level and action-level) as an exact match against the repository-resolved `agent_id`. A mismatch MUST abort the unit of work and return 403 **before** grant/policy evaluation, approval consumption, decision-evidence construction, or ledger append. Omitted hints are allowed and never become an identity source. This check is part of the transaction-aware unit of work; the handler MUST NOT defer it until after `EvaluateAndCommit` returns.
+5. Resolve membership under the ratified membership contract, including the 60-second snapshot maximum age. For an authority whose membership rows share this PostgreSQL transaction, lock and validate the authoritative membership row in the same transaction. For an external authority, acquire the linearizable decision-fence reservation described in Section 4.2.1 **before** opening the PostgreSQL transaction; inside the transaction validate the signed reservation and persist its authority revision and fencing generation in decision evidence. A snapshot alone is insufficient.
+6. Resolve grant and active policy/version from authoritative persisted state; do not accept caller-supplied authority.
+7. Evaluate policy using a pure in-transaction decision function. No network call, adapter dispatch, or runtime execution occurs while the transaction is open.
+8. Append immutable decision evidence through a transaction-bound ledger writer using the same database transaction/connection.
+9. Commit. Only after confirmed commit may the handler return a usable `ALLOW` and its evidence reference/digest.
+10. On serialization failure, deadlock, or expected-version conflict, retry from authoritative reads within a bounded retry budget; on exhaustion return `INDETERMINATE`. Never reuse an earlier candidate `ALLOW`.
+11. If commit outcome is unknown, return `INDETERMINATE`; reconcile by stable operation/idempotency identity and never issue a fresh allow on guesswork.
 
 The existing pool-level ledger append API is not sufficient to establish this atomic boundary by itself. The implementation must expose a transaction-scoped append operation or a database function invoked inside the same transaction. The function must append the event and advance the ledger head atomically, preserving the existing hash-chain invariants.
 
@@ -210,8 +211,8 @@ The production decision handler order is:
 1. Verify bearer token signature and registered claims using the selected trusted profile.
 2. Resolve valid `api.CanonicalPrincipal`.
 3. Enforce `naeos:control-plane:decision:write`.
-4. Call the transaction-aware unit of work; resolve binding and all other authoritative state there.
-5. Treat request `agent_id` and action `agent_id` only as optional exact-match hints against the repository-resolved `agent_id`; reject mismatches with 403.
+4. Pass any request-level and action-level `agent_id` values to the transaction-aware unit of work strictly as untrusted optional hints; do not use them to resolve identity or populate trusted fields.
+5. Inside the unit of work, resolve and lock the authoritative binding, derive its `agent_id`, and reject every supplied hint that is not an exact match with 403 **before** policy evaluation or any durable decision/evidence side effect. A mismatch must not persist an `ALLOW`, consume approval, or append decision evidence.
 6. Populate internal agent fields only from the resolved binding. Never use `principal.BindingID()` as `agent_id`.
 7. Discard caller-supplied grant, policy, and trusted authorization context.
 8. Return `ALLOW` only after the decision evidence transaction commits; repository, evidence, or commit uncertainty returns `INDETERMINATE` / unavailable.
@@ -276,6 +277,7 @@ Rollback is application-code rollback with an additive schema retained; it is no
 - Missing binding never falls back to subject, caller agent ID, email, or legacy IDs.
 - Typed not-found/disabled/revoked/expired/not-effective/conflict/integrity/unavailable outcomes map to the correct fail-closed API semantics.
 - Caller-supplied agent hints are optional; matching hints do not bypass lookup and mismatches are forbidden.
+- Every supplied request-level or action-level `agent_id` hint is checked against the authoritative binding-resolved `agent_id` inside the decision unit of work, before policy evaluation, approval consumption, decision-evidence construction, or ledger append. A mismatch returns 403 and aborts without a persisted `ALLOW` or decision-evidence append. The handler must never validate the hint after `EvaluateAndCommit` has completed.
 - No ordinary agent path can acquire `sys_admin`.
 
 ### PostgreSQL integration and concurrency tests
@@ -289,7 +291,8 @@ Use ephemeral PostgreSQL, independent connections, and separate processes where 
 5. Rebind state change, new binding row, prior-binding deactivation, lineage event, and authoritative ledger evidence commit atomically. Injected failure at each write/append boundary must roll back all effects; no half-rebind or orphan lineage event is visible.
 6. Concurrent lifecycle revisions use row lock plus expected revision/CAS; stale writers conflict.
 5. Revocation racing with authorization proves the documented commit order and linearization semantics.
-6. A decision never returns usable `ALLOW` if binding, membership, grant, policy, evidence, or commit fails.
+6. For each caller-supplied agent hint (request-level and action-level), exact matches proceed using only the repository-resolved identity; mismatches return 403 before policy evaluation and leave no persisted `ALLOW`, approval consumption, decision evidence, or ledger append. Test both hints independently and together, including a mismatched hint paired with an otherwise-ALLOW policy input.
+7. A decision never returns usable `ALLOW` if binding, membership, grant, policy, evidence, or commit fails.
 7. Decision evidence and ledger head/event commit atomically; rollback leaves neither a visible event nor a usable allow.
 8. Hash-chain verification succeeds after concurrent appends and restart; no fork, gap, or duplicate event identity.
 9. Evidence reference must identify the exact immutable revision; digest mismatch, missing object, unsupported schema, malformed canonical JSON, or revision mismatch yields integrity failure / `INDETERMINATE`.
