@@ -358,7 +358,7 @@ func TestRuntimeExecPersistsActionToSession(t *testing.T) {
 		t.Fatal("expected session to exist after create")
 	}
 
-	err := run([]string{"runtime", "exec", "--tool", "shell", "--action", "run", "--resource", "scripts/deploy.sh", "--environment", "production", "--actor", "ci-bot", "--session-id", session.ID, "--store-path", storePath})
+	err := run([]string{"runtime", "exec", "--tool", "shell", "--action", "run", "--resource", "scripts/deploy.sh", "--environment", "production", "--actor", "ci-bot", "--invocation-id", "runtime-invocation", "--session-id", session.ID, "--store-path", storePath})
 	var exitErr *ExitCodeError
 	if !errors.As(err, &exitErr) || exitErr.Code != ExitCodePolicyDeny {
 		t.Fatalf("expected explicit policy-deny exit code %d, got %v", ExitCodePolicyDeny, err)

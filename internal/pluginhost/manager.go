@@ -33,10 +33,11 @@ type Manager struct {
 
 // PluginConfig is the persisted plugin configuration.
 type PluginConfig struct {
-	Plugins          []PluginInfo        `json:"plugins"`
-	Sandbox          SandboxConfig       `json:"sandbox,omitempty"`
-	CapabilityGrants map[string][]string `json:"capability_grants,omitempty"`
-	Lazy             bool                `json:"lazy,omitempty"`
+	Plugins            []PluginInfo        `json:"plugins"`
+	Sandbox            SandboxConfig       `json:"sandbox,omitempty"`
+	CapabilityGrants   map[string][]string `json:"capability_grants,omitempty"`
+	AllowNativePlugins bool                `json:"allow_native_plugins,omitempty"`
+	Lazy               bool                `json:"lazy,omitempty"`
 }
 
 // NewManager creates a new PluginManager for the given directory.
@@ -98,6 +99,17 @@ func (m *Manager) SaveConfig() error {
 	return os.WriteFile(m.configPath(), data, 0o600)
 }
 
+func isNativePluginPath(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".so")
+}
+
+func (m *Manager) SetAllowNativePlugins(allow bool) error {
+	m.mu.Lock()
+	m.config.AllowNativePlugins = allow
+	m.mu.Unlock()
+	return m.SaveConfig()
+}
+
 // EventBus returns the plugin event bus for subscribing to pipeline events.
 func (m *Manager) EventBus() *EventBus {
 	return m.events
@@ -124,8 +136,13 @@ func (m *Manager) GetInfo(name string) (*PluginInfo, bool) {
 	defer m.mu.RUnlock()
 	for i := range m.config.Plugins {
 		if m.config.Plugins[i].Name == name {
-			return &m.config.Plugins[i], true
+			info := m.config.Plugins[i]
+			return &info, true
 		}
+	}
+	if info, ok := m.info[name]; ok && info != nil {
+		copy := *info
+		return &copy, true
 	}
 	return nil, false
 }
@@ -136,6 +153,12 @@ func (m *Manager) GetInfo(name string) (*PluginInfo, bool) {
 func (m *Manager) Install(path string) (*PluginInfo, error) {
 	if wasm.IsWASMPath(path) {
 		return m.installWASM(path)
+	}
+	m.mu.RLock()
+	allowNative := m.config.AllowNativePlugins
+	m.mu.RUnlock()
+	if isNativePluginPath(path) && !allowNative {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
 	}
 
 	goPlugin, err := goplugin.Open(path)
@@ -282,6 +305,7 @@ func (m *Manager) Register(p Plugin) error {
 	m.info[name] = &PluginInfo{
 		Name:    name,
 		Version: p.Version(),
+		Enabled: true,
 		State:   StateCreated,
 	}
 	return nil
@@ -313,6 +337,13 @@ func (m *Manager) LoadAll(ctx *PluginContext) error {
 	var errs []string
 	for _, pInfo := range pluginsCopy {
 		if !pInfo.Enabled || pInfo.Path == "" {
+			continue
+		}
+		m.mu.RLock()
+		allowNative := m.config.AllowNativePlugins
+		m.mu.RUnlock()
+		if isNativePluginPath(pInfo.Path) && !allowNative {
+			errs = append(errs, fmt.Sprintf("plugin %q: native plugin loading is disabled; set allow_native_plugins explicitly for trusted in-process code", pInfo.Name))
 			continue
 		}
 		if err := m.sandbox.ValidatePath(pInfo.Path); err != nil {
@@ -354,7 +385,8 @@ func (m *Manager) loadPlugin(path string) (Plugin, error) {
 	if wasm.IsWASMPath(path) {
 		return m.loadWASMPlugin(path)
 	}
-
+	// All callers must enforce AllowNativePlugins before reaching this helper.
+	// Do not acquire m.mu here: lazyLoad calls loadPlugin while holding the lock.
 	goPlugin, err := goplugin.Open(path)
 	if err != nil {
 		return nil, err
@@ -466,6 +498,24 @@ func (m *Manager) AuthorizeCapability(name, action string, required []string) er
 // If lazy loading is enabled and the plugin hasn't been loaded yet,
 // it loads and initializes the plugin first.
 func (m *Manager) Execute(ctx context.Context, name, action string, params map[string]any) (any, error) {
+	// Resolve and authorize the host-defined action before lazy loading. Loading
+	// can execute plugin initialization code, so an undeclared or ungranted
+	// action must not trigger plugin code as a side effect.
+	info, ok := m.GetInfo(name)
+	if !ok {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, "plugin action has no host-defined authorization metadata")
+	}
+	if !info.Enabled {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q is disabled by host configuration", name))
+	}
+	required, declared := info.ActionCapabilities[action]
+	if !declared {
+		return nil, naeoserr.New(naeoserr.ErrPermDenied, fmt.Sprintf("plugin %q action %q is not declared by host policy", name, action))
+	}
+	if err := m.AuthorizeCapability(name, action, required); err != nil {
+		return nil, err
+	}
+
 	p, ok := m.Get(name)
 	if !ok {
 		if m.config.Lazy {
@@ -483,11 +533,6 @@ func (m *Manager) Execute(ctx context.Context, name, action string, params map[s
 	}
 	if err := m.sandbox.CheckRateLimit(name); err != nil {
 		return nil, err
-	}
-	if info, ok := m.GetInfo(name); ok {
-		if err := m.AuthorizeCapability(name, action, info.ActionCapabilities[action]); err != nil {
-			return nil, err
-		}
 	}
 
 	m.mu.Lock()
@@ -523,6 +568,9 @@ func (m *Manager) lazyLoad(name string, ctx *PluginContext) error {
 			pInfo := &m.config.Plugins[i]
 			if !pInfo.Enabled || pInfo.Path == "" {
 				return naeoserr.Wrap(naeoserr.ErrPlugin, fmt.Sprintf("plugin %q is disabled or has no path", name), nil)
+			}
+			if isNativePluginPath(pInfo.Path) && !m.config.AllowNativePlugins {
+				return naeoserr.New(naeoserr.ErrPermDenied, "native plugins execute in-process and require explicit allow_native_plugins host configuration")
 			}
 			if err := m.sandbox.ValidatePath(pInfo.Path); err != nil {
 				return naeoserr.Wrapf(err, naeoserr.ErrPlugin, "sandbox validation failed for plugin %q", name)

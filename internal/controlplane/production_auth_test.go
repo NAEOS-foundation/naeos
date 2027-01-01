@@ -73,8 +73,42 @@ func TestProductionAuthorizationRequiresBearerAndValidIdentity(t *testing.T) {
 	}
 }
 
+func TestProductionAuthorizationRequiresDecisionWriteScope(t *testing.T) {
+	tests := []struct {
+		name   string
+		scopes []string
+		want   int
+	}{
+		{name: "missing scope", want: http.StatusForbidden},
+		{name: "wrong scope", scopes: []string{"naeos:control-plane:runs:read"}, want: http.StatusForbidden},
+		{name: "substring is not a scope", scopes: []string{"naeos:control-plane:decision:write-extra"}, want: http.StatusForbidden},
+		{name: "exact scope token", scopes: []string{"openid", "profile", "naeos:control-plane:decision:write"}, want: http.StatusOK},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			runtime, request := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, test.scopes...), nil)
+			response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", request)
+			if response.Code != test.want {
+				t.Fatalf("status = %d; want %d; body=%s", response.Code, test.want, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestProductionAuthorizationRejectsMissingScopeBeforeReadingBody(t *testing.T) {
+	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, "naeos:control-plane:runs:read"), nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/control-plane/decision", strings.NewReader("{not-json"))
+	request.Header.Set("Authorization", "Bearer valid")
+	response := httptest.NewRecorder()
+	runtime.ProductionHandler().ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d; want 403 before JSON parsing; body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestProductionAuthorizationRequiresPrincipalBinding(t *testing.T) {
 	reqBody := AuthorizeRequest{AgentID: "agent-gateway", Action: Action{AgentID: "agent-gateway", Capability: "artifact.read"}}
+	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	runtime, _ := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
 	if got := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", reqBody).Code; got != http.StatusForbidden {
 		t.Fatalf("agent mismatch status = %d; want 403", got)
@@ -82,6 +116,7 @@ func TestProductionAuthorizationRequiresPrincipalBinding(t *testing.T) {
 }
 
 func TestProductionAuthorizationUsesVerifiedPrincipalAndRepositoryGateway(t *testing.T) {
+	principal := newProductionTestPrincipal(t, decisionWriteScope)
 	principal := newProductionTestPrincipal(t)
 	runtime, req := productionAuthorizationHandlerFixture(t, principal, nil)
 	// Caller-supplied grant/policy values are explicitly not authoritative.
@@ -128,6 +163,8 @@ func TestProductionHandlerDoesNotExposeDemoRoutes(t *testing.T) {
 }
 
 func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
+
 	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
 	req.Timestamp = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
@@ -149,6 +186,7 @@ func TestProductionAuthorizationUsesServerControlledTimestamp(t *testing.T) {
 }
 
 func TestProductionAuthorizationCapabilityDeniedByCanonicalGrant(t *testing.T) {
+	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t, decisionWriteScope), nil)
 	runtime, req := productionAuthorizationHandlerFixture(t, newProductionTestPrincipal(t), nil)
 	req.Action.Capability = "admin"
 	response := sendProductionAuthorizationRequest(runtime.ProductionHandler(), "valid", req)

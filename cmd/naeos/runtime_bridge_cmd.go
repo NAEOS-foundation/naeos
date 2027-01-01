@@ -254,7 +254,7 @@ func newRuntimeBridgeCommand() *cobra.Command {
 			}
 
 			cp := control.New(reg)
-			replayStore, closeReplayStore, err := loadReplayStore(replayDB)
+			replayStore, closeReplayStore, err := loadCLIReplayStore(replayDB)
 			if err != nil {
 				return err
 			}
@@ -377,7 +377,7 @@ func newRuntimeBridgeCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&root, "filesystem-root", "", "filesystem sandbox root for governed writes")
-	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for durable replay protection")
+	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for shared durable replay; defaults to local SQLite")
 	cmd.Flags().StringVar(&evidenceFile, "evidence-file", "", "append canonical runtime evidence JSONL to this file")
 	cmd.Flags().StringVar(&evidenceSigningKey, "evidence-signing-key", "", "Ed25519 private key file for authenticated runtime evidence")
 	cmd.Flags().StringVar(&evidenceIssuer, "evidence-issuer", "", "trusted issuer identity embedded in runtime evidence signatures")

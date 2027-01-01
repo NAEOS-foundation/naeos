@@ -16,7 +16,10 @@ import (
 	"github.com/NAEOS-foundation/naeos/internal/identity"
 )
 
-const maxAuthorizationRequestBytes = 1 << 20
+const (
+	maxAuthorizationRequestBytes = 1 << 20
+	decisionWriteScope           = "naeos:control-plane:decision:write"
+)
 
 // ProductionIdentityConfig selects one exact profile from the embedded,
 // version-controlled trust registry. It cannot override trust anchors.
@@ -72,9 +75,6 @@ func (r *ProductionRuntime) ProductionHandler() http.Handler {
 	mux.Handle("GET /api/control-plane/overview", r.readAuthorizationHandler(http.HandlerFunc(r.overviewHandler)))
 	mux.Handle("GET /api/control-plane/decisions", r.readAuthorizationHandler(http.HandlerFunc(r.decisionsHandler)))
 	mux.Handle("POST /api/control-plane/decision", r.authorizationHandler())
-	// The reconciliation route remains deliberately unmounted until F-09
-	// canonical identity, persisted entitlement, and durable pre-audit controls
-	// are fully implemented and separately approved.
 	return mux
 }
 
@@ -120,6 +120,10 @@ func (r *ProductionRuntime) authorizationHandler() http.Handler {
 		principal, err := r.identity.ValidateAndResolvePrincipal(req.Context(), token)
 		if err != nil || !principal.Valid() || principal.BindingID() == "" {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid bearer token"})
+			return
+		}
+		if !principal.HasScope(decisionWriteScope) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "required scope is missing"})
 			return
 		}
 		req.Body = http.MaxBytesReader(w, req.Body, maxAuthorizationRequestBytes)

@@ -32,6 +32,11 @@ type MyPlugin struct {
 }
 ```
 
+## Batas keamanan
+
+- Setiap aksi plugin harus dideklarasikan secara eksplisit oleh konfigurasi host pada `action_capabilities`; aksi yang tidak dideklarasikan ditolak sebelum kode plugin dimuat. Daftar kapabilitas kosong hanya berarti aksi tanpa kapabilitas khusus jika deklarasi aksinya tetap eksplisit.
+- Plugin native `.so` dinonaktifkan secara default. `--allow-native` adalah keputusan kepercayaan eksplisit untuk menjalankan kode di dalam proses NAEOS; ini bukan isolasi OS. Gunakan WASM untuk plugin yang tidak tepercaya.
+
 ## Tipe Plugin
 
 | Tipe | Action | Deskripsi |

@@ -325,12 +325,36 @@ func TestExecuteNotLoaded(t *testing.T) {
 	}
 }
 
+func TestExecuteDeniesLoadedPluginAfterDisable(t *testing.T) {
+	m := NewManager(tmpDir(t))
+	p := newStubPlugin("disabled-plugin")
+	if err := m.Register(p); err != nil {
+		t.Fatal(err)
+	}
+	m.config.Plugins = []PluginInfo{{
+		Name:               "disabled-plugin",
+		Enabled:            true,
+		ActionCapabilities: map[string][]string{"run": {}},
+	}}
+	if err := m.Disable("disabled-plugin"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.Execute(context.Background(), "disabled-plugin", "run", nil); err == nil {
+		t.Fatal("expected disabled loaded plugin execution to be denied")
+	}
+	if p.executed {
+		t.Fatal("disabled plugin code must not execute")
+	}
+}
+
 func TestExecuteSuccess(t *testing.T) {
 	m := NewManager(tmpDir(t))
 	p := newStubPlugin("my-plugin")
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["my-plugin"].ActionCapabilities = map[string][]string{"run": {}}
 
 	result, err := m.Execute(context.Background(), "my-plugin", "run", map[string]any{"key": "val"})
 	if err != nil {
@@ -357,6 +381,7 @@ func TestExecuteRateLimit(t *testing.T) {
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["rl"].ActionCapabilities = map[string][]string{"a": {}}
 
 	if _, err := m.Execute(context.Background(), "rl", "a", nil); err != nil {
 		t.Fatal(err)
@@ -381,6 +406,7 @@ func TestExecuteTimeout(t *testing.T) {
 	if err := m.Register(slow); err != nil {
 		t.Fatal(err)
 	}
+	m.info["slow"].ActionCapabilities = map[string][]string{"a": {}}
 
 	_, err := m.Execute(context.Background(), "slow", "a", nil)
 	if err == nil {
@@ -399,6 +425,7 @@ func TestExecuteContextCancel(t *testing.T) {
 	if err := m.Register(slow); err != nil {
 		t.Fatal(err)
 	}
+	m.info["slow"].ActionCapabilities = map[string][]string{"a": {}}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -417,6 +444,7 @@ func TestExecutePluginError(t *testing.T) {
 	if err := m.Register(fp); err != nil {
 		t.Fatal(err)
 	}
+	m.info["fail"].ActionCapabilities = map[string][]string{"a": {}}
 
 	_, err := m.Execute(context.Background(), "fail", "a", nil)
 	if err == nil {
@@ -705,6 +733,7 @@ func TestStateTrackingOnExecute(t *testing.T) {
 	if err := m.Register(p); err != nil {
 		t.Fatal(err)
 	}
+	m.info["st"].ActionCapabilities = map[string][]string{"act": {}}
 
 	m.mu.RLock()
 	info, ok := m.info["st"]
@@ -733,6 +762,7 @@ func TestStateTrackingOnError(t *testing.T) {
 	if err := m.Register(fp); err != nil {
 		t.Fatal(err)
 	}
+	m.info["fail"].ActionCapabilities = map[string][]string{"act": {}}
 
 	_, _ = m.Execute(context.Background(), "fail", "act", nil)
 

@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +38,7 @@ func TestRuntimeBridgeAuthenticatedDurableEvidenceLifecycle(t *testing.T) {
 	evidenceFile := filepath.Join(home, "evidence", "runtime.jsonl")
 	ledgerFile := filepath.Join(home, "evidence", "events.jsonl")
 	receiptFile := filepath.Join(home, "evidence", "receipt.json")
-	request := `{"request_id":"req-durable-test","invocation_id":"inv-durable-test","actor":"test","tool":"shell","action":"run","resource":"shell","payload":{"command":"must-not-run"}}` + "\n"
+	request := `{"request_id":"req-durable-test","invocation_id":"inv-durable-test","actor":"test","tool":"filesystem","action":"write","resource":"shell","payload":{"command":"must-not-run"}}` + "\n"
 
 	cmd := newRuntimeBridgeCommand()
 	cmd.SetIn(strings.NewReader(request))
@@ -54,7 +55,10 @@ func TestRuntimeBridgeAuthenticatedDurableEvidenceLifecycle(t *testing.T) {
 		"--evidence-key-id", "test-key-1",
 	})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("run authenticated durable bridge: %v", err)
+		var exitErr *ExitCodeError
+		if !errors.As(err, &exitErr) || exitErr.Code != ExitCodePolicyDeny {
+			t.Fatalf("run authenticated durable bridge: %v", err)
+		}
 	}
 
 	evidenceData, err := os.ReadFile(evidenceFile)

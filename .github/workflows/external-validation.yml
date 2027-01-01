@@ -19,6 +19,7 @@ permissions:
 # Keep validation runs independent per PR. A single global group caused a
 # newer PR's validation to cancel another PR's required validation job.
 concurrency:
+  # Keep PR validations independent; only supersede runs for the same PR/ref.
   group: external-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 

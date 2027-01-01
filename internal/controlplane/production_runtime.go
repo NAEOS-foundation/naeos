@@ -36,18 +36,19 @@ type productionLedgerReader interface {
 }
 
 type ProductionRuntime struct {
-	environment      string
-	pool             *pgxpool.Pool
-	ledgerReader     productionLedgerReader
-	sqlDB            *sql.DB
-	Policies         *PostgresPolicyRepository
-	Grants           *PostgresGrantRepository
-	Approvals        *PostgresApprovalRepository
-	Ledger           *PostgresLedger
-	identity         productionTokenValidator
-	gateway          *RepositoryDecisionGateway
-	reconciler       ExecutionReconciliationRepository
-	evidenceVerifier ExecutionEvidenceVerifier
+	environment       string
+	pool              *pgxpool.Pool
+	ledgerReader      productionLedgerReader
+	sqlDB             *sql.DB
+	Policies          *PostgresPolicyRepository
+	Grants            *PostgresGrantRepository
+	Approvals         *PostgresApprovalRepository
+	Ledger            *PostgresLedger
+	principalBindings PrincipalAgentBindingRepository
+	identity          productionTokenValidator
+	gateway           *RepositoryDecisionGateway
+	reconciler        ExecutionReconciliationRepository
+	evidenceVerifier  ExecutionEvidenceVerifier
 }
 
 // OpenProductionRuntime validates the environment-specific Supabase target and connection contract, opens bounded pools,
@@ -119,10 +120,11 @@ func OpenProductionRuntime(ctx context.Context, databaseURL, environment string)
 	return &ProductionRuntime{
 		environment: environment,
 		pool:        pool, sqlDB: sqlDB, ledgerReader: ledger,
-		Policies:  NewPostgresPolicyRepository(sqlDB),
-		Grants:    NewPostgresGrantRepository(sqlDB),
-		Approvals: NewPostgresApprovalRepository(sqlDB),
-		Ledger:    ledger,
+		Policies:          NewPostgresPolicyRepository(sqlDB),
+		Grants:            NewPostgresGrantRepository(sqlDB),
+		Approvals:         NewPostgresApprovalRepository(sqlDB),
+		Ledger:            ledger,
+		principalBindings: NewPostgresPrincipalAgentBindingRepository(sqlDB),
 	}, nil
 }
 
@@ -229,19 +231,25 @@ func verifyControlPlaneSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		to_regclass('naeos_control_plane.approvals') IS NOT NULL,
 		to_regclass('naeos_control_plane.ledger_head') IS NOT NULL,
 		to_regclass('naeos_control_plane.ledger_events') IS NOT NULL,
+		to_regclass('naeos_control_plane.principal_agent_bindings') IS NOT NULL,
+		COALESCE((SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid = to_regclass('naeos_control_plane.principal_agent_bindings')), FALSE),
+		pg_catalog.has_table_privilege(current_user, 'naeos_control_plane.principal_agent_bindings', 'SELECT'),
+		pg_catalog.has_table_privilege(current_user, 'naeos_control_plane.principal_agent_bindings', 'INSERT'),
+		pg_catalog.has_table_privilege(current_user, 'naeos_control_plane.principal_agent_bindings', 'UPDATE'),
+		pg_catalog.has_table_privilege(current_user, 'naeos_control_plane.principal_agent_bindings', 'DELETE'),
 		to_regprocedure('naeos_control_plane.append_ledger_event(jsonb,text,text)') IS NOT NULL,
 		to_regprocedure('naeos_control_plane.read_ledger_head()') IS NOT NULL,
 		to_regprocedure('naeos_control_plane.reconcile_execution(text,jsonb)') IS NOT NULL`
-	var policyVersions, activePolicies, grants, approvals, ledgerHead, ledgerEvents, appendFn, headFn, reconcileFn bool
+	var policyVersions, activePolicies, grants, approvals, ledgerHead, ledgerEvents, principalBindings, principalBindingsRLS, principalBindingsRead, principalBindingsInsert, principalBindingsUpdate, principalBindingsDelete, appendFn, headFn, reconcileFn bool
 	if pool == nil {
 		return errors.New("control plane schema compatibility check failed")
 	}
 	if err := pool.QueryRow(ctx, required).Scan(
-		&policyVersions, &activePolicies, &grants, &approvals, &ledgerHead, &ledgerEvents, &appendFn, &headFn, &reconcileFn,
+		&policyVersions, &activePolicies, &grants, &approvals, &ledgerHead, &ledgerEvents, &principalBindings, &principalBindingsRLS, &principalBindingsRead, &principalBindingsInsert, &principalBindingsUpdate, &principalBindingsDelete, &appendFn, &headFn, &reconcileFn,
 	); err != nil {
 		return errors.New("control plane schema compatibility check failed")
 	}
-	if !policyVersions || !activePolicies || !grants || !approvals || !ledgerHead || !ledgerEvents || !appendFn || !headFn || !reconcileFn {
+	if !policyVersions || !activePolicies || !grants || !approvals || !ledgerHead || !ledgerEvents || !principalBindings || !principalBindingsRLS || !principalBindingsRead || principalBindingsInsert || principalBindingsUpdate || principalBindingsDelete || !appendFn || !headFn || !reconcileFn {
 		return errors.New("control plane schema is missing required tables or functions")
 	}
 	return nil
@@ -257,7 +265,7 @@ func (r *ProductionRuntime) ProductionHealthHandler() http.Handler {
 		_, _ = w.Write([]byte(`{"status":"live"}`))
 	})
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, req *http.Request) {
-		if r == nil || r.pool == nil || r.sqlDB == nil || r.identity == nil || r.gateway == nil {
+		if r == nil || r.pool == nil || r.sqlDB == nil || r.identity == nil || r.gateway == nil || r.principalBindings == nil {
 			http.Error(w, `{"status":"not_ready"}`, http.StatusServiceUnavailable)
 			return
 		}

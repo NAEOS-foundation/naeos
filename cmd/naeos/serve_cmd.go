@@ -22,7 +22,7 @@ func newServeCommand() *cobra.Command {
 shutdown, multiple listeners, and systemd integration.
 
 Example:
-  naeos serve                          # run with defaults on :8080
+  naeos serve                          # run with defaults on 127.0.0.1:8080
   naeos serve --config server.yaml     # run from a config file
   naeos serve run --port 9443 --tls-cert cert.pem --tls-key key.pem
   naeos serve config > server.yaml     # print a starter config
@@ -204,7 +204,7 @@ func buildServeConfig(config, port, tlsCert, tlsKey, jwtSecret string, auth bool
 	}
 	cfg := serve.DefaultConfig()
 	cfg.Listeners = []serve.Listener{{
-		Addr:    ":" + port,
+		Addr:    "127.0.0.1:" + port,
 		Name:    "api",
 		API:     true,
 		TLSCert: tlsCert,

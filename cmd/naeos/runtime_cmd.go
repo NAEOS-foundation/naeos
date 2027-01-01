@@ -32,7 +32,7 @@ func newRuntimeCommand() *cobra.Command {
 }
 
 func newRuntimeExecCommand() *cobra.Command {
-	var tool, action, resource, environment, actor, contextJSON, adapterName, outputFmt, sessionID, storePath string
+	var tool, action, resource, environment, actor, contextJSON, adapterName, outputFmt, sessionID, storePath, invocationID, replayDB string
 
 	cmd := &cobra.Command{
 		Use:   "exec",
@@ -41,8 +41,10 @@ func newRuntimeExecCommand() *cobra.Command {
 
 Example:
   naeos runtime exec --tool shell --action run --resource scripts/deploy.sh \
-    --environment production --actor ci-bot
-  naeos runtime exec --tool file-edit --action write --output json`,
+    --environment production --actor ci-bot --invocation-id deploy-2026-001
+  naeos runtime exec --tool file-edit --action write --invocation-id file-edit-2026-001 --output json
+
+Replay protection uses a local durable SQLite store by default. Supply --replay-db with a configured shared database connection for multi-replica protection.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			reg, err := loadPolicies()
@@ -50,8 +52,13 @@ Example:
 				return err
 			}
 			cp := control.New(reg)
+			replayStore, closeReplayStore, err := loadCLIReplayStore(replayDB)
+			if err != nil {
+				return err
+			}
+			defer closeReplayStore()
 			sb := gateway.NewDefaultSandbox(gateway.SandboxConfig{})
-			gw := gateway.New(cp, sb, gateway.WithRequiredRevalidation(true))
+			gw := gateway.New(cp, sb, gateway.WithReplayProtection(true), gateway.WithInvocationStore(replayStore), gateway.WithRequiredRevalidation(true))
 
 			ctx := map[string]any{}
 			if contextJSON != "" {
@@ -61,12 +68,13 @@ Example:
 			}
 
 			req := gateway.ToolRequest{
-				Tool:        tool,
-				Action:      action,
-				Resource:    resource,
-				Environment: environment,
-				Actor:       actor,
-				Context:     ctx,
+				InvocationID: invocationID,
+				Tool:         tool,
+				Action:       action,
+				Resource:     resource,
+				Environment:  environment,
+				Actor:        actor,
+				Context:      ctx,
 			}
 
 			var result gateway.ExecutionResult
@@ -121,9 +129,12 @@ Example:
 	cmd.Flags().StringVar(&adapterName, "adapter", "", "agent adapter to use")
 	cmd.Flags().StringVar(&sessionID, "session-id", "", "persist the execution result into the named agent session")
 	cmd.Flags().StringVar(&storePath, "store-path", "", "path to the agent session store JSON file")
+	cmd.Flags().StringVar(&invocationID, "invocation-id", "", "unique invocation identity; replayed IDs are denied")
+	cmd.Flags().StringVar(&replayDB, "replay-db", "", "named database connection for shared durable replay; first use creates the replay table; defaults to local SQLite")
 	cmd.Flags().StringVar(&outputFmt, "output", "table", "output format: table or json")
 	_ = cmd.MarkFlagRequired("tool")
 	_ = cmd.MarkFlagRequired("action")
+	_ = cmd.MarkFlagRequired("invocation-id")
 	return cmd
 }
 
@@ -143,11 +154,12 @@ func persistSessionAction(sessionID, storePath string, result gateway.ExecutionR
 	}
 
 	params := map[string]any{
-		"tool":        result.Request.Tool,
-		"resource":    result.Request.Resource,
-		"environment": result.Request.Environment,
-		"actor":       result.Request.Actor,
-		"payload":     result.Request.Payload,
+		"tool":          result.Request.Tool,
+		"invocation_id": result.Request.InvocationID,
+		"resource":      result.Request.Resource,
+		"environment":   result.Request.Environment,
+		"actor":         result.Request.Actor,
+		"payload":       result.Request.Payload,
 	}
 	if result.Request.Action != "" {
 		params["action"] = result.Request.Action
@@ -189,7 +201,9 @@ func runtimeResultExit(result gateway.ExecutionResult) error {
 	switch {
 	case result.Decision == control.DecisionDeny:
 		return newExitCodeError(ExitCodePolicyDeny, "policy decision: DENY")
-	case result.Status == "failed":
+	case result.Status == "denied":
+		return newExitCodeError(ExitCodePolicyDeny, "execution denied: %s", result.Output)
+	case result.Status == "failed" || result.Status == "unknown":
 		return newExitCodeError(ExitCodeExecutionFailure, "governed execution failed")
 	default:
 		return nil

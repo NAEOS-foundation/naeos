@@ -5,7 +5,6 @@ package controlplane
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,27 +47,21 @@ func (r *reconciliationTestRepository) ReconcileExecution(_ context.Context, exe
 	return LedgerEvent{ID: "event-reconciled", ExecutionID: executionID, EventType: "EXECUTION_RECONCILED"}, 42, r.err
 }
 
-func TestProductionReconciliationRequiresDedicatedScope(t *testing.T) {
+func TestProductionHandlerDoesNotExposeExecutionReconciliation(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
+		identity:         reconciliationTestIdentity{principal: newProductionTestHumanPrincipal(t, "naeos:execution:reconcile")},
+
 		identity:         reconciliationTestIdentity{principal: newProductionTestHumanPrincipal(t, "naeos:read")},
 		reconciler:       repository,
 		evidenceVerifier: reconciliationTestEvidenceVerifier{ref: "evidence://verified/1"},
 	}
-	handler := runtime.reconciliationHandler()
-	request := httptest.NewRequest(http.MethodPost, "/api/control-plane/executions/exec-1/reconcile", strings.NewReader(`{"outcome":"COMMITTED","evidence_ref":"evidence://submitted/1"}`))
-	request.Header.Set("Authorization", "Bearer valid")
-	request.SetPathValue("executionID", "exec-1")
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusForbidden {
-		t.Fatalf("status=%d; want %d", response.Code, http.StatusForbidden)
-	}
-	if repository.calls != 0 {
-		t.Fatal("repository must not be called without reconciliation scope")
-	}
-}
 
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/api/control-plane/executions/exec-1/reconcile",
+		strings.NewReader(`{"outcome":"COMMITTED","evidence_ref":"evidence://submitted/1"}`),
+	)
 func TestProductionReconciliationRejectsServicePrincipal(t *testing.T) {
 	repository := &reconciliationTestRepository{}
 	runtime := &ProductionRuntime{
@@ -99,10 +92,12 @@ func TestProductionReconciliationUsesVerifiedPrincipalAndEvidence(t *testing.T) 
 	handler := runtime.reconciliationHandler()
 	request := httptest.NewRequest(http.MethodPost, "/api/control-plane/executions/exec-9/reconcile", strings.NewReader(`{"outcome":"NOT_COMMITTED","evidence_ref":"evidence://submitted/ref"}`))
 	request.Header.Set("Authorization", "Bearer valid")
-	request.SetPathValue("executionID", "exec-9")
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
 
+	runtime.ProductionHandler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("status=%d body=%s; want %d", response.Code, response.Body.String(), http.StatusNotFound)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("status=%d body=%s; want %d", response.Code, response.Body.String(), http.StatusCreated)
 	}
@@ -151,7 +146,7 @@ func TestProductionReconciliationRejectsUnknownRequestFields(t *testing.T) {
 		t.Fatalf("status=%d; want %d", response.Code, http.StatusBadRequest)
 	}
 	if repository.calls != 0 {
-		t.Fatal("repository must not be called for a request with unknown fields")
+		t.Fatalf("repository calls=%d; production router must not expose reconciliation", repository.calls)
 	}
 }
 
