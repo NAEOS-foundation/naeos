@@ -41,6 +41,8 @@ func TestPostgresPrincipalAgentBindingResolution(t *testing.T) {
 	clientID := "client-" + suffix
 	agentID := "agent-" + suffix
 	bindingID := "binding-" + suffix
+	emptyClientBindingID := bindingID + "-empty-client"
+	emptyClientAgentID := agentID + "-empty-client"
 
 	_, err = admin.ExecContext(ctx, `
 		INSERT INTO naeos_control_plane.principal_agent_bindings
@@ -51,15 +53,36 @@ func TestPostgresPrincipalAgentBindingResolution(t *testing.T) {
 		t.Fatalf("seed binding using isolated admin connection: %v", err)
 	}
 	replacementBindingID := bindingID + "-replacement"
+	_, err = admin.ExecContext(ctx, `
+		INSERT INTO naeos_control_plane.principal_agent_bindings
+			(binding_id, issuer, subject_id, client_id, agent_id, status, valid_from)
+		VALUES ($1, $2, $3, '', $4, 'active', now() - interval '1 minute')`,
+		emptyClientBindingID, issuer, subject, emptyClientAgentID)
+	if err != nil {
+		t.Fatalf("seed exact empty-client binding: %v", err)
+	}
 	defer func() {
 		_, _ = admin.ExecContext(context.Background(),
-			"DELETE FROM naeos_control_plane.principal_agent_bindings WHERE binding_id IN ($1, $2)", bindingID, replacementBindingID)
+			"DELETE FROM naeos_control_plane.principal_agent_bindings WHERE binding_id IN ($1, $2, $3)", bindingID, replacementBindingID, emptyClientBindingID)
 	}()
 
 	repository := NewPostgresPrincipalAgentBindingRepository(runtimeDB)
 	resolved, err := repository.ResolveAgent(ctx, issuer, subject, clientID)
 	if err != nil || resolved != agentID {
 		t.Fatalf("exact binding = (%q, %v); want (%q, nil)", resolved, err, agentID)
+	}
+	resolved, err = repository.ResolveAgent(ctx, issuer, subject, "")
+	if err != nil || resolved != emptyClientAgentID {
+		t.Fatalf("empty client_id binding = (%q, %v); want (%q, nil)", resolved, err, emptyClientAgentID)
+	}
+	if _, err := repository.ResolveAgent(ctx, issuer, subject, " "); !errors.Is(err, ErrRepositoryConflict) {
+		t.Fatalf("whitespace client_id error = %v; want ErrRepositoryConflict", err)
+	}
+	if _, err := repository.ResolveAgent(ctx, " "+issuer, subject, clientID); !errors.Is(err, ErrRepositoryConflict) {
+		t.Fatalf("whitespace issuer error = %v; want ErrRepositoryConflict", err)
+	}
+	if _, err := repository.ResolveAgent(ctx, issuer, subject+" ", clientID); !errors.Is(err, ErrRepositoryConflict) {
+		t.Fatalf("whitespace subject error = %v; want ErrRepositoryConflict", err)
 	}
 
 	// Revocation preserves the historical binding while permitting a new
