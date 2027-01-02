@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"unicode/utf8"
 
 	"github.com/gowebpki/jcs"
 )
@@ -40,6 +41,13 @@ type PrincipalAgentBindingEvidencePayload struct {
 }
 
 func CanonicalPrincipalAgentBindingEvidence(payload PrincipalAgentBindingEvidencePayload) ([]byte, string, error) {
+	for _, value := range []string{
+		payload.BindingID, payload.CanonicalBindingID, payload.AgentID, payload.Status, payload.EvidenceType,
+	} {
+		if !utf8.ValidString(value) {
+			return nil, "", fmt.Errorf("%w: evidence payload contains invalid UTF-8", ErrBindingIntegrity)
+		}
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: encode evidence payload: %v", ErrBindingIntegrity, err)
@@ -86,6 +94,9 @@ func (v *PostgresPrincipalAgentBindingEvidenceVerifier) VerifyPrincipalAgentBind
 		return fmt.Errorf("%w: evidence reference, binding revision, or digest mismatch", ErrBindingIntegrity)
 	}
 
+	if !utf8.Valid(canonicalPayload) {
+		return fmt.Errorf("%w: stored evidence contains invalid UTF-8", ErrBindingIntegrity)
+	}
 	canonical, err := jcs.Transform(canonicalPayload)
 	if err != nil || !bytes.Equal(canonical, canonicalPayload) {
 		return fmt.Errorf("%w: stored evidence is not valid canonical RFC 8785 JSON", ErrBindingIntegrity)
