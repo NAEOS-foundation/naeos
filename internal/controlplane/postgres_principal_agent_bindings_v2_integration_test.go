@@ -135,4 +135,3 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 		t.Fatalf("evidence verification error = %v; want ErrBindingIntegrity", err)
 	}
 }
-
