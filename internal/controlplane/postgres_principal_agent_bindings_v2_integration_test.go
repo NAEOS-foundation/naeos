@@ -141,4 +141,12 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, corruptedBinding); !errors.Is(err, ErrBindingIntegrity) {
 		t.Fatalf("corrupted evidence digest error = %v; want ErrBindingIntegrity", err)
 	}
+
+	if _, err := admin.ExecContext(ctx, `
+		UPDATE naeos_control_plane.principal_agent_binding_evidence_revisions
+		SET payload_canonical = payload_canonical || ' '::bytea
+		WHERE evidence_ref = $1
+	`, evidenceRef); err == nil {
+		t.Fatal("database accepted mutation of immutable evidence revision")
+	}
 }
