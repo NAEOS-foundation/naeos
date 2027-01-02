@@ -45,9 +45,9 @@ func TestCanonicalPrincipalAgentBindingEvidenceRejectsInvalidUTF8(t *testing.T) 
 		BindingID:          string([]byte{0xff}),
 		BindingRevision:    1,
 		CanonicalBindingID: "naeos-principal:v2:fixture",
-		AgentID:             "agent-fixture",
-		Status:              "active",
-		EvidenceType:        "principal-agent-binding-lifecycle",
+		AgentID:            "agent-fixture",
+		Status:             "active",
+		EvidenceType:       "principal-agent-binding-lifecycle",
 	}
 	if _, _, err := CanonicalPrincipalAgentBindingEvidence(payload); !errors.Is(err, ErrBindingIntegrity) {
 		t.Fatalf("invalid UTF-8 error = %v; want ErrBindingIntegrity", err)
