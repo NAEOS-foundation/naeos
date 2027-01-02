@@ -76,6 +76,7 @@ jobs:
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20270102000100_control_plane_principal_agent_binding_v2.sql
+    psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20270102000200_control_plane_principal_agent_binding_evidence_v2.sql
           done
           psql "postgres://postgres@localhost:5432/postgres?sslmode=disable" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE naeos_control_plane_login LOGIN INHERIT PASSWORD 'ephemeral-ci-only';
