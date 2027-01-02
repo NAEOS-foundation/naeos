@@ -39,7 +39,7 @@ type PrincipalAgentBindingEvidencePayload struct {
 	EvidenceType       string `json:"evidence_type"`
 }
 
-func CanonicalPrincipalAgentBindingEvidence(payload principalAgentBindingEvidencePayload) ([]byte, string, error) {
+func CanonicalPrincipalAgentBindingEvidence(payload PrincipalAgentBindingEvidencePayload) ([]byte, string, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: encode evidence payload: %v", ErrBindingIntegrity, err)
@@ -96,7 +96,7 @@ func (v *PostgresPrincipalAgentBindingEvidenceVerifier) VerifyPrincipalAgentBind
 		return fmt.Errorf("%w: evidence SHA-256 digest mismatch", ErrBindingIntegrity)
 	}
 
-	var payload principalAgentBindingEvidencePayload
+	var payload PrincipalAgentBindingEvidencePayload
 	decoder := json.NewDecoder(bytes.NewReader(canonicalPayload))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&payload); err != nil {
