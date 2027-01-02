@@ -5,6 +5,7 @@ package controlplane
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/gowebpki/jcs"
@@ -36,5 +37,19 @@ func TestCanonicalPrincipalAgentBindingEvidenceRejectsInvalidJSON(t *testing.T) 
 	// canonicalizer's rejection of malformed raw JSON through the dependency.
 	if _, err := jcs.Transform([]byte(`{"duplicate":1,"duplicate":2}`)); err == nil {
 		t.Fatal("RFC 8785 canonicalizer accepted duplicate object keys")
+	}
+}
+
+func TestCanonicalPrincipalAgentBindingEvidenceRejectsInvalidUTF8(t *testing.T) {
+	payload := PrincipalAgentBindingEvidencePayload{
+		BindingID: string([]byte{0xff}),
+		BindingRevision: 1,
+		CanonicalBindingID: "naeos-principal:v2:fixture",
+		AgentID: "agent-fixture",
+		Status: "active",
+		EvidenceType: "principal-agent-binding-lifecycle",
+	}
+	if _, _, err := CanonicalPrincipalAgentBindingEvidence(payload); !errors.Is(err, ErrBindingIntegrity) {
+		t.Fatalf("invalid UTF-8 error = %v; want ErrBindingIntegrity", err)
 	}
 }
