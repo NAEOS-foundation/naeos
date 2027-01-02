@@ -33,20 +33,22 @@ func TestPostgresPrincipalAgentBindingV2Schema(t *testing.T) {
 	}
 	defer runtimeDB.Close()
 
-	var revisions, current, events, revisionsRLS, currentRLS, eventsRLS bool
+	var revisions, current, events, evidence, revisionsRLS, currentRLS, eventsRLS, evidenceRLS bool
 	err = runtimeDB.QueryRowContext(ctx, `
 		SELECT
 			to_regclass('naeos_control_plane.principal_agent_binding_revisions') IS NOT NULL,
 			to_regclass('naeos_control_plane.principal_agent_bindings_current') IS NOT NULL,
 			to_regclass('naeos_control_plane.principal_agent_binding_events') IS NOT NULL,
+			to_regclass('naeos_control_plane.principal_agent_binding_evidence_revisions') IS NOT NULL,
 			(SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid = to_regclass('naeos_control_plane.principal_agent_binding_revisions')),
 			(SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid = to_regclass('naeos_control_plane.principal_agent_bindings_current')),
-			(SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid = to_regclass('naeos_control_plane.principal_agent_binding_events'))`).Scan(
-		&revisions, &current, &events, &revisionsRLS, &currentRLS, &eventsRLS)
+			(SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid = to_regclass('naeos_control_plane.principal_agent_binding_events')),
+			(SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid = to_regclass('naeos_control_plane.principal_agent_binding_evidence_revisions'))`).Scan(
+		&revisions, &current, &events, &evidence, &revisionsRLS, &currentRLS, &eventsRLS, &evidenceRLS)
 	if err != nil {
 		t.Fatalf("inspect v2 binding schema: %v", err)
 	}
-	if !revisions || !current || !events || !revisionsRLS || !currentRLS || !eventsRLS {
+	if !revisions || !current || !events || !evidence || !revisionsRLS || !currentRLS || !eventsRLS || !evidenceRLS {
 		t.Fatalf("v2 binding schema state revisions=%v current=%v events=%v RLS=(%v,%v,%v); want all present with RLS enabled",
 			revisions, current, events, revisionsRLS, currentRLS, eventsRLS)
 	}
@@ -55,6 +57,7 @@ func TestPostgresPrincipalAgentBindingV2Schema(t *testing.T) {
 		"naeos_control_plane.principal_agent_binding_revisions",
 		"naeos_control_plane.principal_agent_bindings_current",
 		"naeos_control_plane.principal_agent_binding_events",
+		"naeos_control_plane.principal_agent_binding_evidence_revisions",
 	} {
 		var canSelect, canInsert, canUpdate, canDelete bool
 		query := `SELECT
