@@ -34,10 +34,12 @@ func (r *PostgresPrincipalAgentBindingRepository) ResolveAgent(
 	if r == nil || r.db == nil {
 		return "", ErrRepositoryUnavailable
 	}
-	issuer = strings.TrimSpace(issuer)
-	subject = strings.TrimSpace(subject)
-	clientID = strings.TrimSpace(clientID)
-	if issuer == "" || subject == "" {
+	// Identity tuple values are opaque, byte-exact lookup keys. Reject
+	// surrounding whitespace rather than silently normalizing the identity.
+	if issuer != strings.TrimSpace(issuer) ||
+		subject != strings.TrimSpace(subject) ||
+		clientID != strings.TrimSpace(clientID) ||
+		issuer == "" || subject == "" {
 		return "", ErrRepositoryConflict
 	}
 
