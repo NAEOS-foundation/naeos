@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -31,7 +30,7 @@ func NewPostgresPrincipalAgentBindingEvidenceVerifier(db *sql.DB) (*PostgresPrin
 	return &PostgresPrincipalAgentBindingEvidenceVerifier{db: db}, nil
 }
 
-type principalAgentBindingEvidencePayload struct {
+type PrincipalAgentBindingEvidencePayload struct {
 	BindingID          string `json:"binding_id"`
 	BindingRevision    int64  `json:"binding_revision"`
 	CanonicalBindingID string `json:"canonical_binding_id"`
