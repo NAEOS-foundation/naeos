@@ -1,0 +1,139 @@
+// Copyright 2027 NAEOS contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package controlplane
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/NAEOS-foundation/naeos/internal/api"
+	_ "github.com/jackc/pgx/v5/stdlib"
+)
+
+type bindingEvidenceVerifierStub struct {
+	err error
+}
+
+func (v bindingEvidenceVerifierStub) VerifyPrincipalAgentBindingEvidence(context.Context, PrincipalAgentBinding) error {
+	return v.err
+}
+
+func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
+	runtimeURL := os.Getenv("NAEOS_CONTROLPLANE_TEST_DATABASE_URL")
+	adminURL := os.Getenv("NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL")
+	if runtimeURL == "" || adminURL == "" {
+		t.Skip("set isolated runtime and admin PostgreSQL URLs to test binding v2 resolution")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	principal := newProductionTestPrincipal(t)
+	canonicalID := principal.BindingID()
+	if canonicalID == "" {
+		t.Fatal("test principal did not produce a canonical binding ID")
+	}
+	admin, err := sql.Open("pgx", adminURL)
+	if err != nil {
+		t.Fatalf("open isolated admin database: %v", err)
+	}
+	defer admin.Close()
+	runtimeDB, err := sql.Open("pgx", runtimeURL)
+	if err != nil {
+		t.Fatalf("open isolated runtime database: %v", err)
+	}
+	defer runtimeDB.Close()
+
+	var bindingID string
+	if err := admin.QueryRowContext(ctx, "SELECT gen_random_uuid()::text").Scan(&bindingID); err != nil {
+		t.Fatalf("generate binding ID: %v", err)
+	}
+	operationID := controlPlaneID("BINDING-V2-OP")
+	evidenceRef := "evidence://principal-agent-binding/" + operationID + "#revision=1"
+	evidenceDigest := "sha256:" + strings.Repeat("a", 64)
+	agentID := "agent-provisioned-v2"
+	effectiveFrom := time.Now().UTC().Add(-time.Minute)
+	profileVersion := int64(principal.ProfileVersion())
+
+	tx, err := admin.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin binding seed transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO naeos_control_plane.principal_agent_binding_revisions (
+			binding_id, revision, canonical_binding_id, issuer, audience,
+			token_profile_id, principal_kind, subject_id, client_id,
+			profile_version_at_bind, agent_id, status, effective_from,
+			evidence_ref, evidence_digest, operation_id
+		) VALUES ($1::uuid, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+			'active', $11, $12, $13, $14)`,
+		bindingID, canonicalID, principal.Issuer(), principal.Audience(),
+		principal.ProfileID(), string(principal.Kind()), principal.SubjectID(),
+		principal.ClientID(), profileVersion, agentID, effectiveFrom,
+		evidenceRef, evidenceDigest, operationID)
+	if err != nil {
+		t.Fatalf("insert immutable binding revision: %v", err)
+	}
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO naeos_control_plane.principal_agent_binding_events (
+			event_id, operation_id, binding_id, revision, canonical_binding_id,
+			operation_type, resulting_status, actor_principal_id, reason,
+			policy_version, evidence_ref, evidence_digest, occurred_at
+		) VALUES (gen_random_uuid(), $1, $2::uuid, 1, $3, 'provision',
+			'active', 'ci-authorized-actor', 'ephemeral integration fixture',
+			'policy-v1', $4, $5, now())`,
+		operationID, bindingID, canonicalID, evidenceRef, evidenceDigest)
+	if err != nil {
+		t.Fatalf("insert immutable lifecycle event: %v", err)
+	}
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO naeos_control_plane.principal_agent_bindings_current (
+			binding_id, revision, canonical_binding_id, issuer, audience,
+			token_profile_id, principal_kind, subject_id, client_id,
+			profile_version_at_bind, agent_id, status, effective_from,
+			evidence_ref, evidence_digest
+		) VALUES ($1::uuid, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+			'active', $11, $12, $13)`,
+		bindingID, canonicalID, principal.Issuer(), principal.Audience(),
+		principal.ProfileID(), string(principal.Kind()), principal.SubjectID(),
+		principal.ClientID(), profileVersion, agentID, effectiveFrom,
+		evidenceRef, evidenceDigest)
+	if err != nil {
+		t.Fatalf("insert current binding projection: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit binding fixture and evidence atomically: %v", err)
+	}
+
+	verifier := bindingEvidenceVerifierStub{}
+	repository, err := NewPostgresPrincipalAgentBindingRepository(runtimeDB, verifier)
+	if err != nil {
+		t.Fatalf("construct binding repository: %v", err)
+	}
+	resolved, err := repository.ResolveActive(ctx, principal, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("resolve exact canonical principal: %v", err)
+	}
+	if resolved.AgentID != agentID || resolved.CanonicalBindingID != canonicalID ||
+		resolved.BindingID != bindingID || resolved.AuthenticatedProfileVersion != principal.ProfileVersion() {
+		t.Fatalf("resolved binding = %+v; want agent=%q canonical=%q profileVersion=%d",
+			resolved, agentID, canonicalID, principal.ProfileVersion())
+	}
+
+	failingRepository, err := NewPostgresPrincipalAgentBindingRepository(runtimeDB,
+		bindingEvidenceVerifierStub{err: context.DeadlineExceeded})
+	if err != nil {
+		t.Fatalf("construct failing evidence repository: %v", err)
+	}
+	if _, err := failingRepository.ResolveActive(ctx, principal, time.Now().UTC()); !errors.Is(err, ErrBindingIntegrity) {
+		t.Fatalf("evidence verification error = %v; want ErrBindingIntegrity", err)
+	}
+}
+
