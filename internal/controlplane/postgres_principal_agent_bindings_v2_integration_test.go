@@ -5,6 +5,8 @@ package controlplane
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"database/sql"
 	"errors"
 	"os"
@@ -136,7 +138,7 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 			resolved, agentID, canonicalID, principal.ProfileVersion())
 	}
 
-missingEvidence := resolved
+	missingEvidence := resolved
 	missingEvidence.EvidenceRef = resolved.EvidenceRef + "-missing"
 	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, missingEvidence); !errors.Is(err, ErrBindingIntegrity) {
 		t.Fatalf("missing exact evidence reference error = %v; want ErrBindingIntegrity", err)
@@ -151,6 +153,29 @@ missingEvidence := resolved
 	corruptedBinding.EvidenceDigest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, corruptedBinding); !errors.Is(err, ErrBindingIntegrity) {
 		t.Fatalf("corrupted evidence digest error = %v; want ErrBindingIntegrity", err)
+	}
+
+	var nonCanonicalBindingID string
+	if err := admin.QueryRowContext(ctx, "SELECT gen_random_uuid()::text").Scan(&nonCanonicalBindingID); err != nil {
+		t.Fatalf("generate non-canonical evidence fixture ID: %v", err)
+	}
+	nonCanonicalRef := evidenceRef + "-noncanonical"
+	nonCanonicalBytes := append(append([]byte(nil), canonicalEvidence...), ' ')
+	nonCanonicalSum := sha256.Sum256(nonCanonicalBytes)
+	nonCanonicalDigest := "sha256:" + hex.EncodeToString(nonCanonicalSum[:])
+	if _, err := admin.ExecContext(ctx, `
+		INSERT INTO naeos_control_plane.principal_agent_binding_evidence_revisions (
+			evidence_ref, binding_id, binding_revision, payload_canonical, digest
+		) VALUES ($1, $2::uuid, 1, $3, $4)`,
+		nonCanonicalRef, nonCanonicalBindingID, nonCanonicalBytes, nonCanonicalDigest); err != nil {
+		t.Fatalf("insert non-canonical evidence fixture: %v", err)
+	}
+	nonCanonicalBinding := resolved
+	nonCanonicalBinding.BindingID = nonCanonicalBindingID
+	nonCanonicalBinding.EvidenceRef = nonCanonicalRef
+	nonCanonicalBinding.EvidenceDigest = nonCanonicalDigest
+	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, nonCanonicalBinding); !errors.Is(err, ErrBindingIntegrity) {
+		t.Fatalf("non-canonical evidence error = %v; want ErrBindingIntegrity", err)
 	}
 
 	if _, err := admin.ExecContext(ctx, `
