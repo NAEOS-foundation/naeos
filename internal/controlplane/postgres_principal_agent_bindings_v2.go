@@ -28,24 +28,24 @@ var (
 // PrincipalAgentBinding is the immutable result of resolving a canonical
 // principal against the current persisted binding projection.
 type PrincipalAgentBinding struct {
-	BindingID                 string
-	Revision                  int64
-	CanonicalBindingID        string
-	Issuer                    string
-	Audience                  string
-	TokenProfileID            string
-	PrincipalKind             string
-	SubjectID                 string
-	ClientID                  string
-	BindingProfileVersion     uint64
+	BindingID                   string
+	Revision                    int64
+	CanonicalBindingID          string
+	Issuer                      string
+	Audience                    string
+	TokenProfileID              string
+	PrincipalKind               string
+	SubjectID                   string
+	ClientID                    string
+	BindingProfileVersion       uint64
 	AuthenticatedProfileVersion uint64
-	AgentID                   string
-	Status                    string
-	EffectiveFrom             time.Time
-	ExpiresAt                 *time.Time
-	RevokedAt                 *time.Time
-	EvidenceRef               string
-	EvidenceDigest            string
+	AgentID                     string
+	Status                      string
+	EffectiveFrom               time.Time
+	ExpiresAt                   *time.Time
+	RevokedAt                   *time.Time
+	EvidenceRef                 string
+	EvidenceDigest              string
 }
 
 // PrincipalAgentBindingEvidenceVerifier must resolve the exact immutable
@@ -166,7 +166,7 @@ func (r *PostgresPrincipalAgentBindingRepository) ResolveActive(
 		return PrincipalAgentBinding{}, ErrBindingIntegrity
 	}
 	if err := r.evidence.VerifyPrincipalAgentBindingEvidence(ctx, binding); err != nil {
-		return PrincipalAgentBinding{}, fmt.Errorf("%w: evidence verification failed: %v", ErrBindingIntegrity, err)
+		return PrincipalAgentBinding{}, fmt.Errorf("%w: evidence verification failed: %w", ErrBindingIntegrity, err)
 	}
 	return binding, nil
 }
@@ -226,5 +226,5 @@ func postgresBindingError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrBindingNotFound
 	}
-	return fmt.Errorf("%w: %v", ErrBindingUnavailable, err)
+	return fmt.Errorf("%w: %w", ErrBindingUnavailable, err)
 }
