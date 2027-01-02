@@ -175,10 +175,6 @@ func trimExact(value string) string {
 	return strings.TrimSpace(value)
 }
 
-type principalBindingScanner interface {
-	Scan(...any) error
-}
-
 func scanPrincipalAgentBinding(rows *sql.Rows, queryErr error) (PrincipalAgentBinding, int, error) {
 	if queryErr != nil {
 		return PrincipalAgentBinding{}, 0, postgresBindingError(queryErr)
