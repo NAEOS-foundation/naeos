@@ -6,6 +6,8 @@ package controlplane
 import (
 	"bytes"
 	"testing"
+
+	"github.com/gowebpki/jcs"
 )
 
 func TestCanonicalPrincipalAgentBindingEvidenceRFC8785(t *testing.T) {
