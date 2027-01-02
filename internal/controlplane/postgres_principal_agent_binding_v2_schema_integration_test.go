@@ -49,8 +49,8 @@ func TestPostgresPrincipalAgentBindingV2Schema(t *testing.T) {
 		t.Fatalf("inspect v2 binding schema: %v", err)
 	}
 	if !revisions || !current || !events || !evidence || !revisionsRLS || !currentRLS || !eventsRLS || !evidenceRLS {
-		t.Fatalf("v2 binding schema state revisions=%v current=%v events=%v RLS=(%v,%v,%v); want all present with RLS enabled",
-			revisions, current, events, revisionsRLS, currentRLS, eventsRLS)
+		t.Fatalf("v2 binding schema state revisions=%v current=%v events=%v evidence=%v RLS=(%v,%v,%v,%v); want all present with RLS enabled",
+			revisions, current, events, evidence, revisionsRLS, currentRLS, eventsRLS, evidenceRLS)
 	}
 
 	for _, table := range []string{
