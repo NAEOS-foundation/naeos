@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NAEOS-foundation/naeos/internal/api"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
