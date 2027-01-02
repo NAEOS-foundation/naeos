@@ -6,22 +6,12 @@ package controlplane
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
-
-type bindingEvidenceVerifierStub struct {
-	err error
-}
-
-func (v bindingEvidenceVerifierStub) VerifyPrincipalAgentBindingEvidence(context.Context, PrincipalAgentBinding) error {
-	return v.err
-}
 
 func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 	runtimeURL := os.Getenv("NAEOS_CONTROLPLANE_TEST_DATABASE_URL")
@@ -54,8 +44,15 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 	}
 	operationID := controlPlaneID("BINDING-V2-OP")
 	evidenceRef := "evidence://principal-agent-binding/" + operationID + "#revision=1"
-	evidenceDigest := "sha256:" + strings.Repeat("a", 64)
 	agentID := "agent-provisioned-v2"
+	evidencePayload := principalAgentBindingEvidencePayload{
+		BindingID: bindingID, BindingRevision: 1, CanonicalBindingID: canonicalID,
+		AgentID: agentID, Status: "active", EvidenceType: "principal-agent-binding-lifecycle",
+	}
+	canonicalEvidence, evidenceDigest, err := CanonicalPrincipalAgentBindingEvidence(evidencePayload)
+	if err != nil {
+		t.Fatalf("canonicalize binding evidence: %v", err)
+	}
 	effectiveFrom := time.Now().UTC().Add(-time.Minute)
 	profileVersion := int64(principal.ProfileVersion())
 
@@ -64,6 +61,15 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 		t.Fatalf("begin binding seed transaction: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO naeos_control_plane.principal_agent_binding_evidence_revisions (
+			evidence_ref, binding_id, binding_revision, payload_canonical, digest
+		) VALUES ($1, $2::uuid, 1, $3, $4)`,
+		evidenceRef, bindingID, canonicalEvidence, evidenceDigest)
+	if err != nil {
+		t.Fatalf("insert immutable canonical evidence revision: %v", err)
+	}
 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO naeos_control_plane.principal_agent_binding_revisions (
@@ -111,7 +117,10 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 		t.Fatalf("commit binding fixture and evidence atomically: %v", err)
 	}
 
-	verifier := bindingEvidenceVerifierStub{}
+	verifier, err := NewPostgresPrincipalAgentBindingEvidenceVerifier(runtimeDB)
+	if err != nil {
+		t.Fatalf("construct PostgreSQL evidence verifier: %v", err)
+	}
 	repository, err := NewPostgresPrincipalAgentBindingRepository(runtimeDB, verifier)
 	if err != nil {
 		t.Fatalf("construct binding repository: %v", err)
@@ -126,12 +135,9 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 			resolved, agentID, canonicalID, principal.ProfileVersion())
 	}
 
-	failingRepository, err := NewPostgresPrincipalAgentBindingRepository(runtimeDB,
-		bindingEvidenceVerifierStub{err: context.DeadlineExceeded})
-	if err != nil {
-		t.Fatalf("construct failing evidence repository: %v", err)
-	}
-	if _, err := failingRepository.ResolveActive(ctx, principal, time.Now().UTC()); !errors.Is(err, ErrBindingIntegrity) {
-		t.Fatalf("evidence verification error = %v; want ErrBindingIntegrity", err)
+	corruptedBinding := resolved
+	corruptedBinding.EvidenceDigest = "sha256:" + string(make([]byte, 64))
+	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, corruptedBinding); !errors.Is(err, ErrBindingIntegrity) {
+		t.Fatalf("corrupted evidence digest error = %v; want ErrBindingIntegrity", err)
 	}
 }
