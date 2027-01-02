@@ -142,6 +142,88 @@ GRANT SELECT ON naeos_control_plane.principal_agent_binding_revisions TO naeos_c
 GRANT SELECT ON naeos_control_plane.principal_agent_bindings_current TO naeos_control_plane_runtime;
 GRANT SELECT ON naeos_control_plane.principal_agent_binding_events TO naeos_control_plane_runtime;
 
+
+-- A current projection may reference only the exact immutable revision whose
+-- identity, lifecycle state, validity window, and evidence fields it exposes.
+CREATE FUNCTION naeos_control_plane.enforce_principal_binding_projection_revision()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $function$
+DECLARE
+  v_revision naeos_control_plane.principal_agent_binding_revisions%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT v_revision
+  FROM naeos_control_plane.principal_agent_binding_revisions
+  WHERE binding_id = NEW.binding_id AND revision = NEW.revision;
+
+  IF NEW.canonical_binding_id IS DISTINCT FROM v_revision.canonical_binding_id
+     OR NEW.issuer IS DISTINCT FROM v_revision.issuer
+     OR NEW.audience IS DISTINCT FROM v_revision.audience
+     OR NEW.token_profile_id IS DISTINCT FROM v_revision.token_profile_id
+     OR NEW.principal_kind IS DISTINCT FROM v_revision.principal_kind
+     OR NEW.subject_id IS DISTINCT FROM v_revision.subject_id
+     OR NEW.client_id IS DISTINCT FROM v_revision.client_id
+     OR NEW.profile_version_at_bind IS DISTINCT FROM v_revision.profile_version_at_bind
+     OR NEW.agent_id IS DISTINCT FROM v_revision.agent_id
+     OR NEW.status IS DISTINCT FROM v_revision.status
+     OR NEW.effective_from IS DISTINCT FROM v_revision.effective_from
+     OR NEW.expires_at IS DISTINCT FROM v_revision.expires_at
+     OR NEW.revoked_at IS DISTINCT FROM v_revision.revoked_at
+     OR NEW.evidence_ref IS DISTINCT FROM v_revision.evidence_ref
+     OR NEW.evidence_digest IS DISTINCT FROM v_revision.evidence_digest THEN
+    RAISE EXCEPTION 'current binding projection does not match immutable revision';
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.binding_id IS DISTINCT FROM OLD.binding_id
+       OR NEW.revision <> OLD.revision + 1 THEN
+      RAISE EXCEPTION 'binding projection update must advance exactly one revision';
+    END IF;
+  ELSIF NEW.revision <> 1 THEN
+    RAISE EXCEPTION 'initial binding projection must start at revision one';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
+CREATE TRIGGER principal_agent_binding_projection_revision_guard
+  BEFORE INSERT OR UPDATE ON naeos_control_plane.principal_agent_bindings_current
+  FOR EACH ROW EXECUTE FUNCTION naeos_control_plane.enforce_principal_binding_projection_revision();
+
+-- A binding revision cannot commit unless its corresponding immutable
+-- lifecycle event is present in the same transaction.
+CREATE FUNCTION naeos_control_plane.require_principal_binding_lifecycle_event()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $function$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM naeos_control_plane.principal_agent_binding_events
+    WHERE operation_id = NEW.operation_id
+      AND binding_id = NEW.binding_id
+      AND revision = NEW.revision
+      AND canonical_binding_id = NEW.canonical_binding_id
+      AND resulting_status = NEW.status
+      AND evidence_ref = NEW.evidence_ref
+      AND evidence_digest = NEW.evidence_digest
+  ) THEN
+    RAISE EXCEPTION 'binding revision requires matching lifecycle event in the same transaction';
+  END IF;
+  RETURN NULL;
+END
+$function$;
+
+CREATE CONSTRAINT TRIGGER principal_agent_binding_revision_requires_event
+  AFTER INSERT ON naeos_control_plane.principal_agent_binding_revisions
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION naeos_control_plane.require_principal_binding_lifecycle_event();
+
+REVOKE ALL ON FUNCTION naeos_control_plane.reject_principal_binding_history_mutation() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION naeos_control_plane.enforce_principal_binding_projection_revision() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION naeos_control_plane.require_principal_binding_lifecycle_event() FROM PUBLIC, anon, authenticated, service_role;
+
 COMMENT ON TABLE naeos_control_plane.principal_agent_binding_revisions IS
   'Immutable versioned history for six-part canonical principal-to-agent bindings; profile version is provenance, not key material.';
 COMMENT ON TABLE naeos_control_plane.principal_agent_bindings_current IS
