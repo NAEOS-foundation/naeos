@@ -136,6 +136,17 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 			resolved, agentID, canonicalID, principal.ProfileVersion())
 	}
 
+missingEvidence := resolved
+	missingEvidence.EvidenceRef = resolved.EvidenceRef + "-missing"
+	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, missingEvidence); !errors.Is(err, ErrBindingIntegrity) {
+		t.Fatalf("missing exact evidence reference error = %v; want ErrBindingIntegrity", err)
+	}
+	wrongRevision := resolved
+	wrongRevision.Revision++
+	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, wrongRevision); !errors.Is(err, ErrBindingIntegrity) {
+		t.Fatalf("wrong evidence revision error = %v; want ErrBindingIntegrity", err)
+	}
+
 	corruptedBinding := resolved
 	corruptedBinding.EvidenceDigest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, corruptedBinding); !errors.Is(err, ErrBindingIntegrity) {
