@@ -41,6 +41,13 @@ type PrincipalAgentBindingEvidencePayload struct {
 }
 
 func CanonicalPrincipalAgentBindingEvidence(payload PrincipalAgentBindingEvidencePayload) ([]byte, string, error) {
+	if payload.BindingID == "" || payload.BindingRevision < 1 ||
+		payload.BindingRevision > 9007199254740991 ||
+		payload.CanonicalBindingID == "" || payload.AgentID == "" ||
+		(payload.Status != "active" && payload.Status != "disabled" && payload.Status != "revoked") ||
+		payload.EvidenceType != "principal-agent-binding-lifecycle" {
+		return nil, "", fmt.Errorf("%w: evidence payload identity or schema is invalid", ErrBindingIntegrity)
+	}
 	for _, value := range []string{
 		payload.BindingID, payload.CanonicalBindingID, payload.AgentID, payload.Status, payload.EvidenceType,
 	} {
