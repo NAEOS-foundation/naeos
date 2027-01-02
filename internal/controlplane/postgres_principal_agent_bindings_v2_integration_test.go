@@ -46,7 +46,7 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 	operationID := controlPlaneID("BINDING-V2-OP")
 	evidenceRef := "evidence://principal-agent-binding/" + operationID + "#revision=1"
 	agentID := "agent-provisioned-v2"
-	evidencePayload := principalAgentBindingEvidencePayload{
+	evidencePayload := PrincipalAgentBindingEvidencePayload{
 		BindingID: bindingID, BindingRevision: 1, CanonicalBindingID: canonicalID,
 		AgentID: agentID, Status: "active", EvidenceType: "principal-agent-binding-lifecycle",
 	}
@@ -137,7 +137,7 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 	}
 
 	corruptedBinding := resolved
-	corruptedBinding.EvidenceDigest = "sha256:" + string(make([]byte, 64))
+	corruptedBinding.EvidenceDigest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	if err := verifier.VerifyPrincipalAgentBindingEvidence(ctx, corruptedBinding); !errors.Is(err, ErrBindingIntegrity) {
 		t.Fatalf("corrupted evidence digest error = %v; want ErrBindingIntegrity", err)
 	}
