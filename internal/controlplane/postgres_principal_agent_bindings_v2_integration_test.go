@@ -5,8 +5,8 @@ package controlplane
 
 import (
 	"context"
-	"errors"
 	"database/sql"
+	"errors"
 	"os"
 	"testing"
 	"time"
