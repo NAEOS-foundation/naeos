@@ -11,7 +11,7 @@ import (
 )
 
 func TestCanonicalPrincipalAgentBindingEvidenceRFC8785(t *testing.T) {
-	payload := principalAgentBindingEvidencePayload{
+	payload := PrincipalAgentBindingEvidencePayload{
 		BindingID: "8b9c5c7a-4a3e-4c5d-9f7a-9e2c4d6a1b20",
 		BindingRevision: 1,
 		CanonicalBindingID: "naeos-principal:v2:fixture",
