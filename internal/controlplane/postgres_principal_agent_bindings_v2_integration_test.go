@@ -6,8 +6,8 @@ package controlplane
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"os"
 	"testing"
@@ -49,8 +49,12 @@ func TestPostgresPrincipalAgentBindingV2ResolveExactIdentity(t *testing.T) {
 	evidenceRef := "evidence://principal-agent-binding/" + operationID + "#revision=1"
 	agentID := "agent-provisioned-v2"
 	evidencePayload := PrincipalAgentBindingEvidencePayload{
-		BindingID: bindingID, BindingRevision: 1, CanonicalBindingID: canonicalID,
-		AgentID: agentID, Status: "active", EvidenceType: "principal-agent-binding-lifecycle",
+		BindingID:          bindingID,
+		BindingRevision:    1,
+		CanonicalBindingID: canonicalID,
+		AgentID:            agentID,
+		Status:             "active",
+		EvidenceType:       "principal-agent-binding-lifecycle",
 	}
 	canonicalEvidence, evidenceDigest, err := CanonicalPrincipalAgentBindingEvidence(evidencePayload)
 	if err != nil {
