@@ -10,8 +10,10 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/gowebpki/jcs"
 )
@@ -96,8 +98,13 @@ func (v *PostgresPrincipalAgentBindingEvidenceVerifier) VerifyPrincipalAgentBind
 	}
 
 	var payload principalAgentBindingEvidencePayload
-	if err := json.Unmarshal(canonicalPayload, &payload); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(canonicalPayload))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&payload); err != nil {
 		return fmt.Errorf("%w: decode canonical evidence payload: %v", ErrBindingIntegrity, err)
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("%w: evidence payload contains trailing JSON", ErrBindingIntegrity)
 	}
 	if payload.BindingID != binding.BindingID ||
 		payload.BindingRevision != binding.Revision ||
