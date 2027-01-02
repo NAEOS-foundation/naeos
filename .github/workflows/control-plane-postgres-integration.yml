@@ -75,6 +75,8 @@ jobs:
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_control_plane_ledger_head_reader.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122000100_atomic_execution_reconciliation.sql
             psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_control_plane_function_owner.sql
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210000100_consume_approval_function.sql
+            psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211000100_atomic_execution_claim_boundary.sql
           done
           psql "postgres://postgres@localhost:5432/postgres?sslmode=disable" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE naeos_control_plane_login LOGIN INHERIT PASSWORD 'ephemeral-ci-only';
@@ -95,7 +97,11 @@ jobs:
             v_expected CONSTANT TEXT[] := ARRAY[
               'append_ledger_event(jsonb,text,text)',
               'read_ledger_head()',
-              'reconcile_execution(text,jsonb)'
+              'reconcile_execution(text,jsonb)',
+              'consume_approval_for_execution(text,text,text,text,text,integer,text)',
+              'claim_execution(jsonb,text)',
+              'append_non_execution_event(jsonb,text,text)',
+              'append_execution_outcome(jsonb,text,text)'
             ];
             v_seen TEXT[] := ARRAY[]::TEXT[];
           BEGIN
@@ -117,7 +123,9 @@ jobs:
               FROM pg_catalog.pg_proc p
               JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
               WHERE n.nspname = 'naeos_control_plane'
-                AND p.proname IN ('append_ledger_event', 'read_ledger_head', 'reconcile_execution')
+                AND p.proname IN ('append_ledger_event', 'read_ledger_head', 'reconcile_execution',
+                  'consume_approval_for_execution', 'claim_execution', 'append_non_execution_event',
+                  'append_execution_outcome')
             LOOP
               v_seen := array_append(v_seen, v_function.proname || '(' || v_function.args || ')');
               IF NOT v_function.prosecdef
@@ -125,15 +133,30 @@ jobs:
                  OR NOT ('search_path=pg_catalog' = ANY(coalesce(v_function.proconfig, ARRAY[]::TEXT[]))) THEN
                 RAISE EXCEPTION 'unsafe SECURITY DEFINER function metadata: %', row_to_json(v_function);
               END IF;
-              IF NOT pg_catalog.has_function_privilege(
+              IF v_function.proname IN ('append_ledger_event', 'consume_approval_for_execution') THEN
+                IF pg_catalog.has_function_privilege(
+                  'naeos_control_plane_runtime', v_function.oid, 'EXECUTE'
+                ) THEN
+                  RAISE EXCEPTION 'runtime must not execute internal primitive %', v_function.proname;
+                END IF;
+              ELSIF NOT pg_catalog.has_function_privilege(
                 'naeos_control_plane_runtime', v_function.oid, 'EXECUTE'
               ) THEN
-                RAISE EXCEPTION 'runtime cannot execute %', v_function.proname;
+                RAISE EXCEPTION 'runtime cannot execute public wrapper %', v_function.proname;
               END IF;
             END LOOP;
 
-            IF cardinality(v_seen) <> 3 THEN
-              RAISE EXCEPTION 'expected exactly three SECURITY DEFINER functions, found %', v_seen;
+            IF cardinality(v_seen) <> 7 THEN
+              RAISE EXCEPTION 'expected exactly seven SECURITY DEFINER functions, found %', v_seen;
+            END IF;
+
+            IF pg_catalog.has_function_privilege('anon',
+                 'naeos_control_plane.consume_approval_for_execution(text,text,text,text,text,integer,text)', 'EXECUTE')
+               OR pg_catalog.has_function_privilege('authenticated',
+                 'naeos_control_plane.consume_approval_for_execution(text,text,text,text,text,integer,text)', 'EXECUTE')
+               OR pg_catalog.has_function_privilege('service_role',
+                 'naeos_control_plane.consume_approval_for_execution(text,text,text,text,text,integer,text)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'API roles must not execute approval consumption function';
             END IF;
 
             IF EXISTS (
@@ -165,68 +188,62 @@ jobs:
           psql "$db" -v ON_ERROR_STOP=1 <<'SQL'
           SET ROLE naeos_control_plane_runtime;
           SELECT * FROM naeos_control_plane.read_ledger_head();
-          SELECT naeos_control_plane.append_ledger_event(
+          DO $boundary_test$
+          BEGIN
+            BEGIN
+              PERFORM naeos_control_plane.append_ledger_event(
+                '{"event_type":"AUTHORIZATION_DECISION"}'::jsonb, '', ''
+              );
+              RAISE EXCEPTION 'runtime must not call raw append primitive';
+            EXCEPTION WHEN insufficient_privilege THEN
+              NULL;
+            END;
+
+            BEGIN
+              PERFORM naeos_control_plane.consume_approval_for_execution(
+                'a', 'd', 'g', 'cap', 'p', 1, 'hash'
+              );
+              RAISE EXCEPTION 'runtime must not call approval consumption primitive';
+            EXCEPTION WHEN insufficient_privilege THEN
+              NULL;
+            END;
+
+            BEGIN
+              PERFORM naeos_control_plane.append_non_execution_event(
+                '{"event_type":"EXECUTION_STARTED"}'::jsonb, '', ''
+              );
+              RAISE EXCEPTION 'non-execution wrapper must reject execution start';
+            EXCEPTION WHEN insufficient_privilege THEN
+              NULL;
+            END;
+
+            BEGIN
+              PERFORM naeos_control_plane.append_execution_outcome(
+                '{"event_type":"EXECUTION_ALLOWED","execution_id":"missing","decision_id":"missing","agent_id":"missing","capability":"cap"}'::jsonb,
+                '', ''
+              );
+              RAISE EXCEPTION 'outcome wrapper must reject an unclaimed execution';
+            EXCEPTION WHEN insufficient_privilege THEN
+              NULL;
+            END;
+          END
+          $boundary_test$;
+
+          SELECT naeos_control_plane.append_non_execution_event(
             jsonb_build_object(
-              'id', 'ci-execution-start',
+              'id', 'ci-authorization-decision',
               'timestamp', now()::text,
-              'event_type', 'EXECUTION_STARTED',
+              'event_type', 'AUTHORIZATION_DECISION',
               'event_hash', repeat('a', 64),
               'previous_hash', '',
               'request_id', 'ci-request',
               'decision_id', 'ci-decision',
-              'execution_id', 'ci-execution',
               'agent_id', 'ci-agent',
               'capability', 'ci-capability',
-              'artifact_hash', 'ci-artifact',
               'metadata', '{}'::jsonb
             ), '', repeat('a', 64)
           );
-          SELECT naeos_control_plane.reconcile_execution(
-            'ci-execution',
-            jsonb_build_object(
-              'id', 'ci-execution-reconciled',
-              'timestamp', now()::text,
-              'event_type', 'EXECUTION_RECONCILED',
-              'event_hash', repeat('b', 64),
-              'previous_hash', repeat('a', 64),
-              'request_id', 'ci-request',
-              'decision_id', 'ci-decision',
-              'execution_id', 'ci-execution',
-              'agent_id', 'ci-agent',
-              'capability', 'ci-capability',
-              'artifact_hash', 'ci-artifact',
-              'metadata', jsonb_build_object(
-                'evidence_ref', 'ci-evidence',
-                'reconciler_id', 'ci-operator',
-                'reconciliation_outcome', 'COMMITTED'
-              )
-            )
-          );
-          DO $trigger_test$
-          BEGIN
-            BEGIN
-              PERFORM naeos_control_plane.append_ledger_event(
-                jsonb_build_object(
-                  'id', 'ci-contradictory-outcome',
-                  'timestamp', now()::text,
-                  'event_type', 'EXECUTION_ALLOWED',
-                  'event_hash', repeat('c', 64),
-                  'previous_hash', repeat('b', 64),
-                  'request_id', 'ci-request',
-                  'decision_id', 'ci-decision',
-                  'execution_id', 'ci-execution',
-                  'agent_id', 'ci-agent',
-                  'metadata', '{}'::jsonb
-                ), repeat('b', 64), repeat('c', 64)
-              );
-              RAISE EXCEPTION 'expected reconciled-outcome trigger to reject contradictory event';
-            EXCEPTION WHEN raise_exception THEN
-              IF SQLERRM <> 'execution already reconciled; later outcome events are forbidden' THEN
-                RAISE;
-              END IF;
-            END;
-          END
-          $trigger_test$;
+
           DO $head_test$
           DECLARE
             v_sequence BIGINT;
@@ -238,8 +255,8 @@ jobs:
               FROM naeos_control_plane.read_ledger_head();
             SELECT count(*) INTO v_count
               FROM naeos_control_plane.ledger_events;
-            IF v_sequence <> 2 OR v_count <> 2 OR v_hash <> repeat('b', 64) THEN
-              RAISE EXCEPTION 'reconciliation smoke test left unexpected ledger state: sequence %, count %, hash %',
+            IF v_sequence <> 1 OR v_count <> 1 OR v_hash <> repeat('a', 64) THEN
+              RAISE EXCEPTION 'boundary smoke test left unexpected ledger state: sequence %, count %, hash %',
                 v_sequence, v_count, v_hash;
             END IF;
           END
@@ -250,4 +267,5 @@ jobs:
         env:
           NAEOS_CONTROLPLANE_TEST_DATABASE_URL: postgres://naeos_control_plane_login:ephemeral-ci-only@localhost:5432/naeos_control_plane_go_test?sslmode=disable
           NAEOS_CONTROLPLANE_ADMIN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/naeos_control_plane_go_test?sslmode=disable
-        run: go test -race -count=1 -timeout 120s -run '^TestPostgres(LedgerIntegrationConcurrentAppendAndReload|RepositoriesIntegrationLifecycleAndSingleUse)$' ./internal/controlplane/
+        run: |
+          go test -race -count=1 -timeout 120s -run '^TestPostgres(LedgerIntegrationConcurrentAppendAndReload|RepositoriesIntegrationLifecycleAndSingleUse|ExecutionReconciliationIsAtomicAndSingleUse)$' ./internal/controlplane/

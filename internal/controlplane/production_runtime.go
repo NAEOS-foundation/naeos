@@ -230,18 +230,21 @@ func verifyControlPlaneSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		to_regclass('naeos_control_plane.ledger_head') IS NOT NULL,
 		to_regclass('naeos_control_plane.ledger_events') IS NOT NULL,
 		to_regprocedure('naeos_control_plane.append_ledger_event(jsonb,text,text)') IS NOT NULL,
+		to_regprocedure('naeos_control_plane.claim_execution(jsonb,text)') IS NOT NULL,
+		to_regprocedure('naeos_control_plane.append_non_execution_event(jsonb,text,text)') IS NOT NULL,
+		to_regprocedure('naeos_control_plane.append_execution_outcome(jsonb,text,text)') IS NOT NULL,
 		to_regprocedure('naeos_control_plane.read_ledger_head()') IS NOT NULL,
 		to_regprocedure('naeos_control_plane.reconcile_execution(text,jsonb)') IS NOT NULL`
-	var policyVersions, activePolicies, grants, approvals, ledgerHead, ledgerEvents, appendFn, headFn, reconcileFn bool
+	var policyVersions, activePolicies, grants, approvals, ledgerHead, ledgerEvents, appendFn, claimFn, nonExecutionFn, outcomeFn, headFn, reconcileFn bool
 	if pool == nil {
 		return errors.New("control plane schema compatibility check failed")
 	}
 	if err := pool.QueryRow(ctx, required).Scan(
-		&policyVersions, &activePolicies, &grants, &approvals, &ledgerHead, &ledgerEvents, &appendFn, &headFn, &reconcileFn,
+		&policyVersions, &activePolicies, &grants, &approvals, &ledgerHead, &ledgerEvents, &appendFn, &claimFn, &nonExecutionFn, &outcomeFn, &headFn, &reconcileFn,
 	); err != nil {
 		return errors.New("control plane schema compatibility check failed")
 	}
-	if !policyVersions || !activePolicies || !grants || !approvals || !ledgerHead || !ledgerEvents || !appendFn || !headFn || !reconcileFn {
+	if !policyVersions || !activePolicies || !grants || !approvals || !ledgerHead || !ledgerEvents || !appendFn || !claimFn || !nonExecutionFn || !outcomeFn || !headFn || !reconcileFn {
 		return errors.New("control plane schema is missing required tables or functions")
 	}
 	return nil
